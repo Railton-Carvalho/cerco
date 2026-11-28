@@ -16,12 +16,13 @@ Object.assign(M3, { rng, R, tela2d, tex, grao, manchas, geo, mat });
 
 // tecido com trama (para roupas)
 function texTecido(base, jeans) {
+  // trama mais grossa e suave: linha de 1 px tremia (moiré) na câmera ao correr
   return tex(tela2d(128, 128, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 2) { g.fillStyle = `rgba(0,0,0,${0.05 + R() * 0.05})`; g.fillRect(0, y, w, 1); }
-    if (jeans) for (let x = 0; x < w; x += 3) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(x, 0, 1, h); }
-    manchas(g, w, h, 6, 'rgba(0,0,0,.12)', 10, 30); grao(g, w, h, 14);
-  }), 2, 2);
+    for (let y = 0; y < h; y += 4) { g.fillStyle = 'rgba(0,0,0,.04)'; g.fillRect(0, y, w, 2); }
+    if (jeans) for (let x = 0; x < w; x += 6) { g.fillStyle = 'rgba(255,255,255,.04)'; g.fillRect(x, 0, 2, h); }
+    manchas(g, w, h, 5, 'rgba(0,0,0,.1)', 12, 34); grao(g, w, h, 8);
+  }), 1.5, 1.5);
 }
 function texRosto(pele, barba) {
   const c = new T3.Color(pele), hex = '#' + c.getHexString();
@@ -142,7 +143,7 @@ M3.criarBoneco = function (id, team, cls) {
   const raiz = new T3.Group(), corpo = new T3.Group(); corpo.rotation.order = 'YXZ'; raiz.add(corpo);
   const quadril = new T3.Group(); quadril.position.y = 0.95; corpo.add(quadril);
   const tronco = new T3.Group(); tronco.position.y = 0.06; quadril.add(tronco);
-  const m = (g, mt, pai, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new T3.Mesh(g, mt); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; o.receiveShadow = true; pai.add(o); return o; };
+  const m = (g, mt, pai, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new T3.Mesh(g, mt); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; o.receiveShadow = false; pai.add(o); return o; };
   // quadril e tronco
   m(geo('pelvis', () => new T3.SphereGeometry(0.16, 18, 12)), mCal, quadril, 0, 0.02, 0, 1.05, 0.62, 0.72);
   m(geo('cinto', () => new T3.TorusGeometry(0.15, 0.018, 6, 22)), mat('cinto', { color: 0x1a1410, roughness: 0.5 }), quadril, 0, 0.08, 0, 1, 0.72, 1).rotation.x = Math.PI / 2;
@@ -228,7 +229,7 @@ M3.trocarItem = function (b, k) {
 const lerp = (a, b, t) => a + (b - a) * t;
 // p: {x,y,z,ang,pitch,vivo,fl,item,cash,carro}; cabeçaVisivel=false em 1ª pessoa
 M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
-  const x = p.x * S.ESC, z = p.y * S.ESC, y = (p.z || 0) * S.ESC + (alturaChao || 0);
+  const x = p.x * S.ESC, z = p.y * S.ESC, y = (p.z || 0) * S.ESC + (alturaChao || 0) + (J.altM ? J.altM(p.x, p.y) : 0);
   if (b.x === 0 && b.z === 0) { b.x = x; b.z = z; }
   const vx = (x - b.x) / Math.max(dt, 1e-3), vz = (z - b.z) / Math.max(dt, 1e-3);
   b.vx = lerp(b.vx, vx, Math.min(1, dt * 12)); b.vz = lerp(b.vz, vz, Math.min(1, dt * 12));

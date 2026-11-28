@@ -97,7 +97,7 @@ function iniciarJogo(m) {
   if (J.fis) { try { J.fis.mundo.free(); } catch (e) { } J.fis = null; }
   for (const t of m.built) aplicarTile(t);
   // a sala usa a física 3D (Rapier)? Monta o mesmo mundo aqui para o seu boneco andar igual ao servidor
-  if (m.fis && window.FIS) { const mapa = J.mapa; (J.rapier ? Promise.resolve(J.rapier) : FIS.carregar()).then(R => { J.rapier = R; if (J.mapa === mapa) J.fis = FIS.criar(R, S, mapa); }).catch(e => console.warn('Física 3D não carregou no navegador, usando a antiga', e)); }
+  if (m.fis && window.FIS) { const mapa = J.mapa; (J.rapier ? Promise.resolve(J.rapier) : FIS.carregar()).then(R => { J.rapier = R; if (J.mapa === mapa) { J.fis = FIS.criar(R, S, mapa); J.fis.carroBateCarro = true; } }).catch(e => console.warn('Física 3D não carregou no navegador, usando a antiga', e)); }
   J.snaps = []; J.ultimo = null; J.feed = []; J.cont = null;
   mostrarTela('jogo');
   if (window.G3) G3.iniciar();

@@ -229,29 +229,43 @@ F.criar = function (RAPIER, S, mapa) {
   // está a pé (o jogador bate nele). Carro contra carro continua na conta antiga (sala.js).
   // Corpo do carro = cápsula deitada no sentido do carro (4,2 m x 1,9 m), 35 cm acima do chão. Ela testa
   // colisão com tudo MENOS o chão (parede, tronco, saco, porta, degrau, laje). As rodas seguem o relevo do
-  // mapa (o mesmo do Rapier), então ladeira e lombada nunca enroscam. Movimento em passinhos de 12 px com
-  // "escorregar num eixo", igual ao carro antigo, só que contra o mundo 3D.
+  // mapa (o mesmo do Rapier), então ladeira e lombada nunca enroscam. Movimento contínuo (shape cast):
+  // o corpo varre até o contato e desliza ao longo da parede, sem atravessar mesmo em alta velocidade.
   const CAR = { r: 0.95, meio: 1.15, chao: 0.35 };
   // carro do time passa na porta do próprio time; saco/mureta baixa segura o carro; sem motorista bate nas duas portas
   const grpCarroDe = team => grupo(B.CARRO, B.CENARIO | B.BAIXO | B.ARVORE | (team === 0 ? B.PORTA1 : team === 1 ? B.PORTA0 : (B.PORTA0 | B.PORTA1)));
-  const grpCaixaCarro = grupo(B.CARRO, B.JOG0 | B.JOG1 | B.CENARIO); // o carro como obstáculo: quem está a pé bate nele
+  // o carro como obstáculo: quem está a pé bate nele (e o carro previsto no navegador também, ver carroBateCarro)
+  const grpCaixaCarro = grupo(B.CARRO, B.JOG0 | B.JOG1 | B.CENARIO | B.CARRO);
+  // no navegador o seu carro previsto para nos outros carros (senão atravessa até o servidor corrigir).
+  // No servidor fica desligado: lá a batida carro x carro é a conta do sala.js (empurra e dá dano).
+  fis.carroBateCarro = false;
+  const grpQueryCarro = c => grpCarroDe(c.motTeam) | (fis.carroBateCarro ? B.CARRO : 0);
   const forma = new RAPIER.Capsule(CAR.meio, CAR.r);
-  const carros = new Map(), quat = { x: 0, y: 0, z: 0, w: 1 }, pC = { x: 0, y: 0, z: 0 };
+  const carros = new Map(), quat = { x: 0, y: 0, z: 0, w: 1 }, pC = { x: 0, y: 0, z: 0 }, vC = { x: 0, y: 0, z: 0 };
   // rotação que leva o eixo Y da cápsula até a frente do carro d = (cos, 0, sen): q = (Y × d, 1 + Y·d) normalizado
   const rotCarro = ang => { const s = Math.SQRT1_2; quat.x = Math.sin(ang) * s; quat.y = 0; quat.z = -Math.cos(ang) * s; quat.w = s; return quat; };
-  const naoChao = col => col.handle !== fis.chao.handle;
   const centroY = (x, y, z) => (S.alturaEm(mapa, x, y) + (z || 0)) * E + CAR.chao + CAR.r;
-  // o que o corpo do carro tocaria nesta posição (null = livre)
-  const toca = (x, y, ang, exclui, team) => { pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E; return mundo.intersectionWithShape(pC, rotCarro(ang), forma, undefined, grpCarroDe(team), exclui, undefined, naoChao); };
+  // o que o corpo do carro tocaria nesta posição (null = livre). O chão fica de fora pelo grupo (B.CHAO).
+  const toca = (x, y, ang, exclui, grp) => { pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E; return mundo.intersectionWithShape(pC, rotCarro(ang), forma, undefined, grp, exclui); };
+  // varre o corpo do carro de (x, y) até (x + dx, y + dy) seguindo o relevo: devolve o primeiro contato (ou null)
+  const varre = (x, y, ang, dx, dy, exclui, grp) => {
+    pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E;
+    vC.x = dx * E; vC.y = centroY(x + dx, y + dy, 0) - pC.y; vC.z = dy * E;
+    return mundo.castShape(pC, rotCarro(ang), vC, forma, 0.01, 1, false, undefined, grp, exclui);
+  };
   fis.colisorCarro = function (c) {
     let k = carros.get(c.id);
-    if (!k) { k = mundo.createCollider(RAPIER.ColliderDesc.capsule(CAR.meio, CAR.r).setCollisionGroups(grpCaixaCarro).setSolverGroups(grpCaixaCarro)); carros.set(c.id, k); fis.donoDe.set(k.handle, -3); }
+    if (!k) { k = mundo.createCollider(RAPIER.ColliderDesc.capsule(CAR.meio, CAR.r).setCollisionGroups(grpCaixaCarro).setSolverGroups(grpCaixaCarro)); carros.set(c.id, k); fis.donoDe.set(k.handle, -3); k._x = NaN; }
     return k;
   };
-  // põe o corpo do carro onde ele está (o servidor chama todo passo; o navegador também, para você esbarrar nele)
+  // põe o corpo do carro onde ele está (o servidor chama todo passo; o navegador também, para você esbarrar nele).
+  // Carro parado não suja o mundo: sem isso o navegador refazia o mundo.step() (~0,3 ms) todo quadro à toa.
   fis.posCarro = function (c) {
-    const k = fis.colisorCarro(c); k.setEnabled(!c.morto);
-    pC.x = c.x * E; pC.y = centroY(c.x, c.y, c.z) - CAR.chao + 0.05; pC.z = c.y * E; // perto do chão: ninguém passa por baixo
+    const k = fis.colisorCarro(c), on = !c.morto, z = c.z || 0;
+    if (k._on === on && Math.abs(k._x - c.x) < 0.05 && Math.abs(k._y - c.y) < 0.05 && Math.abs(k._z - z) < 0.05 && Math.abs(k._a - c.ang) < 1e-4) return k;
+    k._on = on; k._x = c.x; k._y = c.y; k._z = z; k._a = c.ang;
+    k.setEnabled(on);
+    pC.x = c.x * E; pC.y = centroY(c.x, c.y, z) - CAR.chao + 0.05; pC.z = c.y * E; // perto do chão: ninguém passa por baixo
     k.setTranslation(pC); k.setRotation(rotCarro(c.ang)); fis.sujo = true; return k;
   };
   fis.tirarCarro = function (id) { const k = carros.get(id); if (k) { fis.donoDe.delete(k.handle); mundo.removeCollider(k, false); carros.delete(id); } };
@@ -261,8 +275,9 @@ F.criar = function (RAPIER, S, mapa) {
     for (const o of S.CARRO_C) { if (baseFechada(x + Math.cos(ang) * o, y + Math.sin(ang) * o, c.motTeam)) return true; }
     return false;
   };
-  const bate = (c, x, y, ang, k) => { const h = toca(x, y, ang, k, c.motTeam); if (h) return h; return carroNaBaseFechada(c, x, y, ang) ? true : null; };
-  const tileDe = h => (h && h !== true && fis.donoDe.has(h.handle)) ? fis.donoDe.get(h.handle) : -1;
+  const bate = (c, x, y, ang, k, grp) => { const h = toca(x, y, ang, k, grp); if (h) return h; return carroNaBaseFechada(c, x, y, ang) ? true : null; };
+  const tileDe = col => (col && col !== true && fis.donoDe.has(col.handle)) ? fis.donoDe.get(col.handle) : -1;
+  const QUIQUE = 0.2, ATRITO_RASPA = 0.12; // quanto volta da batida de frente; quanto perde raspando na parede
   fis.passoCarro = function (c, inp, dt) {
     const d = S.CARROS[c.tipo] || S.CARROS.sedan;
     const fx = Math.cos(c.ang), fy = Math.sin(c.ang);
@@ -276,29 +291,44 @@ F.criar = function (RAPIER, S, mapa) {
     vl *= Math.exp(-(freio ? 1.6 : 8.5) * dt);
     const vel = Math.abs(vf), fator = Math.min(1, vel / 160) * (2.6 - 1.4 * Math.min(1, vel / d.vel)) * (freio ? 1.35 : 1);
     c.w += (vira * fator * (vf >= 0 ? 1 : -1) - c.w) * Math.min(1, dt * 10);
-    const k = fis.colisorCarro(c);
+    const k = fis.colisorCarro(c), grp = grpQueryCarro(c);
     // giro: se virar enfiaria o carro em algo, não vira
     const angNovo = c.ang + c.w * dt;
-    if (bate(c, c.x, c.y, angNovo, k)) c.w = 0; else c.ang = angNovo;
+    if (bate(c, c.x, c.y, angNovo, k, grp)) c.w = 0; else c.ang = angNovo;
     const nfx = Math.cos(c.ang), nfy = Math.sin(c.ang);
     c.vx = nfx * vf - nfy * vl; c.vy = nfy * vf + nfx * vl;
-    // anda em passinhos; se bater, tenta escorregar num eixo; senão quica
-    const passos = Math.max(1, Math.ceil(Math.hypot(c.vx, c.vy) * dt / 12));
-    let batida = null;
-    for (let i = 0; i < passos; i++) {
-      const sx = c.vx * dt / passos, sy = c.vy * dt / passos;
-      const h = bate(c, c.x + sx, c.y + sy, c.ang, k);
-      if (!h) { c.x += sx; c.y += sy; continue; }
-      batida = { i: tileDe(h), imp: Math.hypot(c.vx, c.vy) };
-      if (!bate(c, c.x + sx, c.y, c.ang, k)) { c.x += sx; c.vy *= -0.2; }
-      else if (!bate(c, c.x, c.y + sy, c.ang, k)) { c.y += sy; c.vx *= -0.2; }
-      else { c.vx *= -0.25; c.vy *= -0.25; }
-      c.w *= 0.5;
-      break;
+    // movimento contínuo: varre o corpo até o contato e desliza pela parede na direção dela (qualquer ângulo,
+    // não só nos eixos). Até 3 contatos por passo (canto). A batida conta só a velocidade CONTRA a parede:
+    // raspar de lado em alta velocidade não é mais uma batida de frente (dano, som, tile).
+    let dx = c.vx * dt, dy = c.vy * dt, batida = null;
+    const x0 = c.x, y0 = c.y;
+    for (let it = 0; it < 3 && dx * dx + dy * dy > 1e-6; it++) {
+      const h = varre(c.x, c.y, c.ang, dx, dy, k, grp);
+      if (!h) { c.x += dx; c.y += dy; break; }
+      const t = Math.max(0, h.time_of_impact);
+      c.x += dx * t; c.y += dy * t;
+      // normal da parede apontando para o carro. Na consulta do mundo (Rapier 0.21) normal1 já vem no espaço do
+      // mundo e aponta do obstáculo para o carro (conferido: parede em +x devolve (-1, 0, 0))
+      let nx = h.normal1.x, ny = h.normal1.z; const nl = Math.hypot(nx, ny);
+      if (nl < 0.2) { dx = dy = 0; break; } // contato só por cima/baixo (laje, rampa): para ali
+      nx /= nl; ny /= nl;
+      const vn = c.vx * nx + c.vy * ny; // < 0 = indo contra a parede
+      if (vn < 0) {
+        const imp = -vn;
+        if (!batida || imp > batida.imp) batida = { i: tileDe(h.collider), imp };
+        c.vx -= (1 + QUIQUE) * vn * nx; c.vy -= (1 + QUIQUE) * vn * ny;
+        const atr = Math.max(0, 1 - ATRITO_RASPA * Math.min(1, imp / 200)); c.vx *= atr; c.vy *= atr;
+        c.w *= Math.max(0.3, 1 - imp / 600);
+      }
+      // o resto do caminho só na direção da parede (tira o que entraria nela)
+      const rx = dx * (1 - t), ry = dy * (1 - t), rn = rx * nx + ry * ny;
+      dx = rx - Math.min(0, rn) * nx; dy = ry - Math.min(0, rn) * ny;
     }
+    // base inimiga fechada (preparação): não entra, quica para fora
+    if (carroNaBaseFechada(c, c.x, c.y, c.ang)) { c.x = x0; c.y = y0; c.vx *= -0.25; c.vy *= -0.25; if (!batida) batida = { i: -1, imp: 0 }; }
     // ficou preso (alguém construiu em volta, nasceu encostado): solta devagar para trás
-    if (bate(c, c.x, c.y, c.ang, k)) { c.x -= c.vx * dt * 0.5; c.y -= c.vy * dt * 0.5; }
-    c.z = 0; c.vz = 0; c.vf = vf;
+    if (toca(c.x, c.y, c.ang, k, grp)) { c.x -= c.vx * dt * 0.5; c.y -= c.vy * dt * 0.5; }
+    c.z = 0; c.vz = 0; c.vf = c.vx * nfx + c.vy * nfy;
     fis.posCarro(c);
     return batida;
   };  return fis;

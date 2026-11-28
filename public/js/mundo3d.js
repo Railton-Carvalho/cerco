@@ -74,7 +74,7 @@ W3.aplicarQualidade = () => aplicarQualidade();
 W3.trocarQualidade = q => { qualidade = q || (qualidade === 'alta' ? 'media' : qualidade === 'media' ? 'baixa' : 'alta'); localStorage.setItem('cerco_qualidade', qualidade); aplicarQualidade(); return qualidade; };
 // sombra do sol: o alvo só se mexe no mesmo quadro em que o mapa de sombra é refeito
 // (se o sol anda e a sombra fica velha, o chão treme / a textura “nada” enquanto você anda)
-let quadroSombra = 0, solSnapX = 0, solSnapZ = 0, solAlvo = null;
+let solSnapX = 0, solSnapZ = 0, solAlvo = null;
 renderer.shadowMap.autoUpdate = false;
 W3.render = () => {
   const alta = qualidade === 'alta';
@@ -84,9 +84,8 @@ W3.render = () => {
     solSnapX = Math.round(alvo.x / 4) * 4;
     solSnapZ = Math.round(alvo.z / 4) * 4;
   }
-  const passo = alta ? 1 : 2;
-  const atualizar = !!sol && (quadroSombra++ % passo) === 0;
-  if (atualizar) {
+  // todo quadro: boneco animado (corrida) com sombra intercalada faz a roupa “tremer”
+  if (sol) {
     sol.position.set(solSnapX + solDir.x * 140, solDir.y * 140, solSnapZ + solDir.z * 140);
     sol.target.position.set(solSnapX, 0, solSnapZ);
     sol.target.updateMatrixWorld();
@@ -155,17 +154,19 @@ W3.aplicarPreset = function (nome) {
   for (const m of noturnos) m.emissiveIntensity = (m.userData.max || 1.4) * preset.noite;
 };
 // a sombra acompanha a câmera (o mapa é grande)
-// postes: bulbos emissivos ficam acesos à noite em todos; PointLights reais só nos N mais perto (performance)
-const poolLuz = []; for (let i = 0; i < 4; i++) { const l = new T3.PointLight(0xffd9a0, 0, 32, 1.6); l.visible = false; scene.add(l); poolLuz.push(l); }
+// postes: bulbos emissivos ficam acesos à noite em todos; PointLights reais só nos N mais perto (performance).
+// O NÚMERO de luzes na cena tem que ser fixo desde a carga: no three.js cada luz entra no shader de todo
+// material, e acender/apagar (visible) ou criar uma luz nova recompila TODOS os shaders (tela congelada).
+// Então: poste não tem luz própria, o pool fica sempre visível (só a intensidade muda) e efeitos do jogo
+// (baú lendário, sirene de assalto) usam as luzes fixas de W3.luzFixa.
+const poolLuz = []; for (let i = 0; i < 4; i++) { const l = new T3.PointLight(0xffd9a0, 0, 32, 1.6); scene.add(l); poolLuz.push(l); }
+const luzesFixas = []; for (let i = 0; i < 2; i++) { const l = new T3.PointLight(0xffffff, 0, 10, 2); scene.add(l); luzesFixas.push(l); }
+W3.luzFixa = i => luzesFixas[i];
 let proxPool = 0;
 function atualizarPool(alvo) {
   const agora = performance.now(); if (agora < proxPool) return; proxPool = agora + 250;
-  for (const l of lampadas) if (!l.pos && l.luz && l.luz.isLight) {
-    l.luz.updateMatrixWorld(true); l.pos = l.luz.getWorldPosition(new T3.Vector3()); l.alc = l.luz.distance || 28;
-    if (l.luz.parent) l.luz.parent.remove(l.luz);
-  }
   const perto = lampadas.filter(l => l.pos && (preset.noite > 0 || l.tunel)).sort((a, b) => a.pos.distanceToSquared(alvo) - b.pos.distanceToSquared(alvo)).slice(0, poolLuz.length);
-  poolLuz.forEach((p, i) => { const l = perto[i]; p.visible = !!l; if (l) { p.position.copy(l.pos); p.distance = Math.max(l.alc || 28, 30); p.intensity = l.tunel ? 30 : preset.noite * 55; } else p.intensity = 0; });
+  poolLuz.forEach((p, i) => { const l = perto[i]; if (l) { p.position.copy(l.pos); p.distance = Math.max(l.alc || 28, 30); p.intensity = l.tunel ? 30 : preset.noite * 55; } else p.intensity = 0; });
 }
 W3.atualizarSol = function (alvo) {
   atualizarPool(alvo); W3.cortarGrama && W3.cortarGrama(alvo);
@@ -304,10 +305,13 @@ W3.construir = function () {
   if (pronto) return Promise.resolve();
   if (construindo) return construindo;
   construindo = (async () => {
+    // tempo de cada etapa (W3.tempos no console): para achar o que trava a carga
+    const tIni = performance.now(); W3.tempos = [];
+    const marca = (nome, t0) => W3.tempos.push([nome, Math.round(performance.now() - t0)]);
     // a tela de carregamento pinta um quadro antes do trabalho pesado
     avisoCarga('Preparando o mapa…', 0.02);
     await respira();
-    if (!J.base) { avisoCarga('Gerando o relevo…', 0.04); J.base = S.criarMapa(); await respira(); }
+    if (!J.base) { avisoCarga('Gerando o relevo…', 0.04); const t0 = performance.now(); J.base = S.criarMapa(); marca('criarMapa', t0); await respira(); }
     const etapas = [
       ['Marcando os prédios…', rotularPredios],
       ['Pintando o chão…', pintarChao],
@@ -324,17 +328,39 @@ W3.construir = function () {
     let ini = 0;
     for (let i = 0; i < etapas.length; i++) {
       if (i === 2) ini = scene.children.length;
-      else if (i === etapas.length - 1) { avisoCarga('Juntando os prédios…', 0.72); await mesclarNovos(ini); }
-      else { avisoCarga(etapas[i][0], (i + 1) / (etapas.length + 3)); const r = etapas[i][1](); if (r && r.then) await r; }
+      else if (i === etapas.length - 1) { avisoCarga('Juntando os prédios…', 0.72); const t0 = performance.now(); await mesclarNovos(ini); marca('mesclar', t0); }
+      else { avisoCarga(etapas[i][0], (i + 1) / (etapas.length + 3)); const t0 = performance.now(); const r = etapas[i][1](); if (r && r.then) await r; marca(etapas[i][0], t0); }
       await respira();
     }
     avisoCarga('Trazendo árvores e postes…', 0.84);
+    let t0 = performance.now();
     M3.carregarCarros();
-    await carregarModelos();
+    await carregarModelos(); marca('modelos + montarCidade', t0);
     aplicarQualidade();
     avisoCarga('Preparando a placa de vídeo…', 0.96);
+    t0 = performance.now();
+    // compila aqui (na tela de carga) também os shaders de carro e de boneco com colete, mochila e capacete:
+    // antes isso ficava para o primeiro quadro da partida e congelava a tela ao entrar
+    const extras = [];
+    try {
+      const tw = performance.now();
+      await Promise.race([Promise.all([M3.carregarCarros(), M3._carga || null]), new Promise(r => setTimeout(r, 15000))]);
+      marca('esperar carros e bonecos', tw);
+      for (const t of ['esportivo', 'sedan', 'suv', 'van', 'police']) extras.push(M3.criarCarro(t).raiz);
+      for (const corpo of ['masculino', 'feminino']) {
+        const b = M3.criarBoneco(99990 + extras.length, 0, 'atirador', Object.assign(S.visualPadrao(), { corpo }));
+        M3.animarBoneco(b, { x: 0, y: 0, z: 0, vivo: true, fl: 64 | 32, colete: 50, cash: 500, ang: 0, item: 'pistola' }, 0.016, 0, false, 0);
+        extras.push(b.raiz);
+      }
+    } catch (e) { console.warn('pré-compilação parcial', e); }
+    for (const o of extras) { o.position.set(camera.position.x, 0, camera.position.z); scene.add(o); }
+    const tc = performance.now();
     try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera); } catch (e) { /* o primeiro quadro compila o que faltar */ }
+    for (const o of extras) scene.remove(o);
+    marca('compileAsync', tc);
+    marca('compilar shaders', t0);
     avisoCarga('Entrando na cidade…', 1);
+    marca('TOTAL', tIni);
     pronto = true;
     // no lobby a tela some sozinha; no jogo quem esconde é o início da partida
     if (J.tela !== 'jogo') esconderCarga();
@@ -702,7 +728,7 @@ function construirTelhados() {
   luzes.rotation.x = Math.PI / 2; luzes.position.y = 4.36; g.add(luzes);
   for (const [dx, dz] of [[-3.5, -1.5], [3.5, -1.5]]) { const pil = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, 4.4, 14), mat('pilar', { color: 0xd8d8d8, roughness: 0.5 })); pil.position.set(dx * TM, 2.2, dz * TM); pil.castShadow = true; g.add(pil); }
   g.position.set(POC.x * TM, 0, POC.y * TM); scene.add(g);
-  const luzPosto = new T3.PointLight(0xfff2d8, 0, 26, 1.5); luzPosto.position.set(POC.x * TM, 4, POC.y * TM); scene.add(luzPosto); lampadas.push({ luz: luzPosto, bulbo: luzes.material });
+  lampadas.push({ pos: new T3.Vector3(POC.x * TM, 4, POC.y * TM), alc: 26, bulbo: luzes.material });
   const placa = (txt, c1, c2, x, z, ry, larg = 4.2, alt = 3.9) => {
     const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2)), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0 });
     m.emissiveMap = m.map; m.userData.max = 0.9; noturnos.push(m);
@@ -1020,9 +1046,8 @@ function construirEntorno() {
     const cab = new T3.Mesh(new T3.BoxGeometry(0.7, 0.25, 0.4), mPoste); cab.position.y = W3.ALT.borda + 2.25; g.add(cab);
     const bulbo = new T3.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xfff0c8, emissiveIntensity: 0.1 });
     const b = new T3.Mesh(new T3.BoxGeometry(0.6, 0.06, 0.3), bulbo); b.position.y = W3.ALT.borda + 2.1; g.add(b);
-    const luz = new T3.PointLight(0xffe2b0, 0, 36, 1.6); luz.position.set(0, W3.ALT.borda + 1.6, 0); g.add(luz);
-    const dd = [[0, 1.6], [0, -1.6], [1.6, 0], [-1.6, 0]][lado]; luz.position.x += dd[0]; luz.position.z += dd[1];
-    g.position.set(x, 0, z); scene.add(g); lampadas.push({ luz, bulbo });
+    const dd = [[0, 1.6], [0, -1.6], [1.6, 0], [-1.6, 0]][lado];
+    g.position.set(x, 0, z); scene.add(g); lampadas.push({ pos: new T3.Vector3(x + dd[0], W3.ALT.borda + 1.6, z + dd[1]), alc: 36, bulbo });
   }
 }
 // modelos Kenney (CC0) da cidade: prédios em volta, árvores, postes, placas…
@@ -1194,8 +1219,7 @@ function montarCidade2() {
     const bulbo = mBulboPoste.clone();
     const esfera = new T3.Mesh(geo('bulboPoste', () => new T3.SphereGeometry(0.28, 8, 6)), bulbo);
     esfera.position.set(bx, 5.85, bz); esfera.castShadow = false; scene.add(esfera);
-    const luz = new T3.PointLight(0xffd9a0, 0, 28, 1.6); luz.position.set(bx, 6, bz);
-    luz.castShadow = false; scene.add(luz); lampadas.push({ luz, bulbo, pos: new T3.Vector3(bx, 6, bz), alc: 28 });
+    lampadas.push({ bulbo, pos: new T3.Vector3(bx, 6, bz), alc: 28 });
   }
   const arvores = [];
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (F(x, y) === 0 && SB(x, y) === 0 && SB(x + 1, y) === 0 && SB(x - 1, y) === 0 && SB(x, y + 1) === 0 && SB(x, y - 1) === 0 && Rr() < 0.05) arvores.push([x, y]);
@@ -1220,24 +1244,27 @@ function montarCidade2() {
 W3.pronto = () => pronto;
 // foto de satélite: a cidade vista de cima, usada no minimapa e no mapa grande
 W3.fotoSatelite = function (ocultar) {
+  // Desenha direto no canvas do jogo (redimensionado por um instante) e copia para a imagem do minimapa.
+  // Antes era num render target: render target usa saída linear e sem tone mapping, então o three.js
+  // compilava uma 2ª versão de TODO shader da cidade só para esta foto (4–13 s de tela congelada ao entrar),
+  // e ainda havia a leitura síncrona dos pixels de volta da placa.
   const w = 2048, h = Math.round(w * AZ / AX);
-  const rt = new T3.WebGLRenderTarget(w, h, { samples: 4 }); rt.texture.colorSpace = T3.SRGBColorSpace;
   const cam = new T3.OrthographicCamera(-AX / 2, AX / 2, AZ / 2, -AZ / 2, 1, 600);
   cam.position.set(CX, 400, CZ); cam.up.set(0, 0, -1); cam.lookAt(CX, 0, CZ); cam.updateMatrixWorld();
-  const fog = scene.fog, exp = renderer.toneMappingExposure; scene.fog = null; ceu.visible = false;
+  // neblina "desligada" afastando-a, NÃO com scene.fog = null (isso também muda o shader de todo material)
+  const fog = scene.fog, fogP = fog && [fog.near, fog.far];
+  if (fog) { fog.near = 1e6; fog.far = 2e6; } ceu.visible = false;
   const vis = (ocultar || []).map(o => [o, o.visible]); vis.forEach(([o]) => { o.visible = false; });
   const ops = telhados.map(t => [t, t.op]); for (const t of telhados) { t.grupo.visible = true; for (const m of t.mats) { m.opacity = 1; } }
-  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
-  const px = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
-  scene.fog = fog; ceu.visible = true; renderer.toneMappingExposure = exp; vis.forEach(([o, v]) => { o.visible = v; });
-  for (const [t, op] of ops) { t.op = op; for (const m of t.mats) m.opacity = op; }
-  rt.dispose();
-  const bruto = document.createElement('canvas'); bruto.width = w; bruto.height = h;
-  const img = bruto.getContext('2d').createImageData(w, h);
-  for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
-  bruto.getContext('2d').putImageData(img, 0, 0);
+  const pr = renderer.getPixelRatio(), tam = renderer.getSize(new T3.Vector2()), auto = renderer.shadowMap.needsUpdate;
+  renderer.setPixelRatio(1); renderer.setSize(w, h, false); // false: não mexe no tamanho na tela (CSS)
+  renderer.render(scene, cam);
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  g.filter = 'brightness(1.35) contrast(1.08) saturate(1.2)'; g.drawImage(bruto, 0, 0);
+  g.filter = 'brightness(1.08) contrast(1.06) saturate(1.15)';
+  g.drawImage(renderer.domElement, 0, 0, w, h); // mesmo quadro (antes de ir para a tela): a imagem ainda está lá
+  renderer.setPixelRatio(pr); renderer.setSize(tam.x, tam.y, false); renderer.shadowMap.needsUpdate = auto;
+  if (fog) { fog.near = fogP[0]; fog.far = fogP[1]; } ceu.visible = true; vis.forEach(([o, v]) => { o.visible = v; });
+  for (const [t, op] of ops) { t.op = op; for (const m of t.mats) m.opacity = op; }
   W3.satelite = c;
 };
 
