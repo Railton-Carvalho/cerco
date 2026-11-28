@@ -10,7 +10,9 @@
 const F = {};
 
 // grupos de colisão (bits). Um grupo no Rapier = (quem eu sou << 16) | (com quem eu bato)
-const B = { JOG0: 1, JOG1: 2, CENARIO: 4, PORTA0: 8, PORTA1: 16, BAIXO: 32, ARVORE: 64, BALA: 128, CARRO: 256 };
+// CHAO = o heightfield do relevo, num grupo só dele: o carro filtra o chão pelo grupo (dentro do WASM)
+// em vez de uma função JS chamada para cada colisor candidato
+const B = { JOG0: 1, JOG1: 2, CENARIO: 4, PORTA0: 8, PORTA1: 16, BAIXO: 32, ARVORE: 64, BALA: 128, CARRO: 256, CHAO: 512 };
 F.B = B;
 const grupo = (sou, bato) => ((sou & 0xffff) << 16) | (bato & 0xffff);
 F.grupo = grupo;
@@ -18,8 +20,8 @@ const TUDO = 0xffff;
 // jogador do time t não bate na porta do próprio time
 F.grupoJogador = t => grupo(t ? B.JOG1 : B.JOG0, TUDO & ~(B.JOG0 | B.JOG1 | (t ? B.PORTA1 : B.PORTA0))); // jogador não bate em jogador
 F.grupoBala = grupo(B.BALA, TUDO & ~(B.JOG0 | B.JOG1)); // bala só bate no cenário (gente é conferida à parte, com atraso)
-F.grupoVisao = grupo(B.BALA, B.CENARIO | B.PORTA0 | B.PORTA1 | B.CARRO | B.ARVORE); // linha de visão: tronco tapa, copa e sacos não
-F.grupoVisaoBoom = grupo(B.BALA, B.CENARIO | B.PORTA0 | B.PORTA1); // explosão: só parede, porta, laje e morro seguram
+F.grupoVisao = grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1 | B.CARRO | B.ARVORE); // linha de visão: tronco tapa, copa e sacos não
+F.grupoVisaoBoom = grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1); // explosão: só parede, porta, laje e morro seguram
 
 F.criar = function (RAPIER, S, mapa) {
   const W = S.W, H = S.H, T = S.TILE, E = S.ESC;
@@ -33,7 +35,7 @@ F.criar = function (RAPIER, S, mapa) {
     for (let cy = 0; cy <= H; cy++) for (let cx = 0; cx <= W; cx++) h[cx * nl + cy] = a ? a[cy * nc + cx] : 0;
     const AX = W * T * E, AZ = H * T * E;
     const d = RAPIER.ColliderDesc.heightfield(H, W, h, { x: AX, y: 1, z: AZ }).setTranslation(AX / 2, 0, AZ / 2)
-      .setCollisionGroups(grupo(B.CENARIO, TUDO)).setSolverGroups(grupo(B.CENARIO, TUDO));
+      .setCollisionGroups(grupo(B.CHAO, TUDO)).setSolverGroups(grupo(B.CHAO, TUDO));
     fis.chao = mundo.createCollider(d);
   }
 
@@ -135,7 +137,7 @@ F.criar = function (RAPIER, S, mapa) {
   // altura do chão físico (px) embaixo de um ponto, procurando de cima
   fis.chaoEm = function (x, y, zTopo) {
     const t = zTopo == null ? 2000 : zTopo;
-    const h = fis.raio(x, y, t, 0, 0, -1, t + 600, grupo(B.BALA, B.CENARIO | B.PORTA0 | B.PORTA1 | B.BAIXO));
+    const h = fis.raio(x, y, t, 0, 0, -1, t + 600, grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1 | B.BAIXO));
     return h ? t - h.d : null;
   };
   fis.remontarTudo = function () { for (let i = 0; i < W * H; i++) fis.montarTile(i); fis.sujo = true; };
@@ -230,8 +232,8 @@ F.criar = function (RAPIER, S, mapa) {
   // mapa (o mesmo do Rapier), então ladeira e lombada nunca enroscam. Movimento em passinhos de 12 px com
   // "escorregar num eixo", igual ao carro antigo, só que contra o mundo 3D.
   const CAR = { r: 0.95, meio: 1.15, chao: 0.35 };
-  // carro do time passa na porta do próprio time; saco/mureta baixa não segura carro; sem motorista bate nas duas portas
-  const grpCarroDe = team => grupo(B.CARRO, B.CENARIO | B.ARVORE | (team === 0 ? B.PORTA1 : team === 1 ? B.PORTA0 : (B.PORTA0 | B.PORTA1)));
+  // carro do time passa na porta do próprio time; saco/mureta baixa segura o carro; sem motorista bate nas duas portas
+  const grpCarroDe = team => grupo(B.CARRO, B.CENARIO | B.BAIXO | B.ARVORE | (team === 0 ? B.PORTA1 : team === 1 ? B.PORTA0 : (B.PORTA0 | B.PORTA1)));
   const grpCaixaCarro = grupo(B.CARRO, B.JOG0 | B.JOG1 | B.CENARIO); // o carro como obstáculo: quem está a pé bate nele
   const forma = new RAPIER.Capsule(CAR.meio, CAR.r);
   const carros = new Map(), quat = { x: 0, y: 0, z: 0, w: 1 }, pC = { x: 0, y: 0, z: 0 };
