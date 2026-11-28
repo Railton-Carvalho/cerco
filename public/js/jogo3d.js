@@ -215,7 +215,7 @@ function criarLendaria() {
   const tampa = new T3.Mesh(new T3.CylinderGeometry(0.4, 0.4, 1.2, 16, 1, false, 0, Math.PI), madeira); tampa.rotation.z = Math.PI / 2; tampa.position.y = 0.7; g.add(tampa);
   for (const x of [-0.45, 0, 0.45]) { const f = new T3.Mesh(new T3.BoxGeometry(0.08, 1.15, 0.84), ouro); f.position.set(x, 0.55, 0); g.add(f); }
   const tranca = new T3.Mesh(new T3.BoxGeometry(0.18, 0.22, 0.06), ouro); tranca.position.set(0, 0.55, 0.43); g.add(tranca);
-  g.add(feixe(0xfbbf24)); const luz = new T3.PointLight(0xffc040, 6, 9); luz.position.y = 1.5; g.add(luz);
+  g.add(feixe(0xfbbf24)); // a luz dourada é W3.luzFixa(0) (luz nova no meio do jogo recompilaria todos os shaders)
   scene.add(g); return g;
 }
 function criarCarga() {
@@ -237,14 +237,17 @@ function criarPlacaLoja(a) {
   const g = new T3.Group();
   const sp = new T3.Sprite(new T3.SpriteMaterial({ map: new T3.CanvasTexture(tela2d(256, 64, (c) => { c.fillStyle = 'rgba(10,15,25,.75)'; c.fillRect(0, 6, 256, 52); c.fillStyle = '#fde047'; c.font = '800 26px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🏪 ' + a.nome, 128, 33); })), depthTest: true }));
   sp.scale.set(3, 0.75, 1); sp.position.y = 3.2; g.add(sp); g.userData.sp = sp;
-  const sirene = new T3.PointLight(0xff2020, 0, 10); sirene.position.y = 2.6; g.add(sirene); g.userData.sirene = sirene;
+  // a sirene usa W3.luzFixa(1), posicionada na loja que está tocando o alarme
   g.position.set(px(a.x), J.altM(a.x, a.y), px(a.y)); scene.add(g); return g;
 }
 function atualizarFarm3d(Sn, tempo) {
-  if (Sn.Le) { if (!farm3d.le) farm3d.le = criarLendaria(); farm3d.le.visible = true; farm3d.le.position.set(px(Sn.Le[0]), J.altM(Sn.Le[0], Sn.Le[1]), px(Sn.Le[1])); farm3d.le.children[farm3d.le.children.length - 1].intensity = Sn.Le[2] ? 6 + Math.sin(tempo * 20) * 4 : 6; } else if (farm3d.le) farm3d.le.visible = false;
+  const luzLe = W3.luzFixa(0), luzSir = W3.luzFixa(1);
+  if (Sn.Le) { if (!farm3d.le) farm3d.le = criarLendaria(); farm3d.le.visible = true; farm3d.le.position.set(px(Sn.Le[0]), J.altM(Sn.Le[0], Sn.Le[1]), px(Sn.Le[1])); luzLe.color.setHex(0xffc040); luzLe.distance = 9; luzLe.position.copy(farm3d.le.position); luzLe.position.y += 1.5; luzLe.intensity = Sn.Le[2] ? 6 + Math.sin(tempo * 20) * 4 : 6; } else { if (farm3d.le) farm3d.le.visible = false; luzLe.intensity = 0; }
   if (Sn.Cg && !Sn.Cg[2]) { if (!farm3d.cg) farm3d.cg = criarCarga(); farm3d.cg.visible = true; farm3d.cg.position.set(px(Sn.Cg[0]), J.altM(Sn.Cg[0], Sn.Cg[1]), px(Sn.Cg[1])); } else if (farm3d.cg) farm3d.cg.visible = false;
   if (Sn.Of) for (const tm of [0, 1]) { if (!farm3d['of' + tm]) farm3d['of' + tm] = criarOficina(tm); const o = farm3d['of' + tm]; o.visible = Sn.Of[tm][0] > 0; o.userData.led.material.color.setHex(Sn.Of[tm][1] ? 0xef4444 : 0x22c55e); }
-  if (Sn.As) S.ASSALTOS.forEach((a, k) => { const key = 'as' + k; if (!farm3d[key]) farm3d[key] = criarPlacaLoja(a); const al = Sn.As[k] && Sn.As[k][1]; farm3d[key].userData.sirene.intensity = al ? (Math.floor(tempo * 6) % 2 ? 8 : 0) : 0; farm3d[key].userData.sp.material.opacity = Sn.As[k] && Sn.As[k][0] ? 1 : 0.45; });
+  let sirene = null;
+  if (Sn.As) S.ASSALTOS.forEach((a, k) => { const key = 'as' + k; if (!farm3d[key]) farm3d[key] = criarPlacaLoja(a); if (Sn.As[k] && Sn.As[k][1] && !sirene) sirene = farm3d[key]; farm3d[key].userData.sp.material.opacity = Sn.As[k] && Sn.As[k][0] ? 1 : 0.45; });
+  if (sirene) { luzSir.color.setHex(0xff2020); luzSir.distance = 10; luzSir.position.copy(sirene.position); luzSir.position.y += 2.6; luzSir.intensity = Math.floor(tempo * 6) % 2 ? 8 : 0; } else luzSir.intensity = 0;
 }
 function etiqueta(txt, cor) { return new T3.Sprite(new T3.SpriteMaterial({ map: new T3.CanvasTexture(tela2d(128, 64, (g) => { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(8, 10, 112, 44); g.fillStyle = cor; g.font = '900 30px Segoe UI'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 33); })), depthTest: false })); }
 function criarSaco([, x, y, v]) {
