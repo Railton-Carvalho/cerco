@@ -4,7 +4,18 @@ const { Sala } = require(require('path').join(__dirname, '..', 'sala.js'));
 const S = require(require('path').join(__dirname, '..', 'public', 'shared.js'));
 const srv = { nivel: () => 99, xp() {}, missao() {}, contarMorte() {}, contarAbate() {}, contarRoubo() {}, fimDeGuerra() {}, broadcastSala() {}, salvarSala() {}, erro() {} };
 const ok = (c, m) => console.log(c ? 'OK  ' : 'ERRO', m);
+const T = S.TILE;
 const nova = () => { const s = new Sala(srv, 'T', { nome: 't', criador: 'x', cfg: { tam: 1, meta: 99999, bots: true } }); s.comecar(); const [a, b] = [...s.jogadores.values()]; for (const p of [a, b]) { p.bot = false; p.inp = {}; } return [s, a, b]; };
+// corredor E–O livre (mapa ampliado moveu morro/árvore para cima das coords fixas antigas 40,27)
+const corredorEO = (mapa, n = 28) => {
+  const livre = (tx, ty) => tx > 1 && ty > 1 && tx < S.W - 2 && ty < S.H - 2 && !mapa.solid[S.I(tx, ty)] && !(mapa.andar && mapa.andar[S.I(tx, ty)]) && mapa.floor[S.I(tx, ty)] !== S.CHAO.AGUA;
+  for (let ty = 8; ty < S.H - 8; ty++) for (let tx = 8; tx < S.W - n - 8; tx++) {
+    let bom = true, h0 = S.alturaEm(mapa, tx * T + 20, ty * T + 20);
+    for (let k = 0; k <= n && bom; k++) { if (!livre(tx + k, ty) || !livre(tx + k, ty - 1) || !livre(tx + k, ty + 1)) bom = false; else if (Math.abs(S.alturaEm(mapa, (tx + k) * T + 20, ty * T + 20) - h0) > 4) bom = false; }
+    if (bom) return [tx, ty];
+  }
+  return [10, 10];
+};
 // 1) segurar o botão: pistola (semiautomática) atira várias vezes sozinha
 {
   const [s, a] = nova(); a.inv[0] = S.novaArma('pistola', 0); a.sel = 0; S.guardar(a.inv, 'leve', 60);
@@ -16,7 +27,8 @@ const nova = () => { const s = new Sala(srv, 'T', { nome: 't', criador: 'x', cfg
   let acertos = 0, total = 0;
   for (let rep = 0; rep < 40; rep++) {
     const [s, a, b] = nova();
-    a.x = 40 * 40; a.y = 27 * 40 + 20; b.x = a.x + 830; b.y = a.y; a.ang = 0; a.pitch = 0; a.vx = a.vy = 0; b.vx = b.vy = 0; b.hp = 10000; b.eq = { colete: null, capacete: null };
+    const [tx, ty] = corredorEO(s.mapa, 28);
+    a.x = tx * T + 20; a.y = ty * T + 20; b.x = a.x + 830; b.y = a.y; a.ang = 0; a.pitch = 0; a.vx = a.vy = 0; b.vx = b.vy = 0; b.hp = 10000; b.eq = { colete: null, capacete: null };
     a.inv[0] = S.novaArma('rifle', 0); a.sel = 0; a.proxTiro = 0; a.ultTiroT = -9;
     const hp0 = b.hp; s.atirar(a); for (let i = 0; i < 20; i++) { a.inp = {}; b.inp = {}; s.atualizarBalas(); }
     total++; if (b.hp < hp0) acertos++;
@@ -26,7 +38,8 @@ const nova = () => { const s = new Sala(srv, 'T', { nome: 't', criador: 'x', cfg
 // 3) compensação de atraso: alvo correndo; quem atira com ping de 150 ms mira onde via o alvo (no passado)
 {
   const [s, a, b] = nova();
-  a.ws = { rtt: 150, send() {} }; a.x = 40 * 40; a.y = 27 * 40 + 20; b.x = a.x + 600; b.y = a.y - 90; b.hp = 10000; b.eq = { colete: null, capacete: null };
+  const [tx, ty] = corredorEO(s.mapa, 28);
+  a.ws = { rtt: 150, send() {} }; a.x = tx * T + 20; a.y = ty * T + 20; b.x = a.x + 600; b.y = a.y - 90; b.hp = 10000; b.eq = { colete: null, capacete: null };
   a.inv[0] = S.novaArma('sniper', 0); a.sel = 0;
   // o alvo corre para cima (+y); guardamos onde ele estava 4 passos atrás e o atirador mira lá
   const passado = []; for (let i = 0; i < 10; i++) { b.inp = { mx: 1, corre: true }; b.vivo = true; s.tick(); s.fxs = []; passado.push({ x: b.x, y: b.y }); }
