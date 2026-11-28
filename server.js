@@ -337,18 +337,28 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // arquivos ficam na memória (e compactados quando é texto/modelo); o navegador guarda imagens, modelos e sons
 const zlib = require('zlib'), cacheArq = new Map();
 const COMPACTA = new Set(['.html', '.js', '.mjs', '.css', '.gltf', '.bin', '.json', '.txt', '.svg', '.glb']), GUARDA = new Set(['.png', '.jpg', '.glb', '.gltf', '.bin', '.ogg', '.mjs']);
+// compacta em segundo plano (zlib.gzip usa as threads do libuv): gzipSync parava o servidor inteiro, e numa
+// CPU fraca (plano grátis do Render, 0,1 CPU) o carro de 11 MB congelava as partidas por vários segundos.
+// Pedidos do mesmo arquivo enquanto ele compacta esperam juntos (compacta uma vez só).
+const lendo = new Map();
 function lerArq(f, cb) {
   fs.stat(f, (e, st) => {
     if (e || !st.isFile()) return cb(e || new Error('não é arquivo'));
     const c = cacheArq.get(f); if (c && c.mtime === st.mtimeMs) return cb(null, c);
+    const fila = lendo.get(f); if (fila) { fila.push(cb); return; }
+    lendo.set(f, [cb]);
+    const fim = (e2, item) => { const l = lendo.get(f) || []; lendo.delete(f); if (item) cacheArq.set(f, item); for (const k of l) k(e2, item); };
     fs.readFile(f, (e2, data) => {
-      if (e2) return cb(e2);
+      if (e2) return fim(e2);
       const ext = path.extname(f), item = { data, mtime: st.mtimeMs, etag: '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"', ext };
-      if (COMPACTA.has(ext) && data.length > 1024) { try { item.gz = zlib.gzipSync(data, { level: 6 }); if (item.gz.length > data.length * 0.9) item.gz = null; } catch (er) { item.gz = null; } }
-      cacheArq.set(f, item); cb(null, item);
+      if (!COMPACTA.has(ext) || data.length <= 1024) return fim(null, item);
+      zlib.gzip(data, { level: 6 }, (er, gz) => { item.gz = !er && gz.length <= data.length * 0.9 ? gz : null; fim(null, item); });
     });
   });
 }
+// os maiores arquivos já ficam prontos (lidos e compactados) logo que o servidor liga
+const PESADOS = ['modelos/real/carro_conceito/CarConcept.glb', 'modelos/personagens/animacoes.glb', 'lib/three.min.js', 'lib/rapier.mjs', 'index.html'];
+function aquecerCache() { for (const a of PESADOS) lerArq(path.join(PUB, a), () => {}); }
 const servidor = http.createServer((req, res) => {
   let u; try { u = decodeURIComponent((req.url || '/').split('?')[0]); } catch (e) { res.writeHead(400); res.end(); return; }
   if (u === '/') u = '/index.html';
@@ -391,6 +401,7 @@ fisicaPronta.then(() => servidor.listen(PORTA, '0.0.0.0', () => {
   console.log(`\n  Mundos salvos: ${Object.keys(indice).length}. Deixe esta janela aberta enquanto jogam.\n`);
   if (process.argv.includes('--abrir') && process.platform === 'win32') abrirNavegador(`http://localhost:${PORTA}`);
   if (!process.argv.includes('--sem-link')) criarLink();
+  aquecerCache();
 }));
 // ---------------- link público para os amigos (Cloudflare Tunnel, grátis e sem conta) ----------------
 // gera um endereço https://....trycloudflare.com que leva direto para este jogo. Muda a cada vez que abre.
