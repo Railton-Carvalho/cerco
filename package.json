@@ -1,0 +1,15 @@
+{
+  "name": "cerco",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CERCO: Guerra de Quadrilhas - servidor do jogo",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "teste": "node server.js --sem-link",
+    "teste-fisica": "node ferramentas/teste-fisica.js"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0"
+  }
+}

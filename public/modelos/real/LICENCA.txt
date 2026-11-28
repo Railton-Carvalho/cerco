@@ -1,0 +1,2 @@
+Modelos: Poly Haven (polyhaven.com), licença CC0 (domínio público).
+carro_conceito/CarConcept.glb: "Car Concept" (Khronos glTF Sample Assets), CC BY 4.0, © 2024 Darmstadt Graphics Group GmbH, modelo e texturas de Eric Chadwick, baseado em modelo de domínio público de Unity Fan.

@@ -1,0 +1,14 @@
+# dependências (instaladas com npm install)
+node_modules/
+
+# dados dos jogadores e mundos salvos (perfis, apelidos, progresso) — nunca no repositório público
+dados/
+dados-teste/
+
+# programa de terceiros baixado à parte (túnel da Cloudflare, 53 MB)
+ferramentas/cloudflared.exe
+
+# registros e arquivos do sistema
+*.log
+Thumbs.db
+.DS_Store
