@@ -6,6 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "test": "node ferramentas/teste-ci.js",
     "teste": "node server.js --sem-link",
     "teste-fisica": "node ferramentas/teste-fisica.js"
   },

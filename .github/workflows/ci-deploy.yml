@@ -1,0 +1,47 @@
+# CERCO: toda PR para a main roda os testes; quando entra na main (merge), publica no servidor do PC.
+#
+# Segurança: o repositório é público, então os testes de PR rodam numa máquina do GitHub (ubuntu-latest),
+# NUNCA no PC. Só o job "publicar" usa o runner do PC, e ele só roda em push na main (merge), que só o
+# dono do repositório consegue fazer.
+name: Testes e publicação
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: cerco-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  testes:
+    name: Testes do jogo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  publicar:
+    name: Publicar no servidor (PC)
+    needs: testes
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'viniciusguilhon-gm/cerco'
+    runs-on: [self-hosted, cerco]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Atualizar e reiniciar o servidor
+        shell: powershell
+        run: '& "$env:GITHUB_WORKSPACE\ferramentas\deploy.ps1"'
