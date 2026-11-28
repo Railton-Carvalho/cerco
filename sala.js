@@ -1119,12 +1119,18 @@ class Sala {
       this.forte = { x: dir > 0 ? 90 : S.MW - 90, y, dir, hp: 1800, max: 1800, dmg: {} };
       this.fx({ k: 'msg', txt: '🚚 Um CARRO-FORTE está passando na avenida! Exploda ele para pegar o dinheiro', big: 1, evento: 1 });
     } else if (k === 'drop') {
+      // ~65% praça/entorno, ~35% secundário; evita sólidos e chão inválido
       let tx, ty, n = 0;
-      do { tx = 8 + Math.floor(Math.random() * (W - 16)); ty = 6 + Math.floor(Math.random() * (H - 12)); n++; } while ((this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
+      do {
+        const [zx, zy] = S.sortearZona(0.65);
+        tx = Math.max(2, Math.min(W - 3, Math.round(zx + (Math.random() - 0.5) * 4)));
+        ty = Math.max(2, Math.min(H - 3, Math.round(zy + (Math.random() - 0.5) * 4)));
+        n++;
+      } while ((this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
       this.drop = { x: tx * T + 20, y: ty * T + 20 };
       this.fx({ k: 'msg', txt: '📦 Um PACOTE caiu de paraquedas! Fuzil Dourado, colete e capacete', big: 1, evento: 1 });
     } else if (k === 'lendaria') {
-      const l = S.LENDARIAS[Math.floor(Math.random() * S.LENDARIAS.length)]; this.lendaria = Object.assign({}, l);
+      const l = S.sortearLendaria(); this.lendaria = Object.assign({}, l);
       this.fx({ k: 'msg', txt: `⭐ Uma CAIXA LENDÁRIA apareceu no ${l.nome}! Abrir demora 10 s e faz barulho`, big: 1, evento: 1 });
     } else if (k === 'carga') {
       if (this.carga) return;
@@ -1265,8 +1271,8 @@ class Sala {
     const terrAlvo = S.TERRITORIOS.findIndex((tr, k) => this.mundo.terr[k].dono !== b.team);
     if (b.carga) dest = S.COFRES[b.team];
     else if (t >= S.PREP && dist(b, deles) < 85 && c[1 - b.team] > 1 && b.cash < cap * 0.95) segurarE = true;
-    else if (this.carga && !this.carga.por && b.papel !== 'guarda' && dist(b, this.carga) < 2200) { dest = this.carga; segurarE = dist(b, this.carga) < 50; }
-    else if (this.lendaria && b.papel === 'coletor' && dist(b, this.lendaria) < 2500) { dest = this.lendaria; segurarE = dist(b, this.lendaria) < 55; }
+    else if (this.carga && !this.carga.por && b.papel !== 'guarda' && dist(b, this.carga) < 2800) { dest = this.carga; segurarE = dist(b, this.carga) < 50; }
+    else if (this.lendaria && b.papel === 'coletor' && dist(b, this.lendaria) < 3200) { dest = this.lendaria; segurarE = dist(b, this.lendaria) < 55; }
     else if (b.cash >= 350) { dest = { x: S.COFRES[b.team].x + (b.team ? -60 : 60), y: S.COFRES[b.team].y }; segurarE = dist(b, S.COFRES[b.team]) < 85; }
     else if (t >= S.PREP && b.papel === 'ladrao' && c[1 - b.team] >= 150) dest = { x: deles.x + (b.team ? 60 : -60), y: deles.y };
     else if (this.banco.ativo && b.papel !== 'guarda') dest = S.BANCO;
@@ -1274,9 +1280,9 @@ class Sala {
       dest = { x: this.forte.x, y: this.forte.y + (this.forte.y < S.MH / 2 ? 90 : -90) };
       if (!alvo && dist(b, this.forte) < 600 && this.visao(b.x, b.y, this.forte.x, this.forte.y)) { b.ang = Math.atan2(this.forte.y - b.y, this.forte.x - b.x); b.pitch = 0; b.inp.f = 1; }
     }
-    else if (this.drop && dist(b, this.drop) < 1000) { dest = this.drop; segurarE = dist(b, this.drop) < 50; }
+    else if (this.drop && dist(b, this.drop) < 1400) { dest = this.drop; segurarE = dist(b, this.drop) < 50; }
     else if ((b.papel === 'territorio' || b.papel === 'coletor' && Math.random() < 0.002) && terrAlvo >= 0 && t >= S.PREP * 0.5) dest = S.TERRITORIOS[terrAlvo];
-    else if (b.papel === 'guarda' && t >= S.PREP) dest = { x: S.COFRES[b.team].x + (b.team ? -260 : 260), y: S.COFRES[b.team].y };
+    else if (b.papel === 'guarda' && t >= S.PREP) dest = { x: S.COFRES[b.team].x + (b.team ? -320 : 320), y: S.COFRES[b.team].y };
     else { let bc = null, bdc = 1e9; for (const cx of this.caixas) if (cx.volta <= t && !cx.z) { const d = dist(b, cx); if (d < bdc) { bdc = d; bc = cx; } } if (bc) { dest = bc; segurarE = bdc < 46; } }
     if (segurarE) { b.inp.e = 1; return; }
     if (!dest) return;

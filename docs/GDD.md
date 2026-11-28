@@ -39,26 +39,28 @@ Grupos de amigos (Discord) de 15 a 30 anos que jogam Free Fire, Fortnite e GTA R
 
 ---
 
-## 3. Mapa (192 × 125 m)
+## 3. Mapa (240 × 144 m — grade 200 × 120)
 
 ```
- ┌──────────────────────────── estrada do lago ────────────────────────────┐
- │  morro        bosque        POSTO (centro norte)        bosque     morro │
- │ ┌──────┐    armazéns  ┌────────── CIDADE ──────────┐  armazéns  ┌──────┐│
- │ │BASE  │    galpões   │   praça + BANCO no centro  │   galpões  │ BASE ││
- │ │🦈    │══ estrada ══►│                            │◄═ estrada ═│  🦂  ││
- │ └──────┘    casas     └─────── DESMANCHE (sul) ────┘   casas    └──────┘│
- │  casebres    morros            lago                 morros    casebres  │
- └────────── vale do TÚNEL (ladeiras dos dois lados, parte baixa) ─────────┘
+ ┌─────────────────────────── estrada do lago (rota norte) ───────────────────────────┐
+ │  morro     bosque          ⛽ POSTO (eixo central)          bosque           morro │
+ │ ┌──────┐  armazéns   ┌──────────── CIDADE (3 rotas) ────────────┐  armazéns ┌──────┐│
+ │ │BASE  │  bairros    │  ⛲ PRAÇA CENTRAL (drops / loot raro)     │  bairros  │ BASE ││
+ │ │🦈    │══ rota ═══►│  🏦 BANCO CENTRAL (adjacente à praça)     │◄═ rota ══│  🦂  ││
+ │ │oeste │  transição  │  🔧 DESMANCHE (rota sul / zona industrial)│ transição│leste ││
+ │ └──────┘  casas      └──────────────────────────────────────────┘  casas   └──────┘│
+ │  casebres   morros              lago / mata                    morros   casebres  │
+ └──────────── vale do TÚNEL (ladeiras dos dois lados, passagem coberta) ─────────────┘
 ```
 
-- **Espelhado**: o lado dos Escorpiões é o espelho do lado dos Tubarões (justo para os dois).
-- **Bases** nas pontas: muro, portões, garagem, sala do cofre, loja, baú, **cela** (prisão).
-- **Posto** e **Desmanche** no meio, à mesma distância das duas bases (territórios para dominar).
-- **Banco** no centro (evento de assalto ao banco).
-- Casebres no campo (loot mais raro), armazéns e galpões perto das bases.
-- **Túnel** no fundo de um vale, com ladeiras; lago; estradas curvas que se conectam.
-- Morros grandes no campo e morrinhos baixos perto do centro.
+- **Espelhado**: o lado dos Escorpiões é o espelho exato do lado dos Tubarões (distâncias idênticas).
+- **Bases** nos extremos Oeste/Leste: muro, portões, garagem, sala do cofre, loja, baú, **cela**. Sem linha de visão direta entre portões (banco + quarteirões no meio).
+- **3 rotas**: Norte (Posto), Centro (Praça + Banco), Sul (Desmanche) — todas equidistantes das bases.
+- **Praça Central**: zona aberta de disputa; Pacote Aéreo e Caixa Lendária caem ~65% aqui.
+- **Banco** adjacente à praça (evento de assalto).
+- Casebres no campo, armazéns/galpões de transição perto das bases.
+- **Túnel** no vale sul; lago na região norte; malha viária contínua (anel + avenidas).
+- Morros nas bordas/flancos (snipers) e morrinhos baixos na praça.
 - Árvores em **manchas de mata** e soltas no campo (copa não segura bala, só o tronco).
 
 ---
