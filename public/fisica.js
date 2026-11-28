@@ -85,22 +85,24 @@ F.criar = function (RAPIER, S, mapa) {
     fis.porTile.set(i, novos); fis.nColisores += novos.length;
   };
   for (let i = 0; i < W * H; i++) fis.montarTile(i);
-  // escadas dos sobrados: degraus de 20 cm (o controlador de personagem sobe degrau sozinho)
+  // escadas dos sobrados: rampa contínua (trimesh). Degraus cheios travavam a cápsula nas
+  // escadas curtas; o visual continua em degraus no mundo3d.
   fis.degraus = 0;
   for (const e of (mapa.esc || [])) {
-    const horiz = e.dir[0] === 'x', comp = (horiz ? e.x1 - e.x0 : e.y1 - e.y0), larg = (horiz ? e.y1 - e.y0 : e.x1 - e.x0);
-    const n = Math.max(4, Math.ceil(LAJE * E / 0.2)), passo = comp / n;
-    const [chao] = altCanto(e.tx0, e.ty0), pe = chao - 0.5;
-    for (let k = 0; k < n; k++) {
-      // k = 0 é o degrau do pé da escada
-      const ini = (e.dir === 'x+' || e.dir === 'y+') ? k * passo : comp - (k + 1) * passo;
-      const topoD = chao + (k + 1) / n * LAJE * E, hy = (topoD - pe) / 2;
-      const cx = horiz ? e.x0 + ini + passo / 2 : (e.x0 + e.x1) / 2, cz = horiz ? (e.y0 + e.y1) / 2 : e.y0 + ini + passo / 2;
-      const hx = (horiz ? passo : larg) / 2 * E, hz = (horiz ? larg : passo) / 2 * E;
-      const c = mundo.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(cx * E, pe + hy, cz * E)
-        .setCollisionGroups(grupo(B.CENARIO, TUDO)).setSolverGroups(grupo(B.CENARIO, TUDO)));
-      fis.donoDe.set(c.handle, -2); fis.degraus++;
+    const horiz = e.dir[0] === 'x', sobe = e.dir[1] === '+';
+    const [chao] = altCanto(e.tx0, e.ty0), x0 = e.x0 * E, x1 = e.x1 * E, z0 = e.y0 * E, z1 = e.y1 * E, t = 0.25;
+    let verts;
+    if (horiz) {
+      const yL = sobe ? chao : chao + LAJE * E, yH = sobe ? chao + LAJE * E : chao;
+      verts = new Float32Array([x0, yL, z0, x1, yH, z0, x1, yH, z1, x0, yL, z1, x0, yL - t, z0, x1, yH - t, z0, x1, yH - t, z1, x0, yL - t, z1]);
+    } else {
+      const y0 = sobe ? chao : chao + LAJE * E, y1 = sobe ? chao + LAJE * E : chao;
+      verts = new Float32Array([x0, y0, z0, x1, y0, z0, x1, y1, z1, x0, y1, z1, x0, y0 - t, z0, x1, y0 - t, z0, x1, y1 - t, z1, x0, y1 - t, z1]);
     }
+    const indices = new Uint32Array([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
+    const c = mundo.createCollider(RAPIER.ColliderDesc.trimesh(verts, indices)
+      .setCollisionGroups(grupo(B.CENARIO, TUDO)).setSolverGroups(grupo(B.CENARIO, TUDO)));
+    fis.donoDe.set(c.handle, -2); fis.degraus++;
   }
   mundo.step(); // atualiza a árvore de busca (consultas só enxergam colisores depois de um passo)
   fis.sujo = false;
@@ -146,10 +148,10 @@ F.criar = function (RAPIER, S, mapa) {
   const ctrl = mundo.createCharacterController(OFF);
   ctrl.setUp({ x: 0, y: 1, z: 0 });
   ctrl.setSlideEnabled(true);
-  ctrl.setMaxSlopeClimbAngle(52 * Math.PI / 180);
+  ctrl.setMaxSlopeClimbAngle(55 * Math.PI / 180); // sobrados curtos ~37–45°
   ctrl.setMinSlopeSlideAngle(60 * Math.PI / 180);
   ctrl.enableAutostep(0.35, 0.12, false);
-  ctrl.enableSnapToGround(0.55); // desce morro e escada grudado (até 55 cm por passo)
+  ctrl.enableSnapToGround(0.7); // desce morro e rampa da escada grudado
   ctrl.setApplyImpulsesToDynamicBodies(false);
   fis.ctrl = ctrl;
   // cada jogador tem a sua cápsula (só para o controlador; bala, visão e outros jogadores não batem nela)
@@ -228,7 +230,8 @@ F.criar = function (RAPIER, S, mapa) {
   // mapa (o mesmo do Rapier), então ladeira e lombada nunca enroscam. Movimento em passinhos de 12 px com
   // "escorregar num eixo", igual ao carro antigo, só que contra o mundo 3D.
   const CAR = { r: 0.95, meio: 1.15, chao: 0.35 };
-  const grpCarro = grupo(B.CARRO, B.CENARIO | B.PORTA0 | B.PORTA1 | B.BAIXO | B.ARVORE); // o carro andando bate nisso
+  // carro do time passa na porta do próprio time; saco/mureta baixa não segura carro; sem motorista bate nas duas portas
+  const grpCarroDe = team => grupo(B.CARRO, B.CENARIO | B.ARVORE | (team === 0 ? B.PORTA1 : team === 1 ? B.PORTA0 : (B.PORTA0 | B.PORTA1)));
   const grpCaixaCarro = grupo(B.CARRO, B.JOG0 | B.JOG1 | B.CENARIO); // o carro como obstáculo: quem está a pé bate nele
   const forma = new RAPIER.Capsule(CAR.meio, CAR.r);
   const carros = new Map(), quat = { x: 0, y: 0, z: 0, w: 1 }, pC = { x: 0, y: 0, z: 0 };
@@ -237,7 +240,7 @@ F.criar = function (RAPIER, S, mapa) {
   const naoChao = col => col.handle !== fis.chao.handle;
   const centroY = (x, y, z) => (S.alturaEm(mapa, x, y) + (z || 0)) * E + CAR.chao + CAR.r;
   // o que o corpo do carro tocaria nesta posição (null = livre)
-  const toca = (x, y, ang, exclui) => { pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E; return mundo.intersectionWithShape(pC, rotCarro(ang), forma, undefined, grpCarro, exclui, undefined, naoChao); };
+  const toca = (x, y, ang, exclui, team) => { pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E; return mundo.intersectionWithShape(pC, rotCarro(ang), forma, undefined, grpCarroDe(team), exclui, undefined, naoChao); };
   fis.colisorCarro = function (c) {
     let k = carros.get(c.id);
     if (!k) { k = mundo.createCollider(RAPIER.ColliderDesc.capsule(CAR.meio, CAR.r).setCollisionGroups(grpCaixaCarro).setSolverGroups(grpCaixaCarro)); carros.set(c.id, k); fis.donoDe.set(k.handle, -3); }
@@ -256,7 +259,7 @@ F.criar = function (RAPIER, S, mapa) {
     for (const o of S.CARRO_C) { if (baseFechada(x + Math.cos(ang) * o, y + Math.sin(ang) * o, c.motTeam)) return true; }
     return false;
   };
-  const bate = (c, x, y, ang, k) => { const h = toca(x, y, ang, k); if (h) return h; return carroNaBaseFechada(c, x, y, ang) ? true : null; };
+  const bate = (c, x, y, ang, k) => { const h = toca(x, y, ang, k, c.motTeam); if (h) return h; return carroNaBaseFechada(c, x, y, ang) ? true : null; };
   const tileDe = h => (h && h !== true && fis.donoDe.has(h.handle)) ? fis.donoDe.get(h.handle) : -1;
   fis.passoCarro = function (c, inp, dt) {
     const d = S.CARROS[c.tipo] || S.CARROS.sedan;

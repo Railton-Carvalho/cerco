@@ -85,7 +85,13 @@ function mostrarTela(t) {
 }
 function iniciarJogo(m) {
   J.meuId = m.id; J.horario = m.horario;
-  if (!J.base) { J.base = S.criarMapa(); }
+  // o relevo trava a aba: mostra a tela de carregamento e só então gera o mapa
+  if (!J.base) {
+    if (window.W3 && W3.avisoCarga) W3.avisoCarga('Gerando o relevo…', 0.04);
+    else { const car = document.querySelector('#carregando'); if (car) car.style.display = 'flex'; }
+    setTimeout(() => { if (!J.base) J.base = S.criarMapa(); iniciarJogo(m); }, 40);
+    return;
+  }
   J.mapa = { W: S.W, H: S.H, solid: J.base.solid.slice(), floor: J.base.floor, alt: J.base.alt, curva: J.base.curva, andar: J.base.andar, esc: J.base.esc, tTeam: new Int8Array(S.W * S.H).fill(-1), prep: false };
   J.built.clear();
   if (J.fis) { try { J.fis.mundo.free(); } catch (e) { } J.fis = null; }
@@ -551,25 +557,26 @@ function desenharMapaEm(cv, info, me, grande) {
   for (const v of info.carros || []) if (v.desm) { const [x, y] = P(v.x, v.y); alfinete(g, x, y, '🔧', grande ? 1.3 : 0.9, v.casa === meuTime ? '#ef4444' : '#f59e0b', true); }
   // cabeças a prêmio aparecem para todo mundo
   if (Sn.Rc) for (const [id, v] of Sn.Rc) { const q = (info.lista || []).find(o => o.id === id); if (!q || q.id === J.meuId) continue; const [x, y] = P(q.x, q.y); alfinete(g, x, y, '🎯', grande ? 1.2 : 0.85, '#dc2626', true); }
-  // carros
+  // carros: só do seu time (ou vazios). carro inimigo no mapa revelava a posição do outro time
   for (const v of info.carros || []) {
-    if (v.morto) continue; const [x, y] = P(v.x, v.y), L = Math.max(7, 140 * esc2), Lg = Math.max(4, 62 * esc2);
+    if (v.morto) continue;
+    if (v.mot && v.team >= 0 && v.team !== meuTime && !v.desm) continue;
+    const [x, y] = P(v.x, v.y), L = Math.max(7, 140 * esc2), Lg = Math.max(4, 62 * esc2);
     g.save(); g.translate(x, y); g.rotate(v.ang);
-    g.fillStyle = v.mot ? (v.team === meuTime ? '#60a5fa' : v.team >= 0 ? '#f87171' : '#e5e7eb') : '#d1d5db'; g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 1.2;
+    g.fillStyle = v.mot ? (v.team === meuTime ? '#60a5fa' : '#e5e7eb') : '#d1d5db'; g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 1.2;
     rr(g, -L / 2, -Lg / 2, L, Lg, Lg * 0.35); g.fill(); g.stroke(); g.fillStyle = 'rgba(15,23,42,.8)'; g.fillRect(L * 0.08, -Lg * 0.32, L * 0.2, Lg * 0.64);
     g.restore();
   }
-  // jogadores: setas com a direção para aliados, ponto vermelho para inimigo visto
+  // jogadores: só aliados (seta). ponto vermelho de inimigo saiu — revelava a posição do outro time
   for (const p of info.lista || []) {
     if (!p.vivo || p.carro && p.id !== J.meuId) continue;
-    const aliado = p.team === meuTime; if (!aliado && !p.visto) continue;
+    if (p.team !== meuTime) continue;
     const [x, y] = P(p.x, p.y);
     if (p.id === J.meuId) continue;
-    if (p.fl & 512) { alfinete(g, x, y, '⛓️', grande ? 1.2 : 0.8, aliado ? COR[meuTime] : '#9ca3af', aliado); continue; }
-    if ((p.fl & 128) && aliado) { alfinete(g, x, y, '🩸', grande ? 1.2 : 0.8, '#ef4444', true); continue; }
-    if (aliado) seta(g, x, y, p.ang, grande ? 1.4 : 1.0, J.corAliado(p.id, meuTime));
-    else { g.beginPath(); g.arc(x, y, grande ? 7 : 4.5, 0, 7); g.fillStyle = '#ef4444'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke(); }
-    if (grande && aliado) { g.font = '700 13px Segoe UI'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000'; const n = (J.nomes.get(p.id) || {}).nick || ''; g.strokeText(n, x, y - 14); g.fillStyle = '#fff'; g.fillText(n, x, y - 14); }
+    if (p.fl & 512) { alfinete(g, x, y, '⛓️', grande ? 1.2 : 0.8, COR[meuTime], true); continue; }
+    if (p.fl & 128) { alfinete(g, x, y, '🩸', grande ? 1.2 : 0.8, '#ef4444', true); continue; }
+    seta(g, x, y, p.ang, grande ? 1.4 : 1.0, J.corAliado(p.id, meuTime));
+    if (grande) { g.font = '700 13px Segoe UI'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000'; const n = (J.nomes.get(p.id) || {}).nick || ''; g.strokeText(n, x, y - 14); g.fillStyle = '#fff'; g.fillText(n, x, y - 14); }
   }
   // você: cone de visão e seta grande
   const [mx, my] = P(J.meuPos.x, J.meuPos.y);

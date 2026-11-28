@@ -455,8 +455,12 @@ G3.fx = function (f, me) {
 // ---------------- início ----------------
 G3.iniciar = function () {
   const car = $('#carregando');
-  if (!W3.pronto()) { car.style.display = 'flex'; W3.construir().then(() => { W3.aplicarPreset(J.horario); car.style.display = 'none'; G3.travar(); }); }
-  else { W3.aplicarPreset(J.horario); G3.travar(); }
+  const entrar = () => { car.style.display = 'none'; W3.aplicarPreset(J.horario); G3.travar(); };
+  if (!W3.pronto()) {
+    if (W3.avisoCarga) W3.avisoCarga('Montando a cidade…', W3.progresso || 0.02); else car.style.display = 'flex';
+    W3.construir().then(entrar)
+      .catch(e => { console.error('Falha ao montar a cidade', e); const t = $('#cargaTitulo'), s = $('#cargaTxt'); if (t) t.textContent = 'Erro ao montar o mapa'; if (s) s.textContent = 'Recarregue a página (F5). O detalhe está no console.'; });
+  } else entrar();
   pred = null; predCarro = null; J.obra = false;
   for (const b of bonecos.values()) scene.remove(b.raiz); bonecos.clear();
   for (const c of carros3d.values()) scene.remove(c.raiz); carros3d.clear();
@@ -465,7 +469,7 @@ G3.iniciar = function () {
 
 // ---------------- laço principal ----------------
 let ultT = performance.now(), tempoJogo = 0, fpsA = 0, fpsN = 0, proxQuadro = 0;
-const v3 = new T3.Vector3();
+const v3 = new T3.Vector3(), lookV = new T3.Vector3(), ladoV = new T3.Vector3(), focoV = new T3.Vector3();
 function projetar(x, y, z) { v3.set(x, y, z).project(camera); if (v3.z > 1) return null; return { x: (v3.x + 1) / 2 * sobre.width, y: (1 - v3.y) / 2 * sobre.height }; }
 function visivel(x0, y0, x1, y1) {
   // fumaça no meio: não enxerga (e a mira não gruda)
@@ -535,7 +539,8 @@ function laco(agora) {
   for (const p of listaAtual) {
     if (p.id === J.meuId) { if (pred) { p.x = pred.x; p.y = pred.y; p.z = pred.z; p.vpx = pred.vx; p.vpy = pred.vy; p.fl = (p.fl & ~1) | (pred.agach ? 1 : 0) | (inp.ads ? 4 : 0) | (pred.correndo ? 2 : 0) | (pred.chao ? 32 : 0); } p.ang = angMira; p.pitch = pitchMira; p.item = itemNaMao(); J.euAgora = p; }
     if (p.carro) { const v = carrosAtual.find(c => c.id === p.carro); if (v) { const k = v.mot === p.id ? 0 : listaAtual.filter(q => q.carro === v.id && q.id !== v.mot).findIndex(q => q.id === p.id) + 1; const [ox, oy] = S.ASSENTOS[k] || [0, 0], ca = Math.cos(v.ang), sa = Math.sin(v.ang); p.x = v.x + ca * ox - sa * oy; p.y = v.y + sa * ox + ca * oy; p.z = 0; p.motorista = v.mot === p.id; if (p.id !== J.meuId || v.mot === p.id) p.ang = v.ang; } }
-    p.visto = p.team === meuTime || p.cash >= 500 || (Math.hypot(p.x - mx, p.y - my) < 1500 && visivel(mx, my, p.x, p.y));
+    // inimigo só conta como visto com linha de visão — dinheiro na mão não marca no mapa
+    p.visto = p.team === meuTime || (Math.hypot(p.x - mx, p.y - my) < 1500 && visivel(mx, my, p.x, p.y));
   }
   const vistos = new Set();
   for (const p of listaAtual) {
@@ -616,13 +621,13 @@ function laco(agora) {
   const sniper = (S.ARMAS[id] || {}).cat === 'sniper';
   if (mirando !== ultMirando) { ultMirando = mirando; J.som(mirando ? 'miraIn' : 'miraOut', 1); }
   const F0 = J.cfg.fov, fovAlvo = mirando ? (sniper ? 18 : F0 * 0.7) : (meuCarro ? F0 + 2 : pred && pred.correndo ? F0 + 6 : F0);
-  fov = lerp(fov, fovAlvo, Math.min(1, dt * 12)); camera.fov = fov; camera.updateProjectionMatrix();
+  fov = lerp(fov, fovAlvo, Math.min(1, dt * 12)); if (Math.abs(camera.fov - fov) > 0.04) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // recuo volta aos poucos (um pouco fica: é preciso puxar o mouse, como num fps)
   const volta = Math.min(recuo, dt * 0.9 * (mouse.esq ? 0.4 : 1)); recuo -= volta; pitch = Math.max(-1.2, Math.min(1.3, pitch - volta * 0.0));
   const pV = pitch - recuo;
   tremor = Math.max(0, tremor - dt * 2.5);
-  const look = new T3.Vector3(Math.cos(pV) * Math.cos(yaw), -Math.sin(pV), Math.cos(pV) * Math.sin(yaw));
-  const lado = new T3.Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
+  const look = lookV.set(Math.cos(pV) * Math.cos(yaw), -Math.sin(pV), Math.cos(pV) * Math.sin(yaw));
+  const lado = ladoV.set(-Math.sin(yaw), 0, Math.cos(yaw));
   let olho;
   if (meuCarro) {
     const cx = px(meuCarro.x), cz = px(meuCarro.y);
@@ -652,7 +657,7 @@ function laco(agora) {
   }
   if (!J.cfg.tremor) tremor = 0;
   if (tremor > 0) camera.position.add(new T3.Vector3((Math.random() - 0.5) * tremor * 0.08, (Math.random() - 0.5) * tremor * 0.08, (Math.random() - 0.5) * tremor * 0.08));
-  camera.lookAt(camera.position.clone().add(look));
+  camera.lookAt(focoV.copy(camera.position).add(look));
   W3.atualizarSol(camera.position); W3.tempoCeu(tempo);
   AU.ouvinte(camera.position, look); AU.ambiente(true, W3.noite() > 0.5);
   renderer.toneMappingExposure = (W3.expBase || 1) * (J.cfg.brilho || 1);
@@ -768,7 +773,7 @@ function marcharMira(o, d, ini, fim) {
   const outros = listaAtual.filter(p => p.vivo && p.id !== J.meuId);
   const cs = carrosAtual.filter(v => !v.morto && (!meuCarro || v.id !== meuCarro.id));
   const p = new T3.Vector3();
-  for (let t = ini; t < fim; t += t < 20 ? 0.12 : 0.3) {
+  for (let t = ini; t < fim; t += t < 20 ? 0.22 : 0.45) {
     p.copy(o).addScaledVector(d, t);
     const hg = J.altM(p.x / ESC, p.z / ESC); if (p.y <= hg) return p.clone().setY(hg);
     if (W3.paredeEm(p.x, p.z, p.y)) return p.clone();
@@ -834,16 +839,16 @@ function sobreposicao(Sn, me, meuTime, tempo, dt, luneta) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   const p0 = J.meuPos;
   for (const p of listaAtual) {
-    if (!p.vivo || p.id === J.meuId) continue;
-    const aliado = p.team === meuTime, dist = Math.hypot(p.x - p0.x, p.y - p0.y) * ESC;
+    // só o próprio time: nome, seta e vida. inimigo sem marcador (nem $ atrás da parede)
+    if (!p.vivo || p.id === J.meuId || p.team !== meuTime) continue;
+    const dist = Math.hypot(p.x - p0.x, p.y - p0.y) * ESC;
     const s = projetar(px(p.x), px(p.z) + J.altM(p.x, p.y) + (p.carro ? 2.4 : 2.15), px(p.y)); if (!s) continue;
-    const ve = aliado || (dist < 55 && p.visto && visivel(p0.x, p0.y, p.x, p.y));
-    if (!ve) { if (p.cash >= 500) { c.font = '900 16px Segoe UI'; c.fillStyle = Math.floor(tempo * 4) % 2 ? '#facc15' : '#f87171'; c.fillText('$', s.x, s.y); } continue; }
     const info = J.nomes.get(p.id), nome = info ? info.nick : '?', ic = S.CLASSES[p.cls] ? S.CLASSES[p.cls].icone : '';
     const k = Math.max(0.65, Math.min(1, 14 / Math.max(dist, 1)));
+    const corA = J.corAliado(p.id, meuTime);
     c.font = `700 ${Math.round(13 * k)}px Segoe UI`; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
-    c.strokeText(`${ic} ${nome}`, s.x, s.y - 12); const corA = aliado ? J.corAliado(p.id, meuTime) : '#fecaca'; c.fillStyle = corA; c.fillText(`${ic} ${nome}`, s.x, s.y - 12);
-    if (aliado) { const ty = s.y - 34; c.beginPath(); c.moveTo(s.x - 8, ty - 9); c.lineTo(s.x + 8, ty - 9); c.lineTo(s.x, ty + 2); c.closePath(); c.fillStyle = corA; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.8)'; c.stroke(); }
+    c.strokeText(`${ic} ${nome}`, s.x, s.y - 12); c.fillStyle = corA; c.fillText(`${ic} ${nome}`, s.x, s.y - 12);
+    { const ty = s.y - 34; c.beginPath(); c.moveTo(s.x - 8, ty - 9); c.lineTo(s.x + 8, ty - 9); c.lineTo(s.x, ty + 2); c.closePath(); c.fillStyle = corA; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.8)'; c.stroke(); }
     const bw = 44 * k; c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(s.x - bw / 2, s.y - 2, bw, 5);
     c.fillStyle = p.hp > 50 ? '#22c55e' : p.hp > 25 ? '#eab308' : '#ef4444'; c.fillRect(s.x - bw / 2, s.y - 2, bw * p.hp / 100, 5);
     if (p.colete > 0) { c.fillStyle = '#60a5fa'; c.fillRect(s.x - bw / 2, s.y + 3, bw * p.colete / 100, 2); }
