@@ -72,11 +72,28 @@ const GRADE = {
 };
 W3.aplicarQualidade = () => aplicarQualidade();
 W3.trocarQualidade = q => { qualidade = q || (qualidade === 'alta' ? 'media' : qualidade === 'media' ? 'baixa' : 'alta'); localStorage.setItem('cerco_qualidade', qualidade); aplicarQualidade(); return qualidade; };
-// sombra do sol: refeita de tempos em tempos (a câmera anda devagar perto dela; refazer todo quadro come o FPS)
-let quadroSombra = 0; renderer.shadowMap.autoUpdate = false;
+// sombra do sol: o alvo só se mexe no mesmo quadro em que o mapa de sombra é refeito
+// (se o sol anda e a sombra fica velha, o chão treme / a textura “nada” enquanto você anda)
+let quadroSombra = 0, solSnapX = 0, solSnapZ = 0, solAlvo = null;
+renderer.shadowMap.autoUpdate = false;
 W3.render = () => {
   const alta = qualidade === 'alta';
-  renderer.shadowMap.needsUpdate = (quadroSombra++ % (alta ? 2 : 3)) === 0;
+  const alvo = solAlvo || camera.position;
+  // histerese de 2,5 m: evita o sol oscilar na borda da grade de 4 m (tremor clássico)
+  if (Math.hypot(alvo.x - solSnapX, alvo.z - solSnapZ) > 2.5) {
+    solSnapX = Math.round(alvo.x / 4) * 4;
+    solSnapZ = Math.round(alvo.z / 4) * 4;
+  }
+  const passo = alta ? 1 : 2;
+  const atualizar = !!sol && (quadroSombra++ % passo) === 0;
+  if (atualizar) {
+    sol.position.set(solSnapX + solDir.x * 140, solDir.y * 140, solSnapZ + solDir.z * 140);
+    sol.target.position.set(solSnapX, 0, solSnapZ);
+    sol.target.updateMatrixWorld();
+    renderer.shadowMap.needsUpdate = true;
+  } else {
+    renderer.shadowMap.needsUpdate = false;
+  }
   if (alta && composer) composer.render(); else renderer.render(scene, camera);
 };
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); aplicarQualidade(); });
@@ -152,8 +169,7 @@ function atualizarPool(alvo) {
 }
 W3.atualizarSol = function (alvo) {
   atualizarPool(alvo); W3.cortarGrama && W3.cortarGrama(alvo);
-  const sx = Math.round(alvo.x / 4) * 4, sz = Math.round(alvo.z / 4) * 4;
-  sol.position.set(sx + solDir.x * 140, solDir.y * 140, sz + solDir.z * 140); sol.target.position.set(sx, 0, sz);
+  solAlvo = alvo; // posição do sol é aplicada em W3.render, junto com o mapa de sombra
   ceu.position.copy(camera.position);
 };
 W3.tempoVento = { value: 0 };
@@ -350,7 +366,13 @@ const carregadorTex = new T3.TextureLoader(), PBR = {};
 W3.realista = () => !(J.cfg && J.cfg.qualidade === 'baixa');
 function pbr(id) {
   if (PBR[id]) return PBR[id];
-  const ld = n => { const t = carregadorTex.load(`texturas/${id}/${n}.jpg`); t.wrapS = t.wrapT = T3.RepeatWrapping; t.anisotropy = 8; return t; };
+  const ld = n => {
+    const t = carregadorTex.load(`texturas/${id}/${n}.jpg`);
+    t.wrapS = t.wrapT = T3.RepeatWrapping;
+    t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    t.generateMipmaps = true; t.minFilter = T3.LinearMipmapLinearFilter; t.magFilter = T3.LinearFilter;
+    return t;
+  };
   const map = ld('cor'); map.colorSpace = T3.SRGBColorSpace;
   return (PBR[id] = { map, normalMap: ld('normal'), roughnessMap: ld('rugosidade') });
 }
@@ -374,7 +396,8 @@ function materialDe(k) {
 // repetida por cima dá o detalhe de perto; o relevo vem do mapa normal do asfalto/grama
 function detalharChao(m) {
   const T = { grama: pbr('aerial_grass_rock'), asf: pbr('asphalt_02'), conc: pbr('concrete_wall_008'), terra: pbr('sandy_gravel_02') };
-  m.normalScale = new T3.Vector2(0.55, 0.55); m.bumpMap = null;
+  // relevo mais baixo: mapa normal forte no chão “nada” na textura enquanto a câmera anda
+  m.normalScale = new T3.Vector2(0.28, 0.28); m.bumpMap = null;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tGrama: { value: T.grama.map }, tAsf: { value: T.asf.map }, tConc: { value: T.conc.map }, tTerra: { value: T.terra.map }, tNorG: { value: T.grama.normalMap } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -517,7 +540,7 @@ async function pintarChao() {
       if ((y & 39) === 39) { avisoCarga('Pintando as sombras do chão…', 0.26 + 0.08 * (y / H)); await respira(); }
     }
   }
-  const t = new T3.CanvasTexture(cvc); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 8;
+  const t = new T3.CanvasTexture(cvc); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = true; t.minFilter = T3.LinearMipmapLinearFilter;
   try { renderer.initTexture(t); } catch (e) { } // manda para a placa de vídeo já (sem engasgo no primeiro quadro)
   const m = new T3.MeshStandardMaterial({ map: t, roughness: 0.92, bumpMap: t, bumpScale: 1.0 });
   if (W3.realista()) detalharChao(m);
