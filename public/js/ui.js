@@ -111,7 +111,14 @@ function receberSnap(m) {
   m.rt = performance.now();
   // relógio do servidor: a internet entrega os retratos em ritmo irregular; o movimento segue o tempo
   // de jogo de cada retrato (tm), não a hora de chegada. relOff = menor atraso visto (vai se ajustando devagar).
-  if (m.tm != null) { const x = m.rt / 1000 - m.tm; if (J.relOff == null || x < J.relOff || x - J.relOff > 1) J.relOff = x; else J.relOff += (x - J.relOff) * 0.002; }
+  if (m.tm != null) {
+    const x = m.rt / 1000 - m.tm; if (J.relOff == null || x < J.relOff || x - J.relOff > 1) J.relOff = x; else J.relOff += (x - J.relOff) * 0.002;
+    // folga adaptativa: guarda o maior atraso recente de chegada (servidor engasgando, internet oscilando) e
+    // esquece devagar (~10 s). A folga de interpolação acompanha esse pico, então um retrato atrasado não
+    // congela os outros jogadores na tela (antes: folga fixa de 100 ms, congelava e depois pulava)
+    const atraso = Math.min(0.4, Math.max(0, x - J.relOff));
+    J.picoAtraso = Math.max(atraso, (J.picoAtraso || 0) * 0.996);
+  }
   J.snaps.push(m); if (J.snaps.length > 20) J.snaps.shift();
   J.ultimo = m; J.eu = m.eu;
   for (const t of m.tc) aplicarTile(t);
@@ -119,11 +126,15 @@ function receberSnap(m) {
   const me = m.P.find(p => p[0] === J.meuId);
   for (const f of m.fx) { processarFx(f, me); if (window.G3) try { G3.fx(f, me); } catch (e) { console.error(e); } }
 }
-// par de retratos em volta do "agora" do servidor menos 100 ms (folga para a oscilação da internet)
+// par de retratos em volta do "agora" do servidor menos a folga (100–300 ms, adaptativa) para a oscilação da internet
 J.parSnaps = function () {
   const sn = J.snaps; if (!sn.length) return null;
   const usaTm = J.relOff != null && sn[sn.length - 1].tm != null;
-  const agora = usaTm ? performance.now() / 1000 - J.relOff - 0.1 : performance.now() - 70, tk = s => usaTm ? s.tm : s.rt;
+  // folga entre 100 e 300 ms, mudando suave (pulo brusco na folga = pulo no movimento)
+  const alvo = Math.min(0.3, Math.max(0.1, (J.picoAtraso || 0) + 0.06)), ag = performance.now();
+  const passo = Math.min(0.1, (ag - (J.folgaT || ag)) / 1000); J.folgaT = ag;
+  J.folga = J.folga == null ? 0.1 : J.folga + (alvo - J.folga) * Math.min(1, passo * (alvo > J.folga ? 4 : 0.5));
+  const agora = usaTm ? ag / 1000 - J.relOff - J.folga : ag - 70, tk = s => usaTm ? s.tm : s.rt;
   let a = null, b = null;
   for (let i = sn.length - 1; i >= 0; i--) if (tk(sn[i]) <= agora) { a = sn[i]; b = sn[i + 1] || sn[i]; break; }
   if (!a) a = b = sn[0];

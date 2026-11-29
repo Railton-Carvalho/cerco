@@ -1438,6 +1438,11 @@ class Sala {
     this.enviarSnapshot();
   }
   enviarSnapshot() {
+    // física a 30 Hz, retrato para os jogadores a 20 Hz (2 de cada 3 ticks): 1/3 menos CPU e banda no servidor
+    // (no plano grátis do Render, 0,1 CPU, isso é a diferença entre folga e engasgo). Efeitos (fx) e paredes
+    // (tc) dos ticks pulados não se perdem: só são limpos depois de enviados.
+    this.nTickSnap = (this.nTickSnap || 0) + 1;
+    if (this.nTickSnap % 3 === 0) return;
     const t = this.t, lista = this.naPartida(), c = this.mundo.cofre;
     this.nSnap = (this.nSnap || 0) + 1;
     const base = {
@@ -1467,7 +1472,7 @@ class Sala {
       Of: [0, 1].map(tm => [this.mundo.melh[tm].oficina || 0, this.sabotada[tm] > t ? 1 : 0]),
       fx: this.fxs, tc: this.tcs,
     };
-    if (this.nSnap % 15 === 0) base.pl = lista.map(p => [p.id, p.stats.abates, p.stats.mortes, Math.floor(p.stats.roubado), p.stats.depositado, p.stats.cabeca]);
+    if (this.nSnap % 10 === 0) base.pl = lista.map(p => [p.id, p.stats.abates, p.stats.mortes, Math.floor(p.stats.roubado), p.stats.depositado, p.stats.cabeca]);
     const corpo = JSON.stringify(base).slice(1);
     for (const p of lista) {
       if (p.bot || !p.ws) continue;
