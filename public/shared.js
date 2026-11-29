@@ -688,6 +688,17 @@ S.empurrarArvores = function (mapa, p, r = S.R) {
 S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55 }; // escolta: multiplicador de quem leva um preso pelo braço
 // multiplicador de velocidade: classe, peso do dinheiro, curando, segurando E
 S.mult = (cls, cash, curando, lento, adren, pesada) => (cls === 'assaltante' ? 1.06 : 1) * (1 - Math.min(0.25, cash / (cls === 'assaltante' ? 9000 : 6000))) * (curando ? 0.5 : 1) * (lento ? 0.45 : 1) * (adren ? S.ADREN.vel : 1) * (pesada ? 0.88 : 1);
+// pulo: gravidade de jogo (o real, 10 m/s², parecia lua): sobe ~1 m (passa saco e mureta) e volta em ~0,6 s.
+// queda: dano a partir da velocidade de quem cai de ~2,6 m (pular da laje de 3,6 m dói um pouco)
+// inteligência dos bots (regra do mundo): tempo de reação (s), erro de mira (rad), até onde enxergam (px),
+// fração do tempo que seguram o gatilho, se fazem zigue-zague/agacham no tiroteio e quanta vida curam
+S.BOT_NIVEIS = {
+  facil:   { nome: 'Fácil',         reage: 0.9,  mira: 0.16,  pitch: 0.1,  alcance: 450, gatilho: 0.45, desvia: 0.3, agacha: 0.05, kits: 1 },
+  normal:  { nome: 'Normal',        reage: 0.4,  mira: 0.06,  pitch: 0.04, alcance: 650, gatilho: 1,    desvia: 1,   agacha: 0.25, kits: 2 },
+  dificil: { nome: 'Difícil',       reage: 0.25, mira: 0.035, pitch: 0.025, alcance: 850, gatilho: 1,   desvia: 1,   agacha: 0.35, kits: 3 },
+  pro:     { nome: 'Muito difícil', reage: 0.15, mira: 0.02,  pitch: 0.015, alcance: 1000, gatilho: 1,  desvia: 1,   agacha: 0.45, kits: 4 },
+};
+S.PULO = { v: 245, g: 780, queda: 450 };
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;
 S.alturaCorpo = agach => agach ? 42 : 60;
 // p: {x,y,z,vx,vy,vz,chao,est(stamina),agach,team,mult}; inp: {mx,my,corre,agacha,pula,ads}
@@ -708,12 +719,12 @@ S.passoJogador = function (mapa, p, inp, dt) {
   p.est = 100;
   // pulo e gravidade
   let pousou = 0;
-  if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = 158; p.chao = false; p.esperaPulo = 0.25; }
+  if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
   p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
   let piso = S.pisoEm(mapa, p.x, p.y, p.z);
   if (p.chao && p.z > piso && p.z - piso < 14 && p.vz <= 0) p.z = piso; // degrau para baixo: acompanha
   if (!p.chao || p.z > piso) {
-    p.vz -= 340 * dt; p.z += p.vz * dt;
+    p.vz -= S.PULO.g * dt; p.z += p.vz * dt;
     if (p.z <= piso) { pousou = -p.vz; p.z = piso; p.vz = 0; p.chao = true; } else p.chao = false;
   } else if (p.z < piso) p.z = piso; // subindo a escada
   S.moverCirculo(mapa, p, p.vx * dt, p.vy * dt, p.team, p.z);

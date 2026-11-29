@@ -43,6 +43,10 @@ function filtrar(clip, superior) {
 function materialRoupa(orig, v, b) {
   const m = orig.clone();
   m.map = b.pele; m.roughness = 1; m.metalness = 0;
+  // o modelo vem com o traje de super-herói em cores de vértice e mapas de rugosidade/metal: o three.js aplica
+  // essas cores DEPOIS da cor da roupa, e apareciam manchas e "rasgos" na camisa e na pele. Só a pele e o relevo ficam.
+  m.vertexColors = false; m.roughnessMap = null; m.metalnessMap = null; m.metalness = 0;
+  if (m.normalScale) m.normalScale.set(0.6, 0.6);
   const c = x => new T3.Color(x);
   const manga = { regata: 0, camiseta: 1, jaqueta: 2, moletom: 2, colete: 2, terno: 2 }[v.roupa] ?? 2;
   const tipo = { jaqueta: 1, moletom: 2, camiseta: 3, regata: 4, colete: 5, terno: 6 }[v.roupa] || 1;
@@ -174,7 +178,8 @@ function vestir(corpo, esq, v, b, fem) {
   const corCima = v.roupa === 'colete' ? '#2b3036' : v.corRoupa;
   // couro menos espelhado: brilho fino demais pisca (aliasing de especular) com o boneco em movimento
   const rugCima = v.roupa === 'jaqueta' ? 0.68 : v.roupa === 'terno' ? 0.72 : 0.9;
-  peca(casca(corpo, 'cima' + v.roupa, ficaCima, (x, y) => grosso * (braco(Math.abs(x), y) ? 0.8 : 1) + 0.008, 6), matPeca(corCima, rugCima, v.roupa === 'jaqueta' ? { normalScale: new T3.Vector2(0.15, 0.15) } : null));
+  // na cintura a camisa fica por fora da calça (mais grossa ali): as duas cascas no mesmo lugar brigavam e a barra parecia rasgada
+  peca(casca(corpo, 'cima' + v.roupa, ficaCima, (x, y) => grosso * (braco(Math.abs(x), y) ? 0.8 : 1) + 0.008 + (y < pelvis + 0.1 ? 0.012 : 0), 6), matPeca(corCima, rugCima, v.roupa === 'jaqueta' ? { normalScale: new T3.Vector2(0.15, 0.15) } : null));
   // calça e tênis
   const jeans = v.calca === 'jeans';
   peca(casca(corpo, 'baixo' + v.calca, ficaBaixo, v.calca === 'cargo' ? 0.022 : 0.016, 5), matPeca(v.corCalca, jeans ? 0.8 : 0.9, jeans ? { normalScale: new T3.Vector2(0.25, 0.25) } : null));
@@ -432,7 +437,9 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const vx = (x - b.x) / Math.max(dt, 1e-3), vz = (z - b.z) / Math.max(dt, 1e-3);
   if (p.vpx !== undefined) { b.vx = p.vpx * S.ESC; b.vz = p.vpy * S.ESC; } else { b.vx = lerp(b.vx, vx, Math.min(1, dt * 10)); b.vz = lerp(b.vz, vz, Math.min(1, dt * 10)); }
   b.x = x; b.z = z;
-  b.raiz.position.set(x, y, z);
+  // morte: o corpo é jogado ~0,7 m para trás enquanto cai (antes ficava preso no lugar)
+  if (!p.vivo) { b.tMorte = (b.tMorte || 0) + dt; const k = 0.7 * Math.sqrt(Math.min(1, b.tMorte / 0.55)) * (b.deitado0 ? 0.2 : 1); b.raiz.position.set(x - Math.cos(p.ang) * k, y, z - Math.sin(p.ang) * k); }
+  else { b.tMorte = 0; b.deitado0 = (b.deita || 0) > 0.5; b.raiz.position.set(x, y, z); }
   const fl = p.fl || 0, caidoE = fl & 128, presoE = fl & 256, celaE = fl & 512, escoltadoE = fl & 1024, agach = fl & 1, correndo = fl & 2, ads = fl & 4, recarregando = fl & 8, curando = fl & 16, noChao = (fl & 32) || !p.z;
   b.capMil.visible = !!(fl & 64); b.chapeu.visible = !(fl & 64); b.colete.visible = p.colete > 0;
   if (b.coque) for (const o of b.coque) o.visible = !(fl & 64); // coque atravessaria o casco
@@ -463,25 +470,32 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
     if (curando) { up = 1; alvos.cura = 1; }
     else if (comArma && recarregando) { up = 1; alvos.reload = 1; }
     else if (comArma && (ads || atirando)) {
-      up = 1; const pt = Math.max(-1, Math.min(1, (p.pitch || 0) / 0.9));
+      // medido no modelo: o cano fica a 10° + 98° x peso da mira (cima/baixo). Antes 34° de mira viravam 66°
+      // de cano (o boneco apontava para o céu/chão); agora o cano aponta para onde a mira está
+      up = 1; const pt = Math.max(-1, Math.min(1, ((p.pitch || 0) * 57.3 - 10) / 98));
       alvos.aimU = Math.max(0, pt); alvos.aimD = Math.max(0, -pt); alvos.aimN = 1 - Math.abs(pt);
     } else if (comArma) { up = 1; alvos.hold = 1; }
   }
   if (loc) { alvos[loc] = up ? 0 : 1; alvos[loc + '_low'] = up ? 1 : 0; }
   if (rastejando && b.acts.rasteja) {
     // anda devagar de bruços: braçadas mais rápidas quando se mexe, respiração parada quando não
-    if (vel > 0.25) { alvos.rasteja = 1; b.acts.rasteja.timeScale = Math.max(0.45, Math.min(1.2, vel / 1.1)); } else { alvos.rastejaP = 1; b.acts.rastejaP && (b.acts.rastejaP.timeScale = 0.35); }
+    // parado: a mesma braçada deitada, bem lenta (o "nado parado" do modelo é em pé e ficava enterrado no chão)
+    alvos.rasteja = 1; b.acts.rasteja.timeScale = vel > 0.25 ? Math.max(0.45, Math.min(1.2, vel / 1.1)) : 0.12;
   } else if (!p.vivo || caidoE) alvos.morte = 1;
   // a animação de nado já vem deitada (quadril a -8 cm): sobe o boneco para o peito encostar no chão
   b.deita = lerp(b.deita || 0, rastejando ? 1 : 0, Math.min(1, dt * 6));
-  b.giro.position.y = b.deita * 0.26;
+  b.giro.position.y = b.deita * 0.2;
   if (rastejando) { b.giroV = 0; b.giro.rotation.y = 0; }
   if (alvos.tiro === undefined && b.acts.tiro) alvos.tiro = b.tiroPeso || 0;
   b.tiroPeso = Math.max(0, (b.tiroPeso || 0) - dt * 4);
   pesos(b, alvos, dt);
   for (const k of ['walk', 'jog', 'sprint', 'cWalk']) for (const s of ['', '_low']) { const a = b.acts[k + s]; if (a) a.timeScale = (k === loc ? esc : 1) * tras; }
   const noChaoMorto = !p.vivo || (caidoE && !rastejando);
-  if (noChaoMorto && !b.mortoAnim) { b.mortoAnim = true; b.acts.morte && b.acts.morte.reset().play(); }
+  if (noChaoMorto && !b.mortoAnim) {
+    b.mortoAnim = true;
+    // morreu já caído no chão: pula o começo da queda (antes ele levantava e caía de novo)
+    if (b.acts.morte) { b.acts.morte.reset().play(); if (b.deita > 0.5) { b.acts.morte.time = Math.max(0, b.acts.morte.getClip().duration - 0.45); b.acts.morte.peso = 1; } }
+  }
   if (!noChaoMorto) b.mortoAnim = false;
   // longe da câmera a animação roda a 1/2 ou 1/4 dos quadros (somando o tempo, então a velocidade não muda)
   let passoAnim = 1; const cam = window.W3 && W3.camera;
@@ -492,7 +506,9 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   trocarItemReal(b, (p.vivo && !caidoE && !presoE && !celaE && !motorista && !curando) ? (p.item || '') : '');
   if (ehEu && vel > 0.5 && noChao && !sentado) { b.fase += vel * dt / (loc === 'sprint' ? 1.55 : loc === 'jog' ? 1.3 : 0.75); const passo = Math.floor(b.fase); if (passo !== b.passo) { b.passo = passo; J.som && J.som('passo', agach ? 0.25 : loc === 'sprint' ? 1.15 : loc === 'jog' ? 0.95 : 0.7, window.AU ? AU.superficie(p.x, p.y) : ''); } }
 };
-M3.disparou = function (b) { if (!b || !b.real || !b.acts.tiro) return; b.acts.tiro.reset().play(); b.tiroPeso = 1; };
+// coice: em rajada a animação recomeçava a cada tiro (0,1 s) e os braços tremiam; agora só recomeça depois do
+// trancão inicial, e mais leve nas armas automáticas
+M3.disparou = function (b, auto) { if (!b || !b.real || !b.acts.tiro) return; const a = b.acts.tiro; if (!a.isRunning() || a.time > 0.16) a.reset().play(); b.tiroPeso = auto ? 0.55 : 0.9; };
 M3.trocarItem = function (b, k) { if (b.real) trocarItemReal(b, k); else if (procedural.trocar) procedural.trocar(b, k); };
 M3.poseLobby = function (b, t, fase, dt, anim) {
   if (!b.real) return procedural.pose(b, t, fase);
