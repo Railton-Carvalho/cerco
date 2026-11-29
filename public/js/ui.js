@@ -164,7 +164,12 @@ function processarFx(f, me) {
     case 'tiro': if (f.id === J.meuId) som('tiro_' + f.w, 1); else if (window.AU) AU.somEm('tiro_' + f.w, f.x, f.y, f.z); break;
     case 'hit':
       if (f.by === J.meuId) { J.hit = 1; J.hitHs = !!f.hs; som(f.hs ? 'cabeca' : 'hit', 1); J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, hs: f.hs }); }
-      if (f.alvo === J.meuId) { J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1); }
+      if (f.alvo === J.meuId) {
+        J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1);
+        // de onde veio o tiro: guarda a posição de quem atirou para o indicador em volta da mira
+        const atk = f.by && f.by !== J.meuId && J.ultimo && J.ultimo.P && J.ultimo.P.find(q => q[0] === f.by);
+        if (atk) { J.danoDe = (J.danoDe || []).filter(d => d.by !== f.by && performance.now() - d.t < 2500); J.danoDe.push({ by: f.by, x: atk[1], y: atk[2], t: performance.now(), forte: Math.min(1, 0.45 + f.d / 60) }); }
+      }
       break;
     case 'caiu': case 'rendeu': {
       const ic = f.k === 'caiu' ? '🩸' : '🔗', txt = f.k === 'caiu' ? 'derrubou' : 'rendeu';
@@ -457,7 +462,7 @@ J.atualizarHUD = function (dt, me, info) {
   const eu = J.eu || {};
   $('#dinheiro').textContent = din(me[10]);
   $('#barVida').style.width = Math.max(0, me[6]) + '%'; $('#numVida').textContent = Math.max(0, me[6]);
-  $('#barColete').style.width = me[7] + '%'; $('#numColete').textContent = me[7];
+  { const nvC = J.eq && J.eq.colete ? S.nivelEq(J.eq.colete) : 3; $('#barColete').style.width = Math.min(100, me[7] / S.ARMADURA.colete[nvC].d * 100) + '%'; } // barra cheia = colete novo do nível $('#numColete').textContent = me[7];
   $('#barFolego').style.width = (eu.sta || 0) + '%'; $('#icCapacete').textContent = me[14] & 64 ? '⛑️' : '';
   // arma e munição
   const s = J.inv[J.sel], a = s && S.ARMAS[s.id];
@@ -656,7 +661,8 @@ function renderInv() {
     for (const b of document.querySelectorAll('.itemLoja.melh')) b.onclick = () => { J.enviar({ t: 'melhoria', k: b.dataset.m }); som('moeda', 0.5); setTimeout(() => { J.invSujo = true; }, 400); };
   } else if (c) {
     $('#tituloCont').textContent = c.tipo === 'bau' ? `📦 Baú dos ${S.NOMES_TIMES[c.team]}` : `🎒 Bolsa de ${c.dono || '?'}`;
-    $('#subCont').textContent = c.tipo === 'bau' ? 'Fica salvo no mundo. Todo o seu time usa o mesmo baú.' : 'Pegue o que quiser. A bolsa some depois de alguns minutos.';
+    $('#subCont').innerHTML = (c.tipo === 'bau' ? 'Fica salvo no mundo. Todo o seu time usa o mesmo baú.' : 'Pegue o que quiser (Shift+clique pega um item). A bolsa some depois de alguns minutos.') + (c.tipo === 'bolsa' ? ' <button id="btPegarTudo" class="prim" style="margin-left:8px;padding:4px 12px">PEGAR TUDO</button>' : '');
+    const bt = $('#btPegarTudo'); if (bt) bt.onclick = () => { J.enviar({ t: 'pegarTudo' }); som('item', 0.7); };
     $('#gCont').innerHTML = c.itens.map((it, i) => slotHtml(it, 99, false, `data-c="cont" data-i="${i}"`)).join('');
   }
 }
