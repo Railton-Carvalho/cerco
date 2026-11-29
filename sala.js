@@ -1359,7 +1359,7 @@ class Sala {
       mx = wx - b.x; my = wy - b.y;
     } else { mx = dest.x - b.x; my = dest.y - b.y; }
     const l = Math.hypot(mx, my) || 1; b.inp.mx = mx / l; b.inp.my = my / l;
-    b.inp.corre = l > 200 && b.est > 30;
+    b.inp.corre = l > 200 && b.est > 30 && !b.inp.f; // bot que está atirando não corre
     if (!b.inp.f) { b.ang = Math.atan2(my, mx); b.pitch = 0; }
   }
 
@@ -1412,7 +1412,8 @@ class Sala {
         if (pouso > 300) this.dano(p, (pouso - 300) * 0.3, 0, 'queda', false);
       }
       // segurou o botão = atira sem parar em todas as armas (cada uma no seu ritmo: pistola rápido, sniper devagar)
-      if (p.inp.f) { const s = p.inv[p.sel]; if (s && S.ARMAS[s.id]) { this.atirar(p); p.segurouTiro = true; } }
+      // correndo (Shift) não atira: solte o Shift para mirar e atirar
+      if (p.inp.f && !(p.correndo && !p.carro)) { const s = p.inv[p.sel]; if (s && S.ARMAS[s.id]) { this.atirar(p); p.segurouTiro = true; } }
       else p.segurouTiro = false;
       this.interagir(p);
       if (p.cls === 'medico') {
