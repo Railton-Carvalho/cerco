@@ -329,7 +329,7 @@ class Sala {
     const atk = this.jogadores.get(atkId);
     if (cabeca) {
       let mult = S.ARMAS[arma] && S.ARMAS[arma].cat === 'sniper' ? 2.5 : 2;
-      if (q.eq.capacete) { mult = Math.min(mult, S.ARMADURA.capacete[S.nivelEq(q.eq.capacete)].mult); q.eq.capacete.d -= amt * 0.6; if (q.eq.capacete.d <= 0) { q.eq.capacete = null; this.aviso(q, '⛑️ Seu capacete quebrou!'); } q.invSujo = true; }
+      if (q.eq.capacete) { const mc = S.ARMADURA.capacete[S.nivelEq(q.eq.capacete)].mult; mult = Math.min(mult, mult > 2 ? mc + 0.3 : mc); q.eq.capacete.d -= amt * 0.45; if (q.eq.capacete.d <= 0) { q.eq.capacete = null; this.aviso(q, '⛑️ Seu capacete quebrou!'); } q.invSujo = true; }
       amt *= mult;
     } else if (q.eq.colete) {
       const ab = Math.min(q.eq.colete.d, amt * S.ARMADURA.colete[S.nivelEq(q.eq.colete)].ab); q.eq.colete.d -= ab; amt -= ab;
@@ -929,7 +929,7 @@ class Sala {
     } else if (d.tipo === 'placa') {
       const c = p.eq.colete; if (!c) { this.aviso(p, '🦺 Vista um colete primeiro'); return; }
       const max = S.ARMADURA.colete[S.nivelEq(c)].d; if (c.d >= max - 1) { this.aviso(p, '🦺 Seu colete já está inteiro'); return; }
-      S.tirar(p.inv, 'placa', 1); c.d = Math.min(max, c.d + 50); p.invSujo = true; this.aviso(p, `🦺 Colete consertado (${Math.round(c.d)}/${max})`); this.fx({ k: 'placa', id: p.id });
+      S.tirar(p.inv, 'placa', 1); c.d = Math.min(max, c.d + 70); p.invSujo = true; this.aviso(p, `🦺 Colete consertado (${Math.round(c.d)}/${max})`); this.fx({ k: 'placa', id: p.id });
     } else if (d.tipo === 'adrenalina') {
       if (p.adren > this.t) { this.aviso(p, '💉 A adrenalina ainda está fazendo efeito'); return; }
       S.tirar(p.inv, 'adrenalina', 1); p.adren = this.t + S.ADREN.tempo; p.invSujo = true; this.aviso(p, '💉 Adrenalina! Corra!'); this.fx({ k: 'adren', id: p.id });
@@ -1094,7 +1094,13 @@ class Sala {
     // chances (por caixa): arma 25%, colete 10%, capacete 8%, mochila 4%, placa/adrenalina/fumaça 8%, o resto 45%
     const r0 = p.semPremio >= 5 ? Math.random() * 0.43 : Math.random() * (soPistola ? 0.75 : 1);
     if (r0 < 0.47) p.semPremio = 0;
-    if (r0 < 0.25) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(sorte), a = S.novaArma(id, rr); dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p }); if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return; }
+    if (r0 < 0.25) {
+      // arma boa: raridade puxada para cima (+0,25 de sorte) e vem com munição para usar na hora
+      const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(Math.min(1, sorte + 0.25)), a = S.novaArma(id, rr);
+      dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p });
+      const mun = S.ARMAS[id].mun; if (mun && S.ITENS[mun]) this.receber(p, mun, { cartucho: 14, mun_sniper: 10, mun_mg: 80 }[mun] || 40);
+      if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return;
+    }
     if (r0 < 0.47) {
       const id = r0 < 0.35 ? 'colete' : r0 < 0.43 ? 'capacete' : 'mochila', nv = Math.max(1, Math.min(3, S.sortearRaridade(sorte)));
       // bug antigo: peça igual ou pior que a sua ia para a mochila (ocupava espaço e parecia que a caixa não deu nada).
@@ -1105,14 +1111,15 @@ class Sala {
     }
     if (r0 < 0.55) { const id = ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
     const r = Math.random();
-    if (r < 0.32) { const v = Math.round((60 + Math.floor(Math.random() * 120)) * (1 + sorte) / 5) * 5; p.cash += v; this.aviso(p, `📦 +$${v}`); }
-    else if (r < 0.5) { const v = 20 + Math.floor(Math.random() * 20); dar('material', v, `+${v} de material`); }
-    else if (r < 0.68) { const naMao = p.inv.find(x => x && S.ARMAS[x.id] && x.id !== 'pistola'), k = naMao && Math.random() < 0.6 ? S.ARMAS[naMao.id].mun : ['leve', 'pesada', 'cartucho', 'mun_smg', 'mun_sniper', 'mun_mg'][Math.floor(Math.random() * 6)], v = { cartucho: 10, mun_sniper: 8, mun_mg: 60 }[k] || 30; dar(k, v, `+${v} ${S.ITENS[k].nome.toLowerCase()}`); }
-    else if (r < 0.8) dar('bandagem', 2, '+2 bandagens');
-    else if (r < 0.85) dar('kit', 1, '+1 kit médico');
-    else if (r < 0.89) dar('granada', 1, '+1 granada');
-    else if (r < 0.95) dar('placa', 1, '+1 placa de proteção');
-    else if (r < 0.98) dar('galao', 1, 'Um galão de gasolina!');
+    // resto: munição virou o mais comum (34%) e vem mais; 75% das vezes é a da arma que você tem
+    if (r < 0.24) { const v = Math.round((60 + Math.floor(Math.random() * 120)) * (1 + sorte) / 5) * 5; p.cash += v; this.aviso(p, `📦 +$${v}`); }
+    else if (r < 0.36) { const v = 20 + Math.floor(Math.random() * 20); dar('material', v, `+${v} de material`); }
+    else if (r < 0.70) { const naMao = p.inv.find(x => x && S.ARMAS[x.id] && x.id !== 'pistola'), k = naMao && Math.random() < 0.75 ? S.ARMAS[naMao.id].mun : ['leve', 'pesada', 'cartucho', 'mun_smg', 'mun_sniper', 'mun_mg'][Math.floor(Math.random() * 6)], v = { cartucho: 16, mun_sniper: 12, mun_mg: 90 }[k] || 45; dar(k, v, `+${v} ${S.ITENS[k].nome.toLowerCase()}`); }
+    else if (r < 0.82) dar('bandagem', 2, '+2 bandagens');
+    else if (r < 0.88) dar('kit', 1, '+1 kit médico');
+    else if (r < 0.93) dar('granada', 1, '+1 granada');
+    else if (r < 0.97) dar('placa', 1, '+1 placa de proteção');
+    else if (r < 0.99) dar('galao', 1, 'Um galão de gasolina!');
     else dar('reparo', 1, '+1 kit de reparo');
   }
   abrirLendaria(p) {

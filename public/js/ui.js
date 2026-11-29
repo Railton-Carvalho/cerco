@@ -462,7 +462,7 @@ J.atualizarHUD = function (dt, me, info) {
   const eu = J.eu || {};
   $('#dinheiro').textContent = din(me[10]);
   $('#barVida').style.width = Math.max(0, me[6]) + '%'; $('#numVida').textContent = Math.max(0, me[6]);
-  $('#barColete').style.width = me[7] + '%'; $('#numColete').textContent = me[7];
+  { const nvC = J.eq && J.eq.colete ? S.nivelEq(J.eq.colete) : 3; $('#barColete').style.width = Math.min(100, me[7] / S.ARMADURA.colete[nvC].d * 100) + '%'; } // barra cheia = colete novo do nível $('#numColete').textContent = me[7];
   $('#barFolego').style.width = (eu.sta || 0) + '%'; $('#icCapacete').textContent = me[14] & 64 ? '⛑️' : '';
   // arma e munição
   const s = J.inv[J.sel], a = s && S.ARMAS[s.id];

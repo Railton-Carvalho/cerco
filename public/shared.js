@@ -63,7 +63,7 @@ S.statsArma = function (id, r) {
 // sorteia a raridade: sorte 0 = perto de casa (quase tudo comum), 1 = lugar perigoso (muito mais raro)
 S.sortearRaridade = function (sorte = 0) {
   // menos raro: mais incomum/raro/épico de base (antes 52% das armas vinham comuns)
-  const pesos = [40 - 30 * sorte, 30, 17 + 10 * sorte, 9 + 12 * sorte, 4 + 8 * sorte], tot = pesos.reduce((a, b) => a + b, 0);
+  const pesos = [40 - 30 * sorte, 30, 17 + 10 * sorte, 9 + 12 * sorte, 4 + 8 * sorte].map(v => Math.max(1, v)), tot = pesos.reduce((a, b) => a + b, 0);
   let x = Math.random() * tot; for (let i = 0; i < 5; i++) { x -= pesos[i]; if (x < 0) return i; } return 0;
 };
 S.novaArma = (id, r) => ({ id, q: 1, r: S.ARMAS[id].rarFixa != null ? S.ARMAS[id].rarFixa : r | 0, p: S.statsArma(id, r).pente });
@@ -92,7 +92,7 @@ S.ITENS = {
   colete:    { nome: 'Colete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: segura 40/55/70% do dano no corpo. Vestir: clique direito.' },
   capacete:  { nome: 'Capacete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: o tiro na cabeça dói bem menos. Vestir: clique direito.' },
   mochila:   { nome: 'Mochila', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: +4/+8/+12 espaços para carregar. Vestir: clique direito.' },
-  placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Conserta o colete que você está vestindo (+50).' },
+  placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Conserta o colete que você está vestindo (+70).' },
   adrenalina:{ nome: 'Adrenalina', tipo: 'adrenalina', pilha: 3, desc: 'Corre 25% mais rápido por 12 s e cura +20 aos poucos.' },
   granada:   { nome: 'Granada', tipo: 'arremesso', pilha: 4, desc: 'Clique para jogar. Quica e explode em 3 s.' },
   fumaca:    { nome: 'Granada de fumaça', tipo: 'arremesso', pilha: 4, desc: 'Cortina de fumaça por 15 s. Ninguém enxerga através dela.' },
@@ -111,8 +111,11 @@ S.LOJA = [
 ]; // [item, quantidade, preço, nível, raridade/nível do item]
 // proteção: o nível vem no campo r do item (1, 2 ou 3; item antigo sem r = nível 2)
 S.ARMADURA = {
-  colete:   [null, { ab: 0.40, d: 80 }, { ab: 0.55, d: 100 }, { ab: 0.70, d: 130 }],
-  capacete: [null, { mult: 1.6, d: 60 }, { mult: 1.4, d: 80 }, { mult: 1.2, d: 110 }],
+  // colete: ab = parte do dano no corpo que ele segura; d = quanto dano aguenta antes de acabar.
+  // capacete: mult = multiplicador do tiro na cabeça (sem capacete 2x, sniper 2,5x); d = quanto aguenta.
+  // Mais resistentes que antes (colete 80/100/130 e capacete 60/80/110 quebravam em poucos tiros)
+  colete:   [null, { ab: 0.45, d: 130 }, { ab: 0.58, d: 180 }, { ab: 0.70, d: 240 }],
+  capacete: [null, { mult: 1.45, d: 110 }, { mult: 1.25, d: 160 }, { mult: 1.1, d: 220 }],
 };
 S.nivelEq = s => Math.max(1, Math.min(3, s && s.r ? s.r : 2));
 S.capInv = eq => S.INV + (eq && eq.mochila ? 4 * S.nivelEq(eq.mochila) : 0);
