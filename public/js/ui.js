@@ -473,7 +473,8 @@ J.atualizarHUD = function (dt, me, info) {
   const eu = J.eu || {};
   $('#dinheiro').textContent = din(me[10]);
   $('#barVida').style.width = Math.max(0, me[6]) + '%'; $('#numVida').textContent = Math.max(0, me[6]);
-  { const nvC = J.eq && J.eq.colete ? S.nivelEq(J.eq.colete) : 3; $('#barColete').style.width = Math.min(100, me[7] / S.ARMADURA.colete[nvC].d * 100) + '%'; } // barra cheia = colete novo do nível $('#numColete').textContent = me[7];
+  // colete: barra cheia se estiver vestido; o número mostra quanto ele tira do dano de bala no corpo
+  { const c = J.eq && J.eq.colete, red = c ? S.ARMADURA.colete[S.nivelEq(c)].red : 0; $('#barColete').style.width = (c ? 100 : 0) + '%'; $('#numColete').textContent = c ? `-${Math.round(red * 100)}%` : '0'; }
   $('#barFolego').style.width = (eu.sta || 0) + '%'; $('#icCapacete').textContent = me[14] & 64 ? '⛑️' : '';
   // arma e munição
   const s = J.inv[J.sel], a = s && S.ARMAS[s.id];
@@ -653,7 +654,8 @@ function renderInv() {
     const e = J.eq[k], el = $(k === 'colete' ? '#eqColete' : k === 'capacete' ? '#eqCapacete' : '#eqMochila'); if (!el) continue;
     const nv = e ? S.nivelEq(e) : 0, max = e && S.ARMADURA[k] ? S.ARMADURA[k][nv].d : 100;
     el.style.borderColor = e ? S.RARIDADES[nv].cor : '';
-    el.innerHTML = e ? `<img src="${J.icone(k)}" data-id="${k}" data-r="${nv}"><div style="position:absolute;bottom:4px;font-size:11px">Nv${nv}${S.ARMADURA[k] ? ' · ' + Math.round(e.d / max * 100) + '%' : ' · +' + 4 * nv}</div>` : `${k === 'colete' ? '🦺 Colete' : k === 'capacete' ? '⛑️ Capacete' : '🎒 Mochila'}<br>(vazio)`;
+    const efeito = !e ? '' : k === 'colete' ? ` · -${Math.round(S.ARMADURA.colete[nv].red * 100)}%` : k === 'capacete' ? ` · ${S.ARMADURA.capacete[nv].mult}x` : ' · +' + 4 * nv;
+    el.innerHTML = e ? `<img src="${J.icone(k)}" data-id="${k}" data-r="${nv}"><div style="position:absolute;bottom:4px;font-size:11px">Nv${nv}${efeito}</div>` : `${k === 'colete' ? '🦺 Colete' : k === 'capacete' ? '⛑️ Capacete' : '🎒 Mochila'}<br>(vazio)`;
   }
   const c = J.cont;
   $('#colCont').style.display = c ? 'block' : 'none';

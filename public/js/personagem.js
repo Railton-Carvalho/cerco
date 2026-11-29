@@ -448,8 +448,11 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const sentado = !!p.carro, motorista = sentado && p.motorista;
   const vel = sentado ? 0 : Math.hypot(b.vx, b.vz);
   const fw = b.vx * Math.cos(p.ang) + b.vz * Math.sin(p.ang), st = -b.vx * Math.sin(p.ang) + b.vz * Math.cos(p.ang);
-  let giro = vel > 0.6 ? Math.atan2(st, Math.abs(fw)) * 0.7 : 0; giro = Math.max(-0.9, Math.min(0.9, giro));
-  b.giroV = lerp(b.giroV, giro, Math.min(1, dt * 8));
+  // andando de lado o corpo vira para o passo; mirando/atirando quase não vira (antes girava até ~37° e a arma
+  // deixava de apontar para a mira ao atirar andando de lado)
+  const mirandoJa = !!S.ARMAS[p.item] && ((fl & 4) || agora - b.ultTiro < 1.0), giroMax = mirandoJa ? 0.22 : 0.9;
+  let giro = vel > 0.6 ? Math.atan2(st, Math.abs(fw)) * 0.7 : 0; giro = Math.max(-giroMax, Math.min(giroMax, giro));
+  b.giroV = lerp(b.giroV, giro, Math.min(1, dt * (mirandoJa ? 14 : 8)));
   b.raiz.rotation.y = Math.PI / 2 - p.ang; b.giro.rotation.y = -b.giroV;
   const comArma = !!S.ARMAS[p.item], atirando = agora - b.ultTiro < 1.0;
   // locomoção

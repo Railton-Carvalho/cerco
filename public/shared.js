@@ -28,20 +28,25 @@ S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, 
 
 // ---------------- itens ----------------
 // cat = categoria (munição própria); base = modelo 3D de partida; rajada = tiros por clique
+// Balanceamento (dano no corpo de arma comum, 100 de vida, sem colete): tiros para matar · dano por segundo
+//   pistola 5 · 100 | revólver 3 · 84 | pistola auto 8 · 155 | smg 8 · 187 | smg tática 7 · 200
+//   doze 1-2 de perto · 107 | doze auto 2 · 168 | fuzil 4 · 208 | fuzil tático 4 (rajada) · ~160 de longe
+//   sniper 2 (1 na cabeça) | sniper pesada 1 | metralhadora 5 · 221 (lenta, 100 balas) | dourado (lendário) 3 · 312
+// Antes: pistola auto igual à smg (200/s), doze auto 267/s e o dourado 436/s
 S.ARMAS = {
-  pistola:      { nome: 'Pistola 9mm',          cat: 'pistola', base: 'pistola',  dmg: 24, cad: 0.24,  vel: 2600, pente: 12,  rec: 1.3, disp: 0.022, alc: 1000, balas: 1, mun: 'leve',       coice: 0.035, auto: false },
+  pistola:      { nome: 'Pistola 9mm',          cat: 'pistola', base: 'pistola',  dmg: 22, cad: 0.22,  vel: 2600, pente: 12,  rec: 1.3, disp: 0.022, alc: 1000, balas: 1, mun: 'leve',       coice: 0.035, auto: false },
   revolver:     { nome: 'Revólver .357',        cat: 'pistola', base: 'revolver', dmg: 46, cad: 0.55,  vel: 3000, pente: 6,   rec: 2.2, disp: 0.012, alc: 1200, balas: 1, mun: 'leve',       coice: 0.08,  auto: false },
-  pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 16, cad: 0.08,  vel: 2500, pente: 20,  rec: 1.5, disp: 0.045, alc: 800,  balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
-  smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 15, cad: 0.075, vel: 2600, pente: 30,  rec: 1.8, disp: 0.05,  alc: 900,  balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
-  smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 18, cad: 0.085, vel: 2800, pente: 35,  rec: 2.0, disp: 0.036, alc: 1050, balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
-  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 13, cad: 0.85,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
-  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 10, cad: 0.3,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
-  rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 27, cad: 0.115, vel: 3600, pente: 30,  rec: 2.2, disp: 0.03,  alc: 1500, balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
-  fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 31, cad: 0.36,  vel: 3900, pente: 30,  rec: 2.3, disp: 0.02,  alc: 1800, balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
-  sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 90, cad: 1.3,   vel: 6000, pente: 5,   rec: 2.8, disp: 0.002, alc: 3000, balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false },
-  sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 125, cad: 1.9,  vel: 7000, pente: 4,   rec: 3.4, disp: 0.002, alc: 3600, balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false },
-  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 23, cad: 0.09, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
-  dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 33, cad: 0.1,   vel: 3800, pente: 40,  rec: 1.9, disp: 0.024, alc: 1600, balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
+  pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 14, cad: 0.09,  vel: 2500, pente: 20,  rec: 1.5, disp: 0.045, alc: 800,  balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
+  smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 14, cad: 0.075, vel: 2600, pente: 30,  rec: 1.8, disp: 0.05,  alc: 900,  balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
+  smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 16, cad: 0.08, vel: 2800, pente: 35,  rec: 2.0, disp: 0.036, alc: 1050, balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
+  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 12, cad: 0.9,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
+  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 8, cad: 0.38,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
+  rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 25, cad: 0.12, vel: 3600, pente: 30,  rec: 2.2, disp: 0.03,  alc: 1500, balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
+  fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 30, cad: 0.42,  vel: 3900, pente: 30,  rec: 2.3, disp: 0.02,  alc: 1800, balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
+  sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 85, cad: 1.4,   vel: 6000, pente: 5,   rec: 2.8, disp: 0.002, alc: 3000, balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false },
+  sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 115, cad: 2.0,  vel: 7000, pente: 4,   rec: 3.4, disp: 0.002, alc: 3600, balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false },
+  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 21, cad: 0.095, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
+  dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 26, cad: 0.11,   vel: 3800, pente: 40,  rec: 1.9, disp: 0.024, alc: 1600, balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
 };
 // raridade: muda a cor e melhora a arma (dano, pente, precisão, recarga)
 S.RARIDADES = [
@@ -89,10 +94,10 @@ S.ITENS = {
   mun_mg:    { nome: 'Munição de metralhadora', tipo: 'mun', pilha: 300, desc: 'Metralhadora.' },
   bandagem:  { nome: 'Bandagem', tipo: 'cura', pilha: 8, cura: 25, tempo: 2.0, desc: '+25 de vida (2 s).' },
   kit:       { nome: 'Kit médico', tipo: 'cura', pilha: 3, cura: 80, tempo: 4.0, desc: '+80 de vida (4 s).' },
-  colete:    { nome: 'Colete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: segura 40/55/70% do dano no corpo. Vestir: clique direito.' },
-  capacete:  { nome: 'Capacete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: o tiro na cabeça dói bem menos. Vestir: clique direito.' },
+  colete:    { nome: 'Colete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: tiro no corpo tira 15/22/30% menos vida. Não quebra. Vestir: clique direito.' },
+  capacete:  { nome: 'Capacete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: tiro na cabeça dá 1,75/1,6/1,45x em vez de 2x. Não quebra. Vestir: clique direito.' },
   mochila:   { nome: 'Mochila', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: +4/+8/+12 espaços para carregar. Vestir: clique direito.' },
-  placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Conserta o colete que você está vestindo (+70).' },
+  placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Não é mais usada (o colete não quebra). Pode largar.' },
   adrenalina:{ nome: 'Adrenalina', tipo: 'adrenalina', pilha: 3, desc: 'Corre 25% mais rápido por 12 s e cura +20 aos poucos.' },
   granada:   { nome: 'Granada', tipo: 'arremesso', pilha: 4, desc: 'Clique para jogar. Quica e explode em 3 s.' },
   fumaca:    { nome: 'Granada de fumaça', tipo: 'arremesso', pilha: 4, desc: 'Cortina de fumaça por 15 s. Ninguém enxerga através dela.' },
@@ -105,17 +110,18 @@ S.LOJA = [
   ['pistolaAuto', 1, 380, 1], ['smg', 1, 450, 1], ['revolver', 1, 420, 2], ['escopeta', 1, 600, 3], ['smgTatica', 1, 700, 4], ['rifle', 1, 950, 5],
   ['escopetaAuto', 1, 900, 6], ['fuzilTatico', 1, 1100, 6], ['sniper', 1, 1250, 7], ['metralhadora', 1, 1500, 8], ['sniperPesada', 1, 1700, 9],
   ['leve', 60, 60, 1], ['mun_smg', 60, 60, 1], ['cartucho', 16, 70, 1], ['pesada', 45, 100, 1], ['mun_sniper', 10, 100, 1], ['mun_mg', 100, 150, 1],
-  ['bandagem', 3, 80, 1], ['kit', 1, 160, 1], ['placa', 2, 150, 2], ['adrenalina', 1, 200, 3],
+  ['bandagem', 3, 80, 1], ['kit', 1, 160, 1], ['adrenalina', 1, 200, 3],
   ['colete', 1, 320, 2, 1], ['colete', 1, 650, 6, 2], ['capacete', 1, 220, 2, 1], ['capacete', 1, 480, 6, 2], ['mochila', 1, 300, 2, 1], ['mochila', 1, 700, 5, 2],
   ['granada', 1, 220, 3], ['fumaca', 1, 150, 2], ['c4', 1, 420, 4], ['material', 50, 120, 1], ['reparo', 1, 180, 1], ['galao', 1, 140, 1],
 ]; // [item, quantidade, preço, nível, raridade/nível do item]
 // proteção: o nível vem no campo r do item (1, 2 ou 3; item antigo sem r = nível 2)
 S.ARMADURA = {
-  // colete: ab = parte do dano no corpo que ele segura; d = quanto dano aguenta antes de acabar.
-  // capacete: mult = multiplicador do tiro na cabeça (sem capacete 2x, sniper 2,5x); d = quanto aguenta.
-  // Mais resistentes que antes (colete 80/100/130 e capacete 60/80/110 quebravam em poucos tiros)
-  colete:   [null, { ab: 0.45, d: 130 }, { ab: 0.58, d: 180 }, { ab: 0.70, d: 240 }],
-  capacete: [null, { mult: 1.45, d: 110 }, { mult: 1.25, d: 160 }, { mult: 1.1, d: 220 }],
+  // Só reduzem o dano das armas (não viram vida extra e não quebram). Antes seguravam 45-70% do dano até
+  // gastar 130-240 pontos, o que deixava quem tinha colete quase imortal.
+  // colete: red = quanto do dano de bala no corpo ele tira. capacete: mult = multiplicador do tiro na cabeça
+  // (sem capacete 2x; sniper 2,5x). d só serve para a barra/ícone (fica sempre cheio)
+  colete:   [null, { red: 0.15, d: 100 }, { red: 0.22, d: 100 }, { red: 0.30, d: 100 }],
+  capacete: [null, { mult: 1.75, d: 100 }, { mult: 1.6, d: 100 }, { mult: 1.45, d: 100 }],
 };
 S.nivelEq = s => Math.max(1, Math.min(3, s && s.r ? s.r : 2));
 S.capInv = eq => S.INV + (eq && eq.mochila ? 4 * S.nivelEq(eq.mochila) : 0);
@@ -689,7 +695,7 @@ S.empurrarArvores = function (mapa, p, r = S.R) {
     const vn = (p.vx || 0) * nx + (p.vy || 0) * ny; if (vn < 0) { p.vx -= vn * nx; p.vy -= vn * ny; }
   }
 };
-S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55 }; // escolta: multiplicador de quem leva um preso pelo braço
+S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55, atirando: 0.82 }; // escolta: quem leva um preso pelo braço; atirando: segurando o gatilho
 // multiplicador de velocidade: classe, peso do dinheiro, curando, segurando E
 S.mult = (cls, cash, curando, lento, adren, pesada) => (cls === 'assaltante' ? 1.06 : 1) * (1 - Math.min(0.25, cash / (cls === 'assaltante' ? 9000 : 6000))) * (curando ? 0.5 : 1) * (lento ? 0.45 : 1) * (adren ? S.ADREN.vel : 1) * (pesada ? 0.88 : 1);
 // pulo: gravidade de jogo (o real, 10 m/s², parecia lua): sobe ~1 m (passa saco e mureta) e volta em ~0,6 s.

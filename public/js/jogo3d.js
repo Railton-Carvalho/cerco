@@ -521,7 +521,7 @@ function laco(agora) {
       if (!pred || Math.hypot(me[1] - pred.x, me[2] - pred.y) > 100) { pred = { id: 'eu', x: me[1], y: me[2], z: me[3], vx: 0, vy: 0, vz: 0, chao: true, est: 100, team: meuTime, agach: false }; }
       ultimoInicio = J.snaps[0];
     }
-    pred.mult = S.mult(me[13], me[10], !!(me[14] & 16), J.eu && J.eu.acao && J.eu.acao !== 'roubo' && me[12] >= 0, !!(J.eu && J.eu.adr > 0), !!(S.ARMAS[me[11]] && S.ARMAS[me[11]].pesada)) * (me[14] & 2048 ? 0.8 : 1) * (me[14] & 4096 ? S.VEL.escolta : 1);
+    pred.mult = S.mult(me[13], me[10], !!(me[14] & 16), J.eu && J.eu.acao && J.eu.acao !== 'roubo' && me[12] >= 0, !!(J.eu && J.eu.adr > 0), !!(S.ARMAS[me[11]] && S.ARMAS[me[11]].pesada)) * (me[14] & 2048 ? 0.8 : 1) * (me[14] & 4096 ? S.VEL.escolta : 1) * (inp.f && !inp.corre && S.ARMAS[me[11]] ? S.VEL.atirando : 1);
     pred.est = J.eu && J.eu.sta != null ? J.eu.sta : 100;
     const noChaoAntes = pred.chao;
     // mesma física do servidor: Rapier (3D) quando a sala usa, senão a antiga
@@ -833,7 +833,7 @@ function contexto(Sn, me, meuTime) {
   for (const c of Sn.C) if (Math.hypot(c[1] - p.x, c[2] - p.y) < 50 && Math.abs((c[4] || 0) - (p.z || 0)) < 60) return `${kb('E')} segure para abrir a caixa`;
   for (const v of carrosAtual) if (!v.morto && Math.hypot(v.x - p.x, v.y - p.y) < 130) return `${kb('F')} entrar no ${S.CARROS[v.tipo].nome.toLowerCase()}${v.mot ? ' (passageiro)' : ''}`;
   const s = J.inv[J.sel];
-  if (s && !S.ARMAS[s.id]) { const t = S.ITENS[s.id].tipo; if (t === 'combustivel') return `${kb('Clique')} abastecer carro perto (+${S.GAS.galao} L)`; if (t === 'cura') return `${kb('Clique')} usar ${S.ITENS[s.id].nome.toLowerCase()}`; if (t === 'arremesso') return `${kb('Clique')} jogar granada`; if (t === 'explosivo') return `${kb('Clique')} armar C4`; if (t === 'equip') return `${kb('Clique')} vestir`; if (t === 'reparo') return `${kb('Clique')} consertar carro perto`; if (t === 'placa') return `${kb('Clique')} consertar o colete`; if (t === 'adrenalina') return `${kb('Clique')} tomar adrenalina`; }
+  if (s && !S.ARMAS[s.id]) { const t = S.ITENS[s.id].tipo; if (t === 'combustivel') return `${kb('Clique')} abastecer carro perto (+${S.GAS.galao} L)`; if (t === 'cura') return `${kb('Clique')} usar ${S.ITENS[s.id].nome.toLowerCase()}`; if (t === 'arremesso') return `${kb('Clique')} jogar granada`; if (t === 'explosivo') return `${kb('Clique')} armar C4`; if (t === 'equip') return `${kb('Clique')} vestir`; if (t === 'reparo') return `${kb('Clique')} consertar carro perto`; if (t === 'placa') return 'Placa: não é mais usada, pode largar'; if (t === 'adrenalina') return `${kb('Clique')} tomar adrenalina`; }
   return '';
 }
 function sobreposicao(Sn, me, meuTime, tempo, dt, luneta) {

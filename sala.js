@@ -147,7 +147,7 @@ class Sala {
     p.inv = S.novoInv(p.eq);
     let k = 0;
     for (const id of Object.keys(S.ARMAS)) { const a = S.novaArma(id, S.ARMAS[id].rarFixa != null ? S.ARMAS[id].rarFixa : 4); p.inv[k++] = a; }
-    for (const [id, q] of [['granada', 4], ['fumaca', 4], ['c4', 3], ['kit', 3], ['bandagem', 8], ['placa', 4], ['adrenalina', 3], ['material', 300], ['reparo', 3], ['galao', 2]]) S.guardar(p.inv, id, q);
+    for (const [id, q] of [['granada', 4], ['fumaca', 4], ['c4', 3], ['kit', 3], ['bandagem', 8], ['adrenalina', 3], ['material', 300], ['reparo', 3], ['galao', 2]]) S.guardar(p.inv, id, q);
     for (const id of new Set(Object.values(S.ARMAS).map(a => a.mun))) S.guardar(p.inv, id, S.ITENS[id].pilha);
     p.cash = 99999; p.sel = 0; p.invSujo = true;
   }
@@ -329,11 +329,12 @@ class Sala {
     const atk = this.jogadores.get(atkId);
     if (cabeca) {
       let mult = S.ARMAS[arma] && S.ARMAS[arma].cat === 'sniper' ? 2.5 : 2;
-      if (q.eq.capacete) { const mc = S.ARMADURA.capacete[S.nivelEq(q.eq.capacete)].mult; mult = Math.min(mult, mult > 2 ? mc + 0.3 : mc); q.eq.capacete.d -= amt * 0.45; if (q.eq.capacete.d <= 0) { q.eq.capacete = null; this.aviso(q, '⛑️ Seu capacete quebrou!'); } q.invSujo = true; }
+      // capacete só diminui o multiplicador do tiro de arma na cabeça (sniper continua doendo mais)
+      if (q.eq.capacete && S.ARMAS[arma]) { const mc = S.ARMADURA.capacete[S.nivelEq(q.eq.capacete)].mult; mult = Math.min(mult, mult > 2 ? mc + 0.4 : mc); }
       amt *= mult;
-    } else if (q.eq.colete) {
-      const ab = Math.min(q.eq.colete.d, amt * S.ARMADURA.colete[S.nivelEq(q.eq.colete)].ab); q.eq.colete.d -= ab; amt -= ab;
-      if (q.eq.colete.d <= 0.5) { q.eq.colete = null; this.aviso(q, '🦺 Seu colete acabou!'); }
+    } else if (q.eq.colete && S.ARMAS[arma]) {
+      // colete: tira uma porcentagem do dano de bala no corpo (explosão e queda passam inteiras)
+      amt *= 1 - S.ARMADURA.colete[S.nivelEq(q.eq.colete)].red;
       q.invSujo = true;
     }
     q.hp -= amt; q.ultimoDano = this.t; q.curando = null;
@@ -927,9 +928,7 @@ class Sala {
       this.c4s.push({ x: p.x + Math.cos(p.ang) * 22, y: p.y + Math.sin(p.ang) * 22, team: p.team, dono: p.id, fim: this.t + 4 });
       this.aviso(p, '💣 C4 armada! Saia de perto (4 s)');
     } else if (d.tipo === 'placa') {
-      const c = p.eq.colete; if (!c) { this.aviso(p, '🦺 Vista um colete primeiro'); return; }
-      const max = S.ARMADURA.colete[S.nivelEq(c)].d; if (c.d >= max - 1) { this.aviso(p, '🦺 Seu colete já está inteiro'); return; }
-      S.tirar(p.inv, 'placa', 1); c.d = Math.min(max, c.d + 70); p.invSujo = true; this.aviso(p, `🦺 Colete consertado (${Math.round(c.d)}/${max})`); this.fx({ k: 'placa', id: p.id });
+      this.aviso(p, '🦺 O colete não quebra mais: a placa não é necessária (pode largar)');
     } else if (d.tipo === 'adrenalina') {
       if (p.adren > this.t) { this.aviso(p, '💉 A adrenalina ainda está fazendo efeito'); return; }
       S.tirar(p.inv, 'adrenalina', 1); p.adren = this.t + S.ADREN.tempo; p.invSujo = true; this.aviso(p, '💉 Adrenalina! Corra!'); this.fx({ k: 'adren', id: p.id });
@@ -1106,10 +1105,10 @@ class Sala {
       // bug antigo: peça igual ou pior que a sua ia para a mochila (ocupava espaço e parecia que a caixa não deu nada).
       // Agora: se a sua já é melhor, a caixa troca por algo útil (placa para colete, munição/cura para o resto)
       if (this.autoEquipar(p, id, { r: nv })) return;
-      if (id === 'colete' || id === 'capacete') { dar('placa', 1, `${S.ITENS[id].nome} nível ${nv}: o seu é melhor, virou +1 placa de proteção`); return; }
+      if (id === 'colete' || id === 'capacete') { dar('bandagem', 3, `${S.ITENS[id].nome} nível ${nv}: o seu é igual ou melhor, virou +3 bandagens`); return; }
       dar('bandagem', 3, 'Mochila igual à sua: virou +3 bandagens'); return;
     }
-    if (r0 < 0.55) { const id = ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
+    if (r0 < 0.55) { const id = ['granada', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
     const r = Math.random();
     // resto: munição virou o mais comum (34%) e vem mais; 75% das vezes é a da arma que você tem
     if (r < 0.24) { const v = Math.round((60 + Math.floor(Math.random() * 120)) * (1 + sorte) / 5) * 5; p.cash += v; this.aviso(p, `📦 +$${v}`); }
@@ -1118,7 +1117,7 @@ class Sala {
     else if (r < 0.82) dar('bandagem', 2, '+2 bandagens');
     else if (r < 0.88) dar('kit', 1, '+1 kit médico');
     else if (r < 0.93) dar('granada', 1, '+1 granada');
-    else if (r < 0.97) dar('placa', 1, '+1 placa de proteção');
+    else if (r < 0.97) dar('kit', 1, '+1 kit médico');
     else if (r < 0.99) dar('galao', 1, 'Um galão de gasolina!');
     else dar('reparo', 1, '+1 kit de reparo');
   }
@@ -1183,7 +1182,7 @@ class Sala {
     const nv = () => Math.random() < 0.6 ? 3 : 2;
     for (const k of ['colete', 'capacete']) { const r = nv(), at = p.eq[k]; if (!at || (at.r || 0) < r || at.d < S.ARMADURA[k][r].d) p.eq[k] = { d: S.ARMADURA[k][r].d, r }; }
     const cura = Math.random() < 0.5 ? ['kit', 1 + Math.floor(Math.random() * 2)] : ['bandagem', 3 + Math.floor(Math.random() * 3)]; this.receber(p, cura[0], cura[1]);
-    if (Math.random() < 0.4) this.receber(p, ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)], 1);
+    if (Math.random() < 0.4) this.receber(p, ['granada', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)], 1);
     p.cash += 200 + Math.floor(Math.random() * 6) * 50; p.invSujo = true;
     this.fx({ k: 'msg', txt: `📦 ${p.nick} (${S.NOMES_TIMES[p.team]}) pegou o PACOTE: ${S.ITENS[arma].nome}${arma === 'dourada' ? '' : ' lendária'}!`, big: 1 });
     this.xp(p, 20); this.drop = null;
@@ -1445,6 +1444,7 @@ class Sala {
         p.mult = S.mult(p.cls, p.cash, !!p.curando, p.acao && p.acao.k !== 'roubo', p.adren > t, !!(naMao && S.ARMAS[naMao.id] && S.ARMAS[naMao.id].pesada));
         if (p.carga) p.mult *= 0.8;
         if (this.escoltando.has(p.id)) p.mult *= S.VEL.escolta;
+        if (p.inp.f && !p.inp.corre && naMao && S.ARMAS[naMao.id]) p.mult *= S.VEL.atirando; // atirando anda um pouco mais devagar (mais controle)
         const pouso = this.andarFisica(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
