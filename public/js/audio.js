@@ -143,15 +143,16 @@ AU.motor = function (id, ligado, x, y, vel, acel, meu) {
   if (!m && ligado) {
     const o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
     o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; g.gain.value = 0;
-    const pan = ac.createPanner(); pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 4; pan.rolloffFactor = 1.2;
+    const pan = ac.createPanner(); pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 3; pan.rolloffFactor = 1.6;
     o.connect(f); o2.connect(f); f.connect(g); g.connect(pan); pan.connect(cats.carro); o.start(); o2.start();
     m = { o, o2, f, g, pan }; motores.set(id, m);
   }
   if (!m) return;
   const t = ac.currentTime, rpm = Math.min(1, Math.abs(vel) / 800), marcha = (rpm * 4) % 1;
   m.o.frequency.setTargetAtTime(38 + marcha * 55 + rpm * 30, t, 0.08); m.o2.frequency.setTargetAtTime(19 + marcha * 27 + rpm * 15, t, 0.08);
-  m.f.frequency.setTargetAtTime(380 + Math.abs(acel) * 650 + rpm * 520, t, 0.1);
-  m.g.gain.setTargetAtTime(ligado ? (meu ? 0.06 : 0.09) + Math.abs(acel) * 0.04 : 0, t, 0.15);
+  // motor mais baixo (era alto demais e cansava): metade do volume e menos chiado agudo
+  m.f.frequency.setTargetAtTime(300 + Math.abs(acel) * 450 + rpm * 380, t, 0.1);
+  m.g.gain.setTargetAtTime(ligado ? (meu ? 0.028 : 0.04) + Math.abs(acel) * 0.018 : 0, t, 0.15);
   if (meu) { m.pan.positionX.value = ouvinte.x; m.pan.positionY.value = ouvinte.y - 1; m.pan.positionZ.value = ouvinte.z; }
   else { m.pan.positionX.value = x * S.ESC; m.pan.positionY.value = 0.6; m.pan.positionZ.value = y * S.ESC; }
   m.visto = performance.now();

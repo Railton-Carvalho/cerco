@@ -431,13 +431,19 @@ class Sala {
   matar(p, atk, arma, cabeca) {
     if (p.carro) this.sairCarro(p, true);
     p.estado = ''; p.escoltadoPor = 0;
-    p.vivo = false; p.hp = 0; p.renasceEm = this.t + (this.treino ? 1.5 : 6); p.stats.mortes++; p.acao = null; p.recarga = null; p.curando = null;
+    p.vivo = false; p.hp = 0; p.renasceEm = this.t + (this.treino ? 1.5 : 4); // renascer mais rápido (era 6 s) p.stats.mortes++; p.acao = null; p.recarga = null; p.curando = null;
     this.fecharCont(p);
     // tudo o que ele carregava cai numa bolsa
     const itens = p.inv.filter(Boolean);
     for (const k of ['colete', 'capacete', 'mochila']) if (p.eq[k]) itens.push({ id: k, q: 1, d: Math.round(p.eq[k].d || 0), r: S.nivelEq(p.eq[k]) });
-    if (itens.length && !p.bot) this.criarBolsa(p.x, p.y, itens, p.nick);
-    else if (p.bot && Math.random() < 0.5) { const ex = [{ id: ['leve', 'pesada', 'mun_smg', 'cartucho'][Math.floor(Math.random() * 4)], q: 24 }]; if (Math.random() < 0.25) ex.push(S.novaArma(['smg', 'revolver', 'pistolaAuto', 'escopeta', 'rifle'][Math.floor(Math.random() * 5)], S.sortearRaridade(0.3))); if (Math.random() < 0.3) ex.push({ id: 'bandagem', q: 2 }); this.criarBolsa(p.x, p.y, ex, p.nick); }
+    // bot: antes a bolsa era sorteada (e só metade das vezes), mesmo que ele tivesse comprado um fuzil.
+    // Agora ele larga o que tem de verdade (arma, colete) + a munição dela e um pouco de cura
+    if (p.bot) {
+      const arma = itens.find(x => S.ARMAS[x.id] && x.id !== 'pistola');
+      if (arma && S.ARMAS[arma.id].mun) itens.push({ id: S.ARMAS[arma.id].mun, q: { cartucho: 12, mun_sniper: 8, mun_mg: 60 }[S.ARMAS[arma.id].mun] || 30 });
+      if (Math.random() < 0.5) itens.push({ id: 'bandagem', q: 2 });
+    }
+    if (itens.length) this.criarBolsa(p.x, p.y, itens, p.nick, p.z || 0);
     p.eq = { colete: null, capacete: null, mochila: null }; p.inv = S.novoInv(p.eq); p.invSujo = true; p.adren = 0;
     const drop = Math.floor(p.cash * 0.7);
     if (drop > 0) this.sacos.push({ id: this.nObj++, x: p.x, y: p.y, v: drop });
@@ -463,7 +469,7 @@ class Sala {
     this.fx({ k: 'msg', txt: `🎯 ${p.nick} pegou a recompensa de $${q.recompensa} pela cabeça de ${q.nick}!`, big: 1 });
     q.recompensa = 0; q.seq = 0;
   }
-  criarBolsa(x, y, itens, dono) { this.bolsas.push({ id: this.nObj++, x, y, itens: itens.concat(Array(Math.max(0, 24 - itens.length)).fill(null)).slice(0, Math.max(24, itens.length)), fim: this.t + 240, dono }); }
+  criarBolsa(x, y, itens, dono, z = 0) { this.bolsas.push({ id: this.nObj++, x, y, z, itens: itens.concat(Array(Math.max(0, 24 - itens.length)).fill(null)).slice(0, Math.max(24, itens.length)), fim: this.t + 240, dono }); }
   danoTile(i, amt, team, donoId) {
     const m = this.mapa; if (m.tTeam[i] === team) return;
     this.tHP[i] -= amt;
@@ -765,7 +771,8 @@ class Sala {
     if (p.abrindo) { this.fecharCont(p); return; }
     const meuBau = S.BAUS[p.team];
     if (dist(p, meuBau) < 80) { this.abrirCont(p, { tipo: 'bau', team: p.team }); return; }
-    let bb = null, bd = 60; for (const b of this.bolsas) { const d = dist(p, b); if (d < bd) { bd = d; bb = b; } }
+    // bolsa: alcance maior (era 1,8 m, difícil de acertar em cima do corpo) e só no mesmo andar
+    let bb = null, bd = 85; for (const b of this.bolsas) { const d = dist(p, b); if (d < bd && Math.abs((b.z || 0) - (p.z || 0)) < 60) { bd = d; bb = b; } }
     if (bb) { this.abrirCont(p, { tipo: 'bolsa', id: bb.id }); return; }
     if (dist(p, S.LOJAS[p.team]) < 90) { this.abrirCont(p, { tipo: 'loja' }); return; }
   }
@@ -792,7 +799,21 @@ class Sala {
     if (A.l === p.inv && A.i === p.sel || B.l === p.inv && B.i === p.sel) { p.recarga = null; p.curando = null; }
     this.depoisDeMover(p, A.l, B.l);
   }
-  contPerto(p) { const pos = this.posCont(p); return pos && dist(p, pos) < 120 && p.vivo; }
+  contPerto(p) { const pos = this.posCont(p); return pos && dist(p, pos) < 130 && p.vivo; }
+  // pegar tudo da bolsa/baú aberto: veste o que for melhor, guarda o resto; o que não couber fica
+  pegarTudo(p) {
+    if (!p.naPartida || !this.contPerto(p)) return; const l = this.contDe(p); if (!l) return;
+    let cheia = false;
+    for (let i = 0; i < l.length; i++) {
+      const it = l[i]; if (!it) continue;
+      if (S.ITENS[it.id].tipo === 'equip' && this.autoEquipar(p, it.id, { r: it.r, d: it.d })) { l[i] = null; continue; }
+      const extra = Object.assign({}, it); delete extra.id; delete extra.q;
+      const sobra = S.guardar(p.inv, it.id, it.q, extra);
+      if (sobra) { it.q = sobra; cheia = true; } else l[i] = null;
+    }
+    if (cheia) this.aviso(p, 'Mochila cheia: o resto ficou na bolsa');
+    this.depoisDeMover(p, l, p.inv);
+  }
   depoisDeMover(p, la, lb) {
     p.invSujo = true;
     for (const l of new Set([la, lb])) if (l !== p.inv) { this.contMudou(l); const b = this.bolsas.find(o => o.itens === l); if (b && !b.itens.some(Boolean)) { this.bolsas.splice(this.bolsas.indexOf(b), 1); for (const q of this.jogadores.values()) if (q.abrindo && q.abrindo.id === b.id) this.fecharCont(q); } }
@@ -1070,11 +1091,19 @@ class Sala {
     // chance de arma/armadura: maior para quem só tem a pistola, e garantida depois de 5 caixas seguidas sem nenhuma
     const soPistola = !p.inv.some(x => x && S.ARMAS[x.id] && x.id !== 'pistola');
     p.semPremio = (p.semPremio || 0) + 1;
-    const r0 = p.semPremio >= 6 ? Math.random() * 0.22 : Math.random() * (soPistola ? 0.7 : 1);
-    if (r0 < 0.22) p.semPremio = 0;
-    if (r0 < 0.15) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(sorte), a = S.novaArma(id, rr); dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p }); if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return; }
-    if (r0 < 0.22) { const id = ['colete', 'capacete', 'mochila'][Math.floor(Math.random() * 3)], nv = Math.max(1, Math.min(3, S.sortearRaridade(sorte))); if (!this.autoEquipar(p, id, { r: nv })) dar(id, 1, `${S.ITENS[id].nome} nível ${nv} (o seu é melhor: foi para a mochila)`, { r: nv }); return; }
-    if (r0 < 0.27) { const id = ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
+    // chances (por caixa): arma 25%, colete 10%, capacete 8%, mochila 4%, placa/adrenalina/fumaça 8%, o resto 45%
+    const r0 = p.semPremio >= 5 ? Math.random() * 0.43 : Math.random() * (soPistola ? 0.75 : 1);
+    if (r0 < 0.47) p.semPremio = 0;
+    if (r0 < 0.25) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(sorte), a = S.novaArma(id, rr); dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p }); if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return; }
+    if (r0 < 0.47) {
+      const id = r0 < 0.35 ? 'colete' : r0 < 0.43 ? 'capacete' : 'mochila', nv = Math.max(1, Math.min(3, S.sortearRaridade(sorte)));
+      // bug antigo: peça igual ou pior que a sua ia para a mochila (ocupava espaço e parecia que a caixa não deu nada).
+      // Agora: se a sua já é melhor, a caixa troca por algo útil (placa para colete, munição/cura para o resto)
+      if (this.autoEquipar(p, id, { r: nv })) return;
+      if (id === 'colete' || id === 'capacete') { dar('placa', 1, `${S.ITENS[id].nome} nível ${nv}: o seu é melhor, virou +1 placa de proteção`); return; }
+      dar('bandagem', 3, 'Mochila igual à sua: virou +3 bandagens'); return;
+    }
+    if (r0 < 0.55) { const id = ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
     const r = Math.random();
     if (r < 0.32) { const v = Math.round((60 + Math.floor(Math.random() * 120)) * (1 + sorte) / 5) * 5; p.cash += v; this.aviso(p, `📦 +$${v}`); }
     else if (r < 0.5) { const v = 20 + Math.floor(Math.random() * 20); dar('material', v, `+${v} de material`); }
@@ -1366,7 +1395,8 @@ class Sala {
   }
 
   // anda um passo: física 3D do Rapier se estiver ligada, senão a antiga do shared.js
-  mover(p, inp) { return this.fis ? this.fis.passoJogador(p, inp, DT) : S.passoJogador(this.mapa, p, inp, DT); }
+  // passo físico do jogador (antes também se chamava "mover" e apagava o mover do inventário: arrastar item não funcionava)
+  andarFisica(p, inp) { return this.fis ? this.fis.passoJogador(p, inp, DT) : S.passoJogador(this.mapa, p, inp, DT); }
   // ---------------- laço ----------------
   tick() {
     if (this.estado !== 'jogo') return;
@@ -1381,9 +1411,9 @@ class Sala {
     for (const p of this.naPartida()) {
       if (!p.vivo) { if (t >= p.renasceEm) { this.nascer(p); p.invSujo = true; } continue; }
       if (p.estado) {
-        if (p.estado === 'caido' && !p.carro) { m.prep = false; p.mult = 0.2; this.mover(p, Object.assign({}, p.inp, { corre: false, pula: false, agacha: true })); }
+        if (p.estado === 'caido' && !p.carro) { m.prep = false; p.mult = 0.2; this.andarFisica(p, Object.assign({}, p.inp, { corre: false, pula: false, agacha: true })); }
         // preso na cela: anda lá dentro (as paredes e a grade seguram), sem correr nem pular
-        else if (p.estado === 'cela' && !p.carro) { m.prep = false; p.mult = 0.55; this.mover(p, Object.assign({}, p.inp, { corre: false, pula: false })); }
+        else if (p.estado === 'cela' && !p.carro) { m.prep = false; p.mult = 0.55; this.andarFisica(p, Object.assign({}, p.inp, { corre: false, pula: false })); }
         continue;
       }
       if (p.bot) this.pensarBot(p);
@@ -1408,7 +1438,7 @@ class Sala {
         p.mult = S.mult(p.cls, p.cash, !!p.curando, p.acao && p.acao.k !== 'roubo', p.adren > t, !!(naMao && S.ARMAS[naMao.id] && S.ARMAS[naMao.id].pesada));
         if (p.carga) p.mult *= 0.8;
         if (this.escoltando.has(p.id)) p.mult *= S.VEL.escolta;
-        const pouso = this.mover(p, p.inp);
+        const pouso = this.andarFisica(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
         if (pouso > S.PULO.queda) this.dano(p, (pouso - S.PULO.queda) * 0.25, 0, 'queda', false);
@@ -1452,7 +1482,7 @@ class Sala {
       G: this.granadas.map(g => [Math.round(g.x), Math.round(g.y), Math.round(g.z), g.fumaca ? 1 : 0]),
       Fu: this.fumacas.map(f => [Math.round(f.x), Math.round(f.y), +(f.fim - t).toFixed(1)]),
       K: this.c4s.map(k => [Math.round(k.x), Math.round(k.y), k.team, +(k.fim - t).toFixed(1)]),
-      O: this.bolsas.map(b => [b.id, Math.round(b.x), Math.round(b.y)]),
+      O: this.bolsas.map(b => [b.id, Math.round(b.x), Math.round(b.y), Math.round(b.z || 0)]),
       S: this.sacos.map(s => [s.id, Math.round(s.x), Math.round(s.y), s.v]),
       C: this.caixas.filter(cx => cx.volta <= t).map(cx => [cx.id, cx.x, cx.y, cx.fora, cx.z || 0]),
       F: this.forte ? [Math.round(this.forte.x), this.forte.y, Math.ceil(this.forte.hp), this.forte.max, this.forte.dir] : null,
@@ -1539,6 +1569,7 @@ class Sala {
       case 'comprar': this.comprar(p, m.k); return;
       case 'mover': this.mover(p, m); return;
       case 'rapido': this.rapido(p, m); return;
+      case 'pegarTudo': this.pegarTudo(p); return;
       case 'largar': this.largar(p, m); return;
       case 'melhoria': this.comprarMelhoria(p, m.k); return;
       case 'equipar': this.moverEq(p, { c: 'inv', i: m.i }, { c: 'eq' }); return;

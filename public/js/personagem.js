@@ -477,20 +477,17 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
     } else if (comArma) { up = 1; alvos.hold = 1; }
   }
   if (loc) { alvos[loc] = up ? 0 : 1; alvos[loc + '_low'] = up ? 1 : 0; }
-  if (rastejando && b.acts.rasteja) {
-    // anda devagar de bruços: braçadas mais rápidas quando se mexe, respiração parada quando não
-    // parado: a mesma braçada deitada, bem lenta (o "nado parado" do modelo é em pé e ficava enterrado no chão)
-    alvos.rasteja = 1; b.acts.rasteja.timeScale = vel > 0.25 ? Math.max(0.45, Math.min(1.2, vel / 1.1)) : 0.12;
-  } else if (!p.vivo || caidoE) alvos.morte = 1;
-  // a animação de nado já vem deitada (quadril a -8 cm): sobe o boneco para o peito encostar no chão
+  // derrubado: cai (animação de queda) e fica caído no chão, se arrastando devagar. Não usa mais o "nado",
+  // que parecia o boneco nadando no asfalto
+  if (!p.vivo || caidoE) alvos.morte = 1;
   b.deita = lerp(b.deita || 0, rastejando ? 1 : 0, Math.min(1, dt * 6));
-  b.giro.position.y = b.deita * 0.2;
+  b.giro.position.y = 0;
   if (rastejando) { b.giroV = 0; b.giro.rotation.y = 0; }
   if (alvos.tiro === undefined && b.acts.tiro) alvos.tiro = b.tiroPeso || 0;
   b.tiroPeso = Math.max(0, (b.tiroPeso || 0) - dt * 4);
   pesos(b, alvos, dt);
   for (const k of ['walk', 'jog', 'sprint', 'cWalk']) for (const s of ['', '_low']) { const a = b.acts[k + s]; if (a) a.timeScale = (k === loc ? esc : 1) * tras; }
-  const noChaoMorto = !p.vivo || (caidoE && !rastejando);
+  const noChaoMorto = !p.vivo || caidoE;
   if (noChaoMorto && !b.mortoAnim) {
     b.mortoAnim = true;
     // morreu já caído no chão: pula o começo da queda (antes ele levantava e caía de novo)

@@ -62,7 +62,8 @@ S.statsArma = function (id, r) {
 };
 // sorteia a raridade: sorte 0 = perto de casa (quase tudo comum), 1 = lugar perigoso (muito mais raro)
 S.sortearRaridade = function (sorte = 0) {
-  const pesos = [52 - 40 * sorte, 28, 13 + 10 * sorte, 5 + 12 * sorte, 2 + 8 * sorte], tot = pesos.reduce((a, b) => a + b, 0);
+  // menos raro: mais incomum/raro/épico de base (antes 52% das armas vinham comuns)
+  const pesos = [40 - 30 * sorte, 30, 17 + 10 * sorte, 9 + 12 * sorte, 4 + 8 * sorte], tot = pesos.reduce((a, b) => a + b, 0);
   let x = Math.random() * tot; for (let i = 0; i < 5; i++) { x -= pesos[i]; if (x < 0) return i; } return 0;
 };
 S.novaArma = (id, r) => ({ id, q: 1, r: S.ARMAS[id].rarFixa != null ? S.ARMAS[id].rarFixa : r | 0, p: S.statsArma(id, r).pente });

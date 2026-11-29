@@ -656,7 +656,8 @@ function renderInv() {
     for (const b of document.querySelectorAll('.itemLoja.melh')) b.onclick = () => { J.enviar({ t: 'melhoria', k: b.dataset.m }); som('moeda', 0.5); setTimeout(() => { J.invSujo = true; }, 400); };
   } else if (c) {
     $('#tituloCont').textContent = c.tipo === 'bau' ? `📦 Baú dos ${S.NOMES_TIMES[c.team]}` : `🎒 Bolsa de ${c.dono || '?'}`;
-    $('#subCont').textContent = c.tipo === 'bau' ? 'Fica salvo no mundo. Todo o seu time usa o mesmo baú.' : 'Pegue o que quiser. A bolsa some depois de alguns minutos.';
+    $('#subCont').innerHTML = (c.tipo === 'bau' ? 'Fica salvo no mundo. Todo o seu time usa o mesmo baú.' : 'Pegue o que quiser (Shift+clique pega um item). A bolsa some depois de alguns minutos.') + (c.tipo === 'bolsa' ? ' <button id="btPegarTudo" class="prim" style="margin-left:8px;padding:4px 12px">PEGAR TUDO</button>' : '');
+    const bt = $('#btPegarTudo'); if (bt) bt.onclick = () => { J.enviar({ t: 'pegarTudo' }); som('item', 0.7); };
     $('#gCont').innerHTML = c.itens.map((it, i) => slotHtml(it, 99, false, `data-c="cont" data-i="${i}"`)).join('');
   }
 }
