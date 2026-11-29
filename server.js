@@ -174,7 +174,7 @@ function onMsg(c, m) {
     if (m.t === 'criar') {
       const codigo = novoCodigo(), nome = String(m.nome || '').replace(/[<>&"'\\]/g, '').trim().slice(0, 28) || `Mundo de ${c.nick}`;
       const cfg = { tam: [2, 3, 4].includes(m.tam) ? m.tam : 3, meta: S.META.includes(m.meta) ? m.meta : 10000, tempo: [0, 20, 40, 60].includes(m.tempo) ? m.tempo : 0,
-        horario: ['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario) ? m.horario : 'ciclo', bots: m.bots !== false, prisao: [3, 5, 10].includes(m.prisao) ? m.prisao : 5, modo: m.modo === 'treino' ? 'treino' : 'guerra' };
+        horario: ['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario) ? m.horario : 'ciclo', bots: m.bots !== false, prisao: [3, 5, 10].includes(m.prisao) ? m.prisao : 5, botNivel: S.BOT_NIVEIS[m.botNivel] ? m.botNivel : 'normal', modo: m.modo === 'treino' ? 'treino' : 'guerra' };
       sala = new Sala(srv, codigo, { nome, criador: c.nick, cfg });
       salas.set(codigo, sala); salvarSala(sala);
       console.log(`* ${c.nick} criou o mundo "${nome}" (código ${codigo})`);
