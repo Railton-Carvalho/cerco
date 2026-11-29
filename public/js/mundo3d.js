@@ -72,24 +72,26 @@ const GRADE = {
 };
 W3.aplicarQualidade = () => aplicarQualidade();
 W3.trocarQualidade = q => { qualidade = q || (qualidade === 'alta' ? 'media' : qualidade === 'media' ? 'baixa' : 'alta'); localStorage.setItem('cerco_qualidade', qualidade); aplicarQualidade(); return qualidade; };
-// sombra do sol: o alvo só se mexe no mesmo quadro em que o mapa de sombra é refeito
-// (se o sol anda e a sombra fica velha, o chão treme / a textura “nada” enquanto você anda)
-let solSnapX = 0, solSnapZ = 0, solAlvo = null;
+// sombra do sol: acompanha a câmera, mas sempre andando de pixel em pixel do mapa de sombra, medido no
+// espaço da própria luz. Antes ela pulava de 4 em 4 m (um número quebrado de pixels): a cada pulo todas as
+// bordas de sombra eram redesenhadas meio pixel para o lado e o chão "tremia" enquanto você andava.
+let solAlvo = null;
+const solR = new T3.Vector3(), solU = new T3.Vector3(), solP = new T3.Vector3(), CIMA = new T3.Vector3(0, 1, 0);
 renderer.shadowMap.autoUpdate = false;
 W3.render = () => {
   const alta = qualidade === 'alta';
   const alvo = solAlvo || camera.position;
-  // histerese de 2,5 m: evita o sol oscilar na borda da grade de 4 m (tremor clássico)
-  if (Math.hypot(alvo.x - solSnapX, alvo.z - solSnapZ) > 2.5) {
-    solSnapX = Math.round(alvo.x / 4) * 4;
-    solSnapZ = Math.round(alvo.z / 4) * 4;
-  }
-  // todo quadro: boneco animado (corrida) com sombra intercalada faz a roupa “tremer”
   if (sol) {
-    sol.position.set(solSnapX + solDir.x * 140, solDir.y * 140, solSnapZ + solDir.z * 140);
-    sol.target.position.set(solSnapX, 0, solSnapZ);
+    const sc = sol.shadow.camera, px = (sc.right - sc.left) / sol.shadow.mapSize.x;
+    // eixos da câmera de sombra (os mesmos que o three.js monta olhando do sol para o alvo)
+    solR.crossVectors(CIMA, solDir); if (solR.lengthSq() < 1e-6) solR.set(1, 0, 0); solR.normalize();
+    solU.crossVectors(solDir, solR).normalize();
+    solP.set(alvo.x, 0, alvo.z);
+    const r = Math.round(solP.dot(solR) / px) * px, u = Math.round(solP.dot(solU) / px) * px, f = solP.dot(solDir);
+    solP.copy(solR).multiplyScalar(r).addScaledVector(solU, u).addScaledVector(solDir, f);
+    sol.target.position.copy(solP); sol.position.copy(solP).addScaledVector(solDir, 140);
     sol.target.updateMatrixWorld();
-    renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = true; // todo quadro: sombra intercalada faz o boneco correndo "tremer"
   } else {
     renderer.shadowMap.needsUpdate = false;
   }
@@ -277,6 +279,7 @@ const SB = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 1 : base().solid[y *
 const parede = (x, y) => { const s = SB(x, y); return s === 1 || s === 5; };
 const borda = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1;
 W3.alturaParede = function (tx, ty) {
+  if (S.tunelParede(tx, ty)) return 9;
   if (borda(tx, ty)) return W3.ALT.borda;
   if (alto2(tx, ty)) return W3.ALT.casa * 2; // sobrado: parede vai até o 2º andar
   const f = F(tx, ty); return f === 5 ? W3.ALT.banco : f === 8 ? W3.ALT.galpao : W3.ALT.casa;
@@ -585,6 +588,7 @@ function construirParedes() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const s = SB(x, y); if (s !== 1 && s !== 5) continue;
     if (S.ehCofre(x, y)) continue;
+    if (S.tunelParede(x, y)) continue; // o túnel desenha os muros dele (acompanham a rampa)
     const k = estiloParede(x, y);
     const k2 = alto2(x, y) ? k + '#2' : k;
     if (s === 5) add(janelas, k2, [x, y, parede(x - 1, y) && parede(x + 1, y)]); else add(tipos, k2, [x, y]);
@@ -608,28 +612,32 @@ function construirParedes() {
   vidro.userData.max = 0.9; noturnos.push(vidro);
   const moldura = mat('moldura', { color: 0xeeeae0, roughness: 0.5 });
   const todas = [];
+  // vão da janela (m): o mesmo da física e da bala (S.JANELA)
+  const j0 = S.JANELA[0] * S.ESC, j1 = S.JANELA[1] * S.ESC, jc = (j0 + j1) / 2, jh = j1 - j0;
   for (const [k2, lista] of Object.entries(janelas)) {
     const k = k2.split('#')[0], dois = k2.endsWith('#2');
     const alt = k === 'banco' ? W3.ALT.banco : W3.ALT.casa;
     for (let andar = 0; andar < (dois ? 2 : 1); andar++) {
       const off = andar * alt;
-      const im1 = instanciar(geo('janBaixo', () => new T3.BoxGeometry(TM, 1.0, TM)), materialDe(k), lista, (o, [x, y]) => o.position.set((x + 0.5) * TM, off + 0.5, (y + 0.5) * TM)); solidos.push(im1);
-      const hc = alt - 2.1;
-      const im2 = instanciar(geo('janCima' + alt, () => new T3.BoxGeometry(TM, hc, TM)), materialDe(k), lista, (o, [x, y]) => o.position.set((x + 0.5) * TM, off + 2.1 + hc / 2, (y + 0.5) * TM)); solidos.push(im2);
+      const im1 = instanciar(geo('janBaixo' + j0, () => new T3.BoxGeometry(TM, j0, TM)), materialDe(k), lista, (o, [x, y]) => o.position.set((x + 0.5) * TM, off + j0 / 2, (y + 0.5) * TM)); solidos.push(im1);
+      const hc = alt - j1;
+      const im2 = instanciar(geo('janCima' + alt, () => new T3.BoxGeometry(TM, hc, TM)), materialDe(k), lista, (o, [x, y]) => o.position.set((x + 0.5) * TM, off + j1 + hc / 2, (y + 0.5) * TM)); solidos.push(im2);
       todas.push(...lista.map(([x, y, h]) => [x, y, h, off]));
     }
     instanciar(geo('tampa', () => new T3.BoxGeometry(TM + 0.08, 0.12, TM + 0.08)), tampa, lista, (o, [x, y]) => o.position.set((x + 0.5) * TM, alt * (dois ? 2 : 1) + 0.06, (y + 0.5) * TM));
   }
   if (todas.length) {
-    const rot = (o, [x, y, horiz, off]) => { o.position.set((x + 0.5) * TM, 1.55 + (off || 0), (y + 0.5) * TM); o.rotation.set(0, horiz ? 0 : Math.PI / 2, 0); };
-    instanciar(geo('vidro', () => new T3.BoxGeometry(TM - 0.1, 1.1, 0.03)), vidro, todas, rot, false);
+    const rot = (o, [x, y, horiz, off]) => { o.position.set((x + 0.5) * TM, jc + (off || 0), (y + 0.5) * TM); o.rotation.set(0, horiz ? 0 : Math.PI / 2, 0); };
+    const fechadas = todas.filter(([x, y]) => !S.janelaAberta(y * W + x)); // janela aberta: sem vidro nem travessa no meio
+    if (fechadas.length) instanciar(geo('vidro' + jh, () => new T3.BoxGeometry(TM - 0.1, jh, 0.03)), vidro, fechadas, rot, false);
     const molduras = [];
-    for (const v of todas) for (const [dx, dy, sx, sy] of [[0, -0.57, 1, 0.06], [0, 0.57, 1, 0.06], [-0.57, 0, 0.06, 1.1], [0.57, 0, 0.06, 1.1], [0, 0, 0.04, 1.1]]) molduras.push([v, dx, dy, sx, sy]);
+    const mj = jh / 2 + 0.02;
+    for (const v of todas) for (const [dx, dy, sx, sy] of [[0, -mj, 1, 0.06], [0, mj, 1, 0.06], [-0.57, 0, 0.06, jh], [0.57, 0, 0.06, jh], [0, 0, 0.04, jh]]) { if (!dx && !dy && S.janelaAberta(v[1] * W + v[0])) continue; molduras.push([v, dx, dy, sx, sy]); }
     instanciar(geo('cubo1', () => new T3.BoxGeometry(1, 1, 1)), moldura, molduras, (o, [[x, y, horiz, off], dx, dy, sx, sy]) => {
       const cx = (x + 0.5) * TM, cz = (y + 0.5) * TM, ux = horiz ? 1 : 0, uz = horiz ? 0 : 1;
-      o.position.set(cx + ux * dx * (TM / 1.2), 1.55 + dy + (off || 0), cz + uz * dx * (TM / 1.2)); o.rotation.set(0, horiz ? 0 : Math.PI / 2, 0); o.scale.set(sx * (sx === 1 ? TM : 1), sy, 0.1);
+      o.position.set(cx + ux * dx * (TM / 1.2), jc + dy + (off || 0), cz + uz * dx * (TM / 1.2)); o.rotation.set(0, horiz ? 0 : Math.PI / 2, 0); o.scale.set(sx * (sx === 1 ? TM : 1), sy, 0.1);
     });
-    instanciar(geo('cubo1', () => new T3.BoxGeometry(1, 1, 1)), moldura, todas, (o, [x, y, horiz, off]) => { o.position.set((x + 0.5) * TM, 0.98 + (off || 0), (y + 0.5) * TM); o.rotation.set(0, horiz ? 0 : Math.PI / 2, 0); o.scale.set(TM + 0.1, 0.06, TM + 0.16); });
+    instanciar(geo('cubo1', () => new T3.BoxGeometry(1, 1, 1)), moldura, todas, (o, [x, y, horiz, off]) => { o.position.set((x + 0.5) * TM, j0 - 0.02 + (off || 0), (y + 0.5) * TM); o.rotation.set(0, horiz ? 0 : Math.PI / 2, 0); o.scale.set(TM + 0.1, 0.06, TM + 0.16); });
   }
   // batentes: vãos curtos entre paredes ganham verga em cima (parece porta de verdade)
   const vergas = [];
@@ -642,7 +650,9 @@ function construirParedes() {
         if (SB(...at(b)) !== 0 || !parede(...at(b - 1))) { b++; continue; }
         let e = b; while (e < B - 1 && SB(...at(e)) === 0) e++;
         const n = e - b;
-        if (n <= 4 && parede(...at(e))) {
+        // só é porta se a parede continua dos dois lados ao longo da linha (senão é o vão de um cômodo:
+        // antes isso enchia o interior das casas de "vergas" a 2,25 m, e o teto parecia baixo, com rolos de porta no meio)
+        if (n <= 4 && parede(...at(e)) && parede(...at(b - 2)) && parede(...at(e + 1))) {
           const [x0, y0] = at(b), fl = F(x0, y0);
           const lado = horiz ? [F(x0, y0 - 1), F(x0, y0 + 1)] : [F(x0 - 1, y0), F(x0 + 1, y0)];
           const predio = [2, 3, 4, 5, 8, 9].includes(fl) || lado.some(v => [2, 5].includes(v));
@@ -673,7 +683,7 @@ function construirParedes() {
 function construirSobrados() {
   const b = base(); if (!b.andar) return;
   const L = LAJE_M(), d = new T3.Object3D(), lista = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (b.andar[y * W + x] === 1) lista.push([x, y]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = b.andar[y * W + x]; if (a === 1 || a === 6) lista.push([x, y]); }
   const mLaje = W3.realista() ? matPbr('concrete_wall_008', { color: 0xb9b4aa }) : mat('laje', { color: 0xa8a39a, roughness: 0.9 });
   const mPiso = W3.realista() ? matPbr('wood_planks_grey', { color: 0xc9b9a0 }) : mat('pisoMad', { color: 0x8a7256, roughness: 0.8 });
   const im = new T3.InstancedMesh(geo('laje', () => new T3.BoxGeometry(TM, 0.22, TM)), mLaje, lista.length);
@@ -712,6 +722,7 @@ function construirTelhados() {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = a + dx, ny = b + dy, j = ny * W + nx; if (F(nx, ny) === f && !visto[j]) { visto[j] = 1; fila.push(j); } } }
     const w = (x1 - x0 + 1) * TM, d = (y1 - y0 + 1) * TM, cx = (x0 + x1 + 1) / 2 * TM, cz = (y0 + y1 + 1) / 2 * TM;
     if (f === 5) telhadoPlano(cx, cz, w, d, W3.ALT.banco, 3, 0x77736c);
+    else if (base().andar && base().andar[y0 * W + x0] === 5) terraco(x0, y0, x1, y1); // casa com terraço: telhado plano
     else telhadoDuasAguas(cx, cz, w, d, W3.ALT.casa * (alto2(x0, y0) || alto2(x1, y1) ? 2 : 1), mTelha, estiloParede(x0, y0));
   }
   // laje da sala do cofre, galpão do desmanche e cobertura do posto
@@ -760,6 +771,15 @@ function telhadoPlano(cx, cz, w, d, alt, nAc, cor) {
   for (let k = 0; k < nAc; k++) { const ac = new T3.Mesh(new T3.BoxGeometry(1.0, 0.7, 0.8), mAr); ac.position.set((R() - 0.5) * (w - 2), alt + 0.57, (R() - 0.5) * (d - 2)); ac.castShadow = true; grupo.add(ac); }
   grupo.position.set(cx, 0, cz); scene.add(grupo);
   telhados.push({ grupo, mats: [mm, mAr], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1 });
+}
+// terraço: laje de cobertura (o piso fica com a laje dos sobrados), pingadeira em volta e caixa d'água num canto
+function terraco(x0, y0, x1, y1) {
+  const L = W3.ALT.casa, g = new T3.Group(), mPing = mat('pingadeira', { color: 0xd8d2c6, roughness: 0.8 });
+  const w = (x1 - x0 + 1) * TM, d = (y1 - y0 + 1) * TM, cx = (x0 + x1 + 1) / 2 * TM, cz = (y0 + y1 + 1) / 2 * TM;
+  const topo = new T3.Mesh(new T3.BoxGeometry(w, 0.04, d), mat('laje', { color: 0xa8a39a, roughness: 0.9 })); topo.position.set(cx, L + 0.02, cz); topo.receiveShadow = true; g.add(topo);
+  for (const [px, pz, sx, sz] of [[cx, cz - d / 2, w + 0.2, 0.18], [cx, cz + d / 2, w + 0.2, 0.18], [cx - w / 2, cz, 0.18, d], [cx + w / 2, cz, 0.18, d]]) { const p = new T3.Mesh(new T3.BoxGeometry(sx, 0.16, sz), mPing); p.position.set(px, L + 0.1, pz); p.castShadow = true; g.add(p); }
+  const cxa = new T3.Mesh(new T3.CylinderGeometry(0.42, 0.38, 0.75, 14), mat('caixaDagua', { color: 0x2f6fb0, roughness: 0.5 })); cxa.position.set(x0 * TM + 0.6, L + 0.45, y0 * TM + 0.6); cxa.castShadow = true; g.add(cxa);
+  scene.add(g);
 }
 function telhadoDuasAguas(cx, cz, w, d, alt, mTelha, kParede, incl = 0.68) { // caimento de telhado de casa de verdade (~34°)
   const aoLongoX = w >= d, L = (aoLongoX ? w : d) + 0.6, V = (aoLongoX ? d : w) + 0.6, h = V / 2 * incl;
@@ -960,24 +980,87 @@ function construirLagoTunel() {
     agua.rotation.x = -Math.PI / 2; agua.position.set((x0 - 1 + nx / 2) * TM, 0.02, (y0 - 1 + ny / 2) * TM); agua.userData.naoMesclar = true; agua.renderOrder = 2; scene.add(agua);
     W3.agua = agua;
   }
-  // túnel: laje por cima, morro de grama e luzes dentro
-  let tx0 = W, tx1 = 0, ty0 = H, ty1 = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (F(x, y) === S.CHAO.TUNEL) { tx0 = Math.min(tx0, x); tx1 = Math.max(tx1, x); ty0 = Math.min(ty0, y); ty1 = Math.max(ty1, y); }
-  if (tx1 >= tx0) {
-    // só o trecho do fundo do vale é coberto; as ladeiras ficam a céu aberto
-    const fundo = S.TUNEL.fundo; tx0 = Math.max(tx0, S.TUNEL.x0 + S.TUNEL.rampa); tx1 = Math.min(tx1, S.TUNEL.x1 - S.TUNEL.rampa - 1);
-    const w = (tx1 - tx0 + 1) * TM, d = (ty1 - ty0 + 3) * TM, cx = (tx0 + tx1 + 1) / 2 * TM, cz = (ty0 + ty1 + 1) / 2 * TM;
-    const grupo = new T3.Group(), mLaje = new T3.MeshStandardMaterial({ color: 0x6f6e6a, roughness: 0.9, transparent: true });
-    const laje = new T3.Mesh(new T3.BoxGeometry(w, 0.4, d), mLaje); laje.position.y = W3.ALT.casa + 0.2; laje.castShadow = laje.receiveShadow = true; grupo.add(laje);
-    const mMorro = new T3.MeshStandardMaterial({ color: 0x55743a, roughness: 1, transparent: true });
-    const morro = new T3.Mesh(new T3.CylinderGeometry(1, 1, w, 24, 1, false, 0, Math.PI), mMorro); morro.rotation.z = Math.PI / 2; morro.scale.set(2.2, 1, d * 0.75); morro.position.y = W3.ALT.casa + 0.3; morro.castShadow = true; grupo.add(morro);
-    grupo.position.set(cx, fundo, cz); scene.add(grupo);
-    telhados.push({ grupo, mats: [mLaje, mMorro], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1 });
-    const mLuz = new T3.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffe7b0, emissiveIntensity: 2 });
-    for (let x = tx0 + 2; x < tx1; x += 6) for (const z of [ty0, ty1 + 1]) { const l = new T3.Mesh(geo('luzTunel', () => new T3.BoxGeometry(0.9, 0.12, 0.08)), mLuz); l.position.set((x + 0.5) * TM, 2.4 + fundo, z * TM + (z === ty0 ? 0.05 : -0.05)); scene.add(l); }
-    for (let x = tx0 + 4; x < tx1; x += 12) lampadas.push({ pos: new T3.Vector3((x + 0.5) * TM, 2.3 + fundo, (ty0 + 2) * TM), alc: 16, luz: {}, bulbo: mLuz, tunel: true });
-  }
+  construirTunel();
 }
+// túnel: muros de contenção ao longo das rampas, abóbada de concreto no trecho coberto (o morro por cima é o
+// próprio relevo), bocas com emboque de concreto e faixa zebrada, laje com guarda-corpo lá em cima e luzes dentro
+function construirTunel() {
+  const TU = S.TUNEL, tY = TU.y0, N = W + 1, alt = base().alt, hV = (cx, cy) => alt[cy * N + cx];
+  const zN = tY * TM, zS = (tY + 4) * TM, cz = (zN + zS) / 2, meia = (zS - zN) / 2;      // pista: face interna dos muros
+  const xa = TU.c0 * TM, xb = (TU.c1 + 1) * TM, L = xb - xa;                              // trecho coberto
+  const topo = TU.morro, nasce = TU.fundo + 3.2, altArco = 1.4;                           // laje lá em cima, início e altura do arco
+  const mConc = new T3.MeshStandardMaterial({ color: 0x9c988f, roughness: 0.92 });
+  const mConcEsc = new T3.MeshStandardMaterial({ color: 0x6d6a65, roughness: 0.95 });
+  // 1) muros de contenção (um bloco por quadrado, do fundo da pista até o chão de fora; no coberto até a laje)
+  const muros = [];
+  for (let x = TU.p0; x <= TU.p1; x++) for (const [y, dentro, fora] of [[tY - 1, tY, tY - 1], [tY + 4, tY + 4, tY + 5]]) {
+    const baixo = Math.min(hV(x, dentro), hV(x + 1, dentro)) - 0.4;
+    const fora0 = Math.max(hV(x, fora), hV(x + 1, fora)), coberto = x >= TU.c0 && x <= TU.c1;
+    const cima = coberto ? topo : Math.max(fora0 + 0.85, Math.min(hV(x, dentro), hV(x + 1, dentro)) + 1.1);
+    muros.push([x, y, baixo, cima]);
+  }
+  const d = new T3.Object3D(), mMuro = materialDe('borda');
+  const im = new T3.InstancedMesh(geo('caixa1', () => new T3.BoxGeometry(1, 1, 1)), mMuro, muros.length);
+  muros.forEach(([x, y, b, c], i) => { d.position.set((x + 0.5) * TM, (b + c) / 2, (y + 0.5) * TM); d.scale.set(TM, c - b, TM); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+  im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); solidos.push(im);
+  const imT = new T3.InstancedMesh(geo('caixa1', () => new T3.BoxGeometry(1, 1, 1)), mat('tampa', { color: 0x8d8a83, roughness: 0.8 }), muros.length);
+  muros.forEach(([x, y, b, c], i) => { d.position.set((x + 0.5) * TM, c + 0.06, (y + 0.5) * TM); d.scale.set(TM + 0.02, 0.12, TM + 0.1); d.updateMatrix(); imT.setMatrixAt(i, d.matrix); });
+  imT.receiveShadow = true; imT.computeBoundingSphere(); scene.add(imT);
+  // 2) abóbada: bloco de concreto com o arco por baixo e a laje plana em cima
+  const arco = (n) => { const pts = []; for (let i = 0; i <= n; i++) { const a = Math.PI * i / n; pts.push([-Math.cos(a) * meia, nasce + Math.sin(a) * altArco]); } return pts; };
+  const forma = new T3.Shape(); arco(24).forEach(([u, v], i) => i ? forma.lineTo(u, v) : forma.moveTo(u, v)); forma.lineTo(meia, topo); forma.lineTo(-meia, topo); forma.closePath();
+  const abo = new T3.Mesh(new T3.ExtrudeGeometry(forma, { depth: L, bevelEnabled: false, curveSegments: 1 }), mConcEsc);
+  abo.rotation.y = Math.PI / 2; abo.position.set(xa, 0, cz); abo.castShadow = abo.receiveShadow = true; scene.add(abo); solidos.push(abo);
+  // laje de cima: concreto sobre os muros e a abóbada, com guarda-corpo nas duas beiradas
+  const laje = new T3.Mesh(new T3.BoxGeometry(L + 0.6, 0.25, zS - zN + 2 * TM + 0.3), mConc); laje.position.set((xa + xb) / 2, topo + 0.1, cz); laje.castShadow = laje.receiveShadow = true; scene.add(laje);
+  const mFerro = new T3.MeshStandardMaterial({ color: 0x4a4d50, roughness: 0.5, metalness: 0.6 });
+  for (const z of [zN - TM + 0.12, zS + TM - 0.12]) {
+    for (const yy of [0.55, 1.0]) { const tr = new T3.Mesh(new T3.BoxGeometry(L, 0.06, 0.06), mFerro); tr.position.set((xa + xb) / 2, topo + 0.22 + yy, z); scene.add(tr); }
+    const n = Math.floor(L / 2.4) + 1, post = new T3.InstancedMesh(geo('postGuarda', () => new T3.BoxGeometry(0.08, 1.05, 0.08)), mFerro, n);
+    for (let k = 0; k < n; k++) { d.position.set(xa + Math.min(L, k * 2.4), topo + 0.22 + 0.52, z); d.scale.set(1, 1, 1); d.updateMatrix(); post.setMatrixAt(k, d.matrix); }
+    post.computeBoundingSphere(); post.castShadow = true; scene.add(post);
+  }
+  // 3) bocas: emboque de concreto acompanhando o morro, abertura em arco, faixa zebrada e placa por cima
+  const zebra = new T3.CanvasTexture(tela2d(256, 32, (g, w, h) => { g.fillStyle = '#e8b923'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b1b1b'; for (let x = -h; x < w + h; x += 32) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 16, h); g.lineTo(x + 16 + h, 0); g.lineTo(x + h, 0); g.fill(); } }));
+  zebra.colorSpace = T3.SRGBColorSpace;
+  const placa = new T3.CanvasTexture(tela2d(256, 64, (g, w, h) => { g.fillStyle = '#1f4f8a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#fff'; g.font = 'bold 38px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TÚNEL', w / 2, h / 2 + 2); }));
+  placa.colorSpace = T3.SRGBColorSpace;
+  const mZebra = new T3.MeshStandardMaterial({ map: zebra, roughness: 0.7 }), mPlaca = new T3.MeshStandardMaterial({ map: placa, roughness: 0.6 });
+  const prof = 0.9, larN = 6.6, larS = 5.0, alturaChao = (xm, zm) => S.alturaEm(base(), xm / S.ESC, zm / S.ESC) * S.ESC;
+  for (const [xf, lado] of [[xa, -1], [xb, 1]]) {
+    // contorno de fora: parte de baixo enterrada, em cima segue o morro com folga (as pontas somem no chão).
+    // u da forma = -(z - cz): depois do giro de 90° o u vira -z no mundo
+    const ext = new T3.Shape(), base0 = TU.fundo - 0.6, pts = [];
+    for (let k = 0; k <= 30; k++) { const off = -larN + (larN + larS) * k / 30, h = Math.abs(off) <= meia + TM ? topo + 0.75 : Math.min(topo + 0.75, alturaChao(xf + lado * 0.5, cz + off) + 0.45); pts.push([-off, h]); }
+    ext.moveTo(larN, base0); pts.forEach(([u, v]) => ext.lineTo(u, v)); ext.lineTo(-larS, base0); ext.closePath();
+    const furo = new T3.Path(); furo.moveTo(-meia, TU.fundo - 0.3); furo.lineTo(meia, TU.fundo - 0.3); arco(24).reverse().forEach(([u, v]) => furo.lineTo(u, v)); furo.closePath();
+    ext.holes.push(furo);
+    const em = new T3.Mesh(new T3.ExtrudeGeometry(ext, { depth: prof, bevelEnabled: false, curveSegments: 1 }), mConc);
+    em.rotation.y = Math.PI / 2; em.position.set(lado < 0 ? xf - prof : xf, 0, cz); em.castShadow = em.receiveShadow = true; scene.add(em); solidos.push(em);
+    const face = lado < 0 ? xf - prof - 0.01 : xf + prof + 0.01, rot = lado < 0 ? -Math.PI / 2 : Math.PI / 2;
+    const zb = new T3.Mesh(new T3.PlaneGeometry(2 * meia + 0.4, 0.32), mZebra); zb.rotation.y = rot; zb.position.set(face, nasce + altArco + 0.3, cz); scene.add(zb);
+    const pl = new T3.Mesh(new T3.PlaneGeometry(1.9, 0.48), mPlaca); pl.rotation.y = rot; pl.position.set(face + lado * 0.005, Math.min(topo + 0.3, nasce + altArco + 0.85), cz); scene.add(pl);
+    const cop = new T3.Mesh(new T3.BoxGeometry(prof + 0.2, 0.18, 2 * (meia + TM) + 0.6), mConcEsc); cop.position.set(lado < 0 ? xf - prof / 2 : xf + prof / 2, topo + 0.84, cz); cop.castShadow = true; scene.add(cop);
+  }
+  // 4) dentro: faixa refletiva nos muros, meio-fio amarelo e luminárias no teto
+  const mFaixa = new T3.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.4, emissive: 0x222018 });
+  const mMeio = new T3.MeshStandardMaterial({ color: 0xd7a92a, roughness: 0.6 });
+  for (const [z, s] of [[zN + 0.012, 1], [zS - 0.012, -1]]) {
+    const f = new T3.Mesh(new T3.PlaneGeometry(L, 0.14), mFaixa); f.rotation.y = s > 0 ? 0 : Math.PI; f.position.set((xa + xb) / 2, TU.fundo + 1.15, z); scene.add(f);
+    const mf = new T3.Mesh(new T3.BoxGeometry(L, 0.18, 0.16), mMeio); mf.position.set((xa + xb) / 2, TU.fundo + 0.09, z + s * 0.07); scene.add(mf);
+  }
+  const mLuz = new T3.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffe7b0, emissiveIntensity: 2.2 });
+  const nL = Math.floor((TU.c1 - TU.c0) / 4), luzes = new T3.InstancedMesh(geo('luzTunel2', () => new T3.BoxGeometry(1.1, 0.06, 0.22)), mLuz, nL);
+  for (let k = 0; k < nL; k++) { d.position.set((TU.c0 + 2 + k * 4 + 0.5) * TM, nasce + altArco - 0.04, cz); d.scale.set(1, 1, 1); d.updateMatrix(); luzes.setMatrixAt(k, d.matrix); }
+  luzes.computeBoundingSphere(); scene.add(luzes);
+  for (let x = TU.c0 + 4; x < TU.c1; x += 10) lampadas.push({ pos: new T3.Vector3((x + 0.5) * TM, nasce + altArco - 0.3, cz), alc: 16, luz: {}, bulbo: mLuz, tunel: true });
+}
+// altura do teto do túnel (m, mundo) no ponto x, z, ou null fora do trecho coberto
+W3.tetoTunel = function (x, z) {
+  const TU = S.TUNEL, tx = x / TM, tz = z / TM; if (tx < TU.c0 || tx > TU.c1 + 1 || tz < TU.y0 || tz > TU.y0 + 4) return null;
+  const u = Math.min(1, Math.abs(z - (TU.y0 + 2) * TM) / (2 * TM));
+  return TU.fundo + 3.2 + 1.4 * Math.sqrt(1 - u * u);
+};
 function construirGrama() {
   const pos = [];
   // capim alto de campo: densidade cai no mapa grande p/ o 1º load não travar
@@ -1010,7 +1093,8 @@ function construirGrama() {
     // a grama pega a normal "para cima" (fica clara como campo de verdade, sem cartões escuros)
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif');
   };
-  for (const p of pos) { const k = Math.floor(p[0] / B) + ',' + Math.floor(p[1] / B); if (!blocos.has(k)) blocos.set(k, []); blocos.get(k).push(p); }
+  for (const p of pos) { const ptx = Math.floor(p[0] / TM), pty = Math.floor(p[1] / TM); if (F(ptx, pty) !== 0 || SB(ptx, pty)) continue; // o tufo sorteado pode cair fora do quadrado de grama (pista do túnel, muro)
+    const k = Math.floor(p[0] / B) + ',' + Math.floor(p[1] / B); if (!blocos.has(k)) blocos.set(k, []); blocos.get(k).push(p); }
   const grupo = new T3.Group(); grupo.userData.naoMesclar = true; W3.gramaBlocos = [];
   for (const lista of blocos.values()) {
     const im = new T3.InstancedMesh(gg, mat0, lista.length);
@@ -1337,12 +1421,12 @@ W3.paredeEm = function (x, z, y) {
   y -= S.alturaEm(J.mapa, x / S.ESC, z / S.ESC) * S.ESC;
   const tx = Math.floor(x / TM), tz = Math.floor(z / TM); if (tx < 0 || tz < 0 || tx >= W || tz >= H) return y < 5;
   const i = tz * W + tx, s = J.mapa.solid[i], an = J.mapa.andar ? J.mapa.andar[i] : 0;
-  if (an === 1 && Math.abs(y - LAJE_M()) < 0.18) return true;
+  if ((an === 1 || an === 6) && Math.abs(y - LAJE_M()) < 0.18) return true;
   if (an === 3 && !s && y > LAJE_M() && y < W3.ALT.casa * 2) return true;
-  if (!s) return false;
+  if (!s) { const teto = W3.tetoTunel(x, z); return teto !== null && y + S.alturaEm(J.mapa, x / S.ESC, z / S.ESC) * S.ESC > teto - 0.2; }
   if (s === 4) return y < W3.ALT.baixa;
   if (s === 2 || s === 3) return y < W3.ALT.construida;
-  if (s === 5) { const L = W3.ALT.casa, yy = an === 4 && y > L ? y - L : y; return yy < 1.0 || yy > 2.1 && y < W3.alturaParede(tx, tz); }
+  if (s === 5) { const L = W3.ALT.casa, yy = an === 4 && y > L ? y - L : y; return yy < S.JANELA[0] * S.ESC || yy > S.JANELA[1] * S.ESC && y < W3.alturaParede(tx, tz); }
   if (s === 7 || s === 8) return false;
   if (s === 6) { const dx = x - (tx + 0.5) * TM, dz = z - (tz + 0.5) * TM, r = (S.TRONCO + 2) * S.ESC; return y < 3.3 && dx * dx + dz * dz < r * r; } // só o tronco (a copa é folha)
   return y < W3.alturaParede(tx, tz) + 0.15;
