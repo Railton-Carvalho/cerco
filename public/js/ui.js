@@ -341,7 +341,7 @@ $('#btEntrar').onclick = entrar;
 if (($('#nick').value || '').trim().length >= 2) setTimeout(entrar, 30);
 J.trocarNome = () => { mostrarTela('login'); $('#erroLogin').textContent = ''; $('#nick').select(); $('#nick').focus(); };
 $('#nick').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
-$('#btCriar').onclick = () => J.enviar({ t: 'criar', nome: $('#cNome').value, tam: +$('#cTam').value, meta: +$('#cMeta').value, tempo: +$('#cTempo').value, horario: $('#cHora').value, bots: $('#cBots').checked, prisao: +$('#cPrisao').value, modo: $('#cModo').value });
+$('#btCriar').onclick = () => J.enviar({ t: 'criar', nome: $('#cNome').value, tam: +$('#cTam').value, meta: +$('#cMeta').value, tempo: +$('#cTempo').value, horario: $('#cHora').value, bots: $('#cBots').checked, prisao: +$('#cPrisao').value, botNivel: $('#cBotNivel').value, modo: $('#cModo').value });
 const entrarCodigo = () => { const c = $('#codigo').value.trim().toUpperCase(); if (c.length >= 4) J.enviar({ t: 'sala', codigo: c }); };
 $('#btCodigo').onclick = entrarCodigo;
 $('#codigo').addEventListener('keydown', e => { if (e.key === 'Enter') entrarCodigo(); });
@@ -406,10 +406,11 @@ function renderSala() {
   $('#cfgSala').innerHTML = `<div class="cfg"><label>Times${sel('sTam', [[2, '2x2'], [3, '3x3'], [4, '4x4']], s.cfg.tam)}</label><label>Meta${sel('sMeta', S.META.map(v => [v, din(v)]), meta)}</label>
     <label>Tempo${sel('sTempo', [[0, 'Sem limite'], [20, '20 min'], [40, '40 min'], [60, '60 min']], s.cfg.tempo)}</label><label>Hora${sel('sHora', [['ciclo', 'Muda sozinha'], ['dia', 'Dia'], ['tarde', 'Tarde'], ['noite', 'Noite']], s.cfg.horario)}</label>
     <label>Tempo na prisão${sel('sPrisao', [[3, '3 minutos'], [5, '5 minutos'], [10, '10 minutos']], s.cfg.prisao || 5)}</label>
+    <label>Inteligência dos bots${sel('sBotNivel', Object.entries(S.BOT_NIVEIS).map(([k, n]) => [k, n.nome]), s.cfg.botNivel || 'normal')}</label>
     <label>Modo${sel('sModo', [['guerra', 'Guerra'], ['treino', '🎯 Treino livre']], s.cfg.modo || 'guerra')}</label>
     <label class="check"><input type="checkbox" id="sBots" ${s.cfg.bots ? 'checked' : ''} ${dono && !jogando ? '' : 'disabled'}> Completar com bots</label></div>${dono ? '' : '<div class="sub">Só quem criou o mundo muda as regras.</div>'}`;
-  const mandar = () => J.enviar({ t: 'cfg', tam: +$('#sTam').value, meta: +$('#sMeta').value, tempo: +$('#sTempo').value, horario: $('#sHora').value, bots: $('#sBots').checked, prisao: +$('#sPrisao').value, modo: $('#sModo').value });
-  for (const id of ['#sTam', '#sMeta', '#sTempo', '#sHora', '#sBots', '#sPrisao', '#sModo']) $(id).onchange = mandar;
+  const mandar = () => J.enviar({ t: 'cfg', tam: +$('#sTam').value, meta: +$('#sMeta').value, tempo: +$('#sTempo').value, horario: $('#sHora').value, bots: $('#sBots').checked, prisao: +$('#sPrisao').value, botNivel: $('#sBotNivel').value, modo: $('#sModo').value });
+  for (const id of ['#sTam', '#sMeta', '#sTempo', '#sHora', '#sBots', '#sPrisao', '#sBotNivel', '#sModo']) $(id).onchange = mandar;
 }
 function mostrarResultado(m) {
   const me = J.ultimo && J.ultimo.P.find(p => p[0] === J.meuId), meuTime = me ? me[9] : 0;

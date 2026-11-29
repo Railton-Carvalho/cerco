@@ -195,9 +195,9 @@ F.criar = function (RAPIER, S, mapa) {
     p.vx += ax; p.vy += ay; p.est = 100;
     // ---- pulo e gravidade ----
     let pousou = 0; const noAr = !p.chao;
-    if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = 158; p.chao = false; p.esperaPulo = 0.25; }
+    if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
     p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
-    p.vz = (p.vz || 0) - 340 * dt;
+    p.vz = (p.vz || 0) - S.PULO.g * dt;
     // ---- move a cápsula ----
     // altura física do pé (zf) separada da altura mostrada (z): em rampa a cápsula redonda fica um pouco acima do chão
     const zf = p.zf != null && Math.abs(p.zf - (p.z || 0)) < 24 ? p.zf : (p.z || 0);

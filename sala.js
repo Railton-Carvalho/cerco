@@ -22,7 +22,7 @@ class Sala {
   constructor(srv, codigo, dados) {
     this.srv = srv; this.codigo = codigo;
     this.nome = dados.nome; this.criador = dados.criador;
-    this.cfg = Object.assign({ tam: 3, meta: 10000, tempo: 0, horario: 'ciclo', bots: true, prisao: 5 }, dados.cfg || {});
+    this.cfg = Object.assign({ tam: 3, meta: 10000, tempo: 0, horario: 'ciclo', bots: true, prisao: 5, botNivel: 'normal' }, dados.cfg || {});
     this.mundo = Object.assign(novoMundo(), dados.mundo || {});
     if (this.mundo.mapaVer !== S.MAPA_VER) { this.mundo.built = []; this.mundo.mapaVer = S.MAPA_VER; }
     if (!this.mundo.melh) this.mundo.melh = [{ oficina: 0, bau: 0, muro: 0, alarme: 0 }, { oficina: 0, bau: 0, muro: 0, alarme: 0 }];
@@ -1302,24 +1302,26 @@ class Sala {
     if (this.treino) { const fase = Math.sin(this.t * 0.8 + b.id); b.inp = { mx: Math.abs(fase) > 0.3 ? Math.sign(fase) * 0.6 : 0, my: 0 }; return; }
     const t = this.t;
     b.inp = { mx: 0, my: 0 };
-    if (b.hp < 45 && !b.curando && (b.kitsBot = (b.kitsBot ?? 2)) > 0 && t - b.ultimoDano > 2) { b.kitsBot--; b.curando = { fim: t + 3, id: 'kit', dur: 3, bot: 1 }; }
+    const NV = S.BOT_NIVEIS[this.cfg.botNivel] || S.BOT_NIVEIS.normal;
+    if (b.hp < 45 && !b.curando && (b.kitsBot = (b.kitsBot ?? NV.kits)) > 0 && t - b.ultimoDano > 2) { b.kitsBot--; b.curando = { fim: t + 3, id: 'kit', dur: 3, bot: 1 }; }
     const naBase = this.dentroDaBase(b);
     if (naBase && b.cash >= 500 && !b.inv[1]) { const k = b.cash >= 1000 ? ['rifle', 'fuzilTatico', 'escopetaAuto'][Math.floor(Math.random() * 3)] : ['smg', 'revolver', 'pistolaAuto'][Math.floor(Math.random() * 3)]; b.inv[1] = S.novaArma(k, 0); b.sel = 1; b.cash -= b.cash >= 1000 ? 950 : 450; }
     if (naBase && b.cash >= 600 && !b.eq.colete) { b.eq.colete = { d: 80, r: 1 }; b.cash -= 320; }
     let alvo = null, bd = 1e9;
-    for (const p of this.naPartida()) if (p.vivo && p.team !== b.team && p.estado !== 'cela' && p.estado !== 'preso') { const d = dist(b, p); if (d < 650 && d < bd && this.visao(b.x, b.y, p.x, p.y, false, this.alt(b) + b.z + 54, this.alt(p) + p.z + 40)) { bd = d; alvo = p; } }
+    for (const p of this.naPartida()) if (p.vivo && p.team !== b.team && p.estado !== 'cela' && p.estado !== 'preso') { const d = dist(b, p); if (d < NV.alcance && d < bd && this.visao(b.x, b.y, p.x, p.y, false, this.alt(b) + b.z + 54, this.alt(p) + p.z + 40)) { bd = d; alvo = p; } }
     if (alvo) {
-      if (b.reage === undefined) b.reage = t + 0.4;
+      if (b.reage === undefined) b.reage = t + NV.reage;
       if (t >= b.reage) {
-        b.ang = Math.atan2(alvo.y - b.y, alvo.x - b.x) + gauss() * 0.06;
-        b.pitch = Math.atan2(this.alt(alvo) + alvo.z + (alvo.agach ? 30 : 44) - (this.alt(b) + b.z + 54), bd) + gauss() * 0.04;
-        b.inp.f = 1;
+        b.ang = Math.atan2(alvo.y - b.y, alvo.x - b.x) + gauss() * NV.mira;
+        b.pitch = Math.atan2(this.alt(alvo) + alvo.z + (alvo.agach ? 30 : 44) - (this.alt(b) + b.z + 54), bd) + gauss() * NV.pitch;
+        // bot fácil atira em rajadas curtas com pausas (não segura o gatilho o tempo todo)
+        if (NV.gatilho >= 1 || ((t + b.id * 0.37) % 1.6) < 1.6 * NV.gatilho) b.inp.f = 1;
       }
-    } else b.reage = t + 0.4;
+    } else b.reage = t + NV.reage;
     if (alvo && bd < 280) {
-      if (!(t < b.trocaStrafe)) { b.trocaStrafe = t + 0.5 + Math.random(); b.lado = Math.random() < 0.5 ? 1 : -1; b.agachaBot = Math.random() < 0.25; }
+      if (!(t < b.trocaStrafe)) { b.trocaStrafe = t + 0.5 + Math.random(); b.lado = Math.random() < 0.5 ? 1 : -1; b.agachaBot = Math.random() < NV.agacha; }
       const a = Math.atan2(alvo.y - b.y, alvo.x - b.x) + Math.PI / 2 * b.lado;
-      b.inp.mx = Math.cos(a); b.inp.my = Math.sin(a); b.inp.agacha = b.agachaBot;
+      b.inp.mx = Math.cos(a) * NV.desvia; b.inp.my = Math.sin(a) * NV.desvia; b.inp.agacha = b.agachaBot;
       return;
     }
     let dest = null, segurarE = false;
@@ -1409,7 +1411,7 @@ class Sala {
         const pouso = this.mover(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
-        if (pouso > 300) this.dano(p, (pouso - 300) * 0.3, 0, 'queda', false);
+        if (pouso > S.PULO.queda) this.dano(p, (pouso - S.PULO.queda) * 0.25, 0, 'queda', false);
       }
       // segurou o botão = atira sem parar em todas as armas (cada uma no seu ritmo: pistola rápido, sniper devagar)
       // correndo (Shift) não atira: solte o Shift para mirar e atirar
@@ -1510,6 +1512,7 @@ class Sala {
         if (['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario)) this.cfg.horario = m.horario;
         if (typeof m.bots === 'boolean') this.cfg.bots = m.bots;
         if ([3, 5, 10].includes(m.prisao)) this.cfg.prisao = m.prisao;
+        if (S.BOT_NIVEIS[m.botNivel]) this.cfg.botNivel = m.botNivel;
         if (['guerra', 'treino'].includes(m.modo)) this.cfg.modo = m.modo;
         this.sujo = true; this.enviarSala(); return;
       case 'comecar': if (lobby) this.comecar(); else if (this.estado === 'jogo' && !p.naPartida) { this.colocarNaPartida(p); this.enviarSala(); } return;

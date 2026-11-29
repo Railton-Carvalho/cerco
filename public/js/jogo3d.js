@@ -402,7 +402,7 @@ G3.fx = function (f, me) {
   if (!W3.pronto() || document.hidden) return;
   switch (f.k) {
     case 'tiro': {
-      const a = S.ARMAS[f.w] || S.ARMAS.pistola, b = bonecos.get(f.id); if (b) { b.ultTiro = performance.now() / 1000; M3.disparou(b); }
+      const a = S.ARMAS[f.w] || S.ARMAS.pistola, b = bonecos.get(f.id); if (b) { b.ultTiro = performance.now() / 1000; M3.disparou(b, a.auto); }
       const ehEu = f.id === J.meuId;
       const ponta = pontaDaArma(f.id) || new T3.Vector3(px(f.x), px(f.z), px(f.y));
       const c = claroes.find(q => q.t >= q.dur) || claroes[0]; c.s.position.copy(ponta); c.t = 0; c.dur = 0.05; c.s.visible = true; c.s.scale.setScalar((a.cat === 'doze' || a.cat === 'sniper') ? 0.9 : 0.5); c.s.material.rotation = Math.random() * 6;
@@ -528,7 +528,7 @@ function laco(agora) {
     if (J.fis) J.fis.atualizar(); pred.team = meuTime;
     let rest = dt, pouso = 0; while (rest > 1e-4) { const h = Math.min(rest, 1 / 60); pouso = Math.max(pouso, J.fis ? J.fis.passoJogador(pred, inp, h) : S.passoJogador(J.mapa, pred, inp, h)); rest -= h; }
     if (noChaoAntes && !pred.chao && pred.vz > 0) J.som('pulo', 1);
-    if (pouso > 60) { J.som('pouso', Math.min(1.2, pouso / 150)); if (vm) vm.pouso = 1; }
+    if (pouso > 90) { J.som('pouso', Math.min(1.2, pouso / 230)); if (vm) vm.pouso = 1; }
     if (pred.correndo && pred.est < 30 && performance.now() > respiraEm) { respiraEm = performance.now() + 650; J.som('respira', 1); }
     const ax = me[1] + pred.vx * 0.09, ay = me[2] + pred.vy * 0.09, err = Math.hypot(ax - pred.x, ay - pred.y);
     if (err > 22) { const k = Math.min(1, dt * ((inp.mx || inp.my) ? 1.6 : 5)); pred.x += (ax - pred.x) * k; pred.y += (ay - pred.y) * k; }
