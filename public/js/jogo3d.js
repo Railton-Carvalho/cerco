@@ -521,7 +521,7 @@ function laco(agora) {
       if (!pred || Math.hypot(me[1] - pred.x, me[2] - pred.y) > 100) { pred = { id: 'eu', x: me[1], y: me[2], z: me[3], vx: 0, vy: 0, vz: 0, chao: true, est: 100, team: meuTime, agach: false }; }
       ultimoInicio = J.snaps[0];
     }
-    pred.mult = S.mult(me[13], me[10], !!(me[14] & 16), J.eu && J.eu.acao && J.eu.acao !== 'roubo' && me[12] >= 0, !!(J.eu && J.eu.adr > 0), !!(S.ARMAS[me[11]] && S.ARMAS[me[11]].pesada)) * (me[14] & 2048 ? 0.8 : 1) * (me[14] & 4096 ? S.VEL.escolta : 1);
+    pred.mult = S.mult(me[13], me[10], !!(me[14] & 16), J.eu && J.eu.acao && J.eu.acao !== 'roubo' && me[12] >= 0, !!(J.eu && J.eu.adr > 0), !!(S.ARMAS[me[11]] && S.ARMAS[me[11]].pesada)) * (me[14] & 2048 ? 0.8 : 1) * (me[14] & 4096 ? S.VEL.escolta : 1) * (inp.f && !inp.corre && S.ARMAS[me[11]] ? S.VEL.atirando : 1);
     pred.est = J.eu && J.eu.sta != null ? J.eu.sta : 100;
     const noChaoAntes = pred.chao;
     // mesma física do servidor: Rapier (3D) quando a sala usa, senão a antiga

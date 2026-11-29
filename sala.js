@@ -1444,6 +1444,7 @@ class Sala {
         p.mult = S.mult(p.cls, p.cash, !!p.curando, p.acao && p.acao.k !== 'roubo', p.adren > t, !!(naMao && S.ARMAS[naMao.id] && S.ARMAS[naMao.id].pesada));
         if (p.carga) p.mult *= 0.8;
         if (this.escoltando.has(p.id)) p.mult *= S.VEL.escolta;
+        if (p.inp.f && !p.inp.corre && naMao && S.ARMAS[naMao.id]) p.mult *= S.VEL.atirando; // atirando anda um pouco mais devagar (mais controle)
         const pouso = this.andarFisica(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
