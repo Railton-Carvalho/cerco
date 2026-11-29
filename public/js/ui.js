@@ -725,7 +725,8 @@ addEventListener('pointerup', e => {
   if (!arrasto) return;
   const a = arrasto; arrasto = null; if (a.fant) a.fant.remove();
   for (const x of document.querySelectorAll('.alvo')) x.classList.remove('alvo');
-  if (!a.fant) return;
+  // só clicou (não arrastou) num item da bolsa/baú: vai direto para a mochila
+  if (!a.fant) { if (a.de.c === 'cont') { J.enviar({ t: 'rapido', c: 'cont', i: a.de.i }); som('item', 0.6); } return; }
   const sob = document.elementFromPoint(e.clientX, e.clientY), al = sob && sob.closest('.slot[data-c], .slotEq, .largar');
   if (!al) return;
   if (al.classList.contains('largar')) { if (a.de.c === 'inv') J.enviar({ t: 'largar', i: a.de.i }); return; }

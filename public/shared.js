@@ -11,10 +11,10 @@ S.MAPA_VER = 7;
 S.BX = 8;
 // POIs no eixo central (mesma distância das duas bases). Coordenadas locais da cidade (somar OX/OY).
 // cx = (x0+x1)/2 = 47.5 → absoluto OX+47.5 = 99.5 = eixo do espelho (W-1)/2
-S.POSTO_L = { x0: 38, y0: 8, x1: 57, y1: 17, cx: 47.5, cy: 12.5 };   // rota norte
-S.PRACA_L = { x0: 38, y0: 19, x1: 57, y1: 29, cx: 47.5, cy: 24 };     // praça central (drops)
-S.BANCO_L = { x0: 38, y0: 30, x1: 57, y1: 41, cx: 47.5, cy: 35.5 };   // setor urbano, adjacente à praça
-S.DESM_L = { x0: 38, y0: 47, x1: 57, y1: 56, cx: 47.5, cy: 51.5 };    // rota sul
+S.POSTO_L = { x0: 38, y0: 11, x1: 57, y1: 18, cx: 47.5, cy: 14.5 };  // de frente para a avenida norte (entra direto da rua)   // rota norte
+S.PRACA_L = { x0: 38, y0: 19, x1: 57, y1: 26, cx: 47.5, cy: 22.5 };     // praça central (drops)
+S.BANCO_L = { x0: 38, y0: 36, x1: 57, y1: 45, cx: 47.5, cy: 40.5 };   // logo abaixo da rotatória   // setor urbano, adjacente à praça
+S.DESM_L = { x0: 38, y0: 46, x1: 57, y1: 52, cx: 47.5, cy: 49 };     // pátio aberto para a avenida sul    // rota sul
 S.PREP = 45;          // segundos de preparação no começo de cada sessão (bases fechadas)
 S.NOMES_TIMES = ['Tubarões', 'Escorpiões'];
 // tipos de sólido: 0 livre, 1 parede do mapa, 2 parede construída, 3 porta construída, 4 baixo (sacos, bomba de gasolina: dá para pular), 5 janela
@@ -197,8 +197,9 @@ S.criarMapa = function () {
   // ---- campo aberto em volta ----
   gRet(0, 0, W - 1, H - 1, S.CHAO.GRAMA);
   // avenidas E–O da cidade continuam até o anel (rota norte e rota sul)
-  gRet(8, OY + 4, W - 9, OY + 10, S.CHAO.CALCADA); gRet(8, OY + 5, W - 9, OY + 9, S.CHAO.RUA);
-  gRet(8, OY + 53, W - 9, OY + 59, S.CHAO.CALCADA); gRet(8, OY + 54, W - 9, OY + 58, S.CHAO.RUA);
+  // 7 faixas (8,4 m): dá para dirigir e ultrapassar sem raspar no meio-fio
+  gRet(8, OY + 2, W - 9, OY + 10, S.CHAO.CALCADA); gRet(8, OY + 3, W - 9, OY + 9, S.CHAO.RUA);
+  gRet(8, OY + 53, W - 9, OY + 61, S.CHAO.CALCADA); gRet(8, OY + 54, W - 9, OY + 60, S.CHAO.RUA);
   // estradas curvas: anel, ligações norte (lago/posto) e sul (túnel/desmanche)
   const curva = new Uint8Array(W * H);
   for (const cv of S.CURVAS) for (const [x, y] of S.amostrarCurva(cv)) {
@@ -219,7 +220,8 @@ S.criarMapa = function () {
   const tY = S.TUNEL.y0;
   for (let x = S.TUNEL.x0 + 4; x <= S.TUNEL.x1 - 4; x++) {
     for (let dy = 0; dy < 4; dy++) gF(x, tY + dy, S.CHAO.TUNEL);
-    gS(x, tY - 1, 1); gS(x, tY + 4, 1);
+    // paredes só no trecho coberto (antes cruzavam a estrada que entra no túnel)
+    if (x >= S.TUNEL.c0 && x <= S.TUNEL.c1) { gS(x, tY - 1, 1); gS(x, tY + 4, 1); }
   }
   // ---- cidade no meio ----
   const setS = (x, y, v) => gS(x + OX, y + OY, v), setF = (x, y, v) => gF(x + OX, y + OY, v);
@@ -241,21 +243,27 @@ S.criarMapa = function () {
   };
   const P = sym(predio), R = sym((x0, y0, x1, y1, f) => ret(x0, y0, x1, y1, f));
   const parede = (x, y, v = 1) => { setS(x, y, v); setS(esp(x), y, v); };
-  R(21, 10, 27, 53, S.CHAO.CALCADA); R(22, 10, 26, 53, S.CHAO.RUA);                // ruas laterais N–S
+  R(20, 10, 28, 53, S.CHAO.CALCADA); R(21, 10, 27, 53, S.CHAO.RUA);                // ruas laterais N–S (7 faixas)
   R(-2, 29, 37, 34, S.CHAO.CALCADA); R(-2, 30, 37, 33, S.CHAO.RUA);               // rota centro: bases → praça/banco
   // ---- Praça Central (aberta, cobertura média, sem prédios fechando o céu) ----
   const Pr = S.PRACA_L;
   ret(Pr.x0, Pr.y0, Pr.x1, Pr.y1, S.CHAO.GRAMA);
-  ret(46, Pr.y0, 49, Pr.y1, S.CHAO.CALCADA); ret(Pr.x0, 23, Pr.x1, 25, S.CHAO.CALCADA);
+  const pc0 = Pr.y0 + 3, pc1 = Pr.y0 + 5; // faixa de calçada que corta a praça
+  ret(46, Pr.y0, 49, Pr.y1, S.CHAO.CALCADA); ret(Pr.x0, pc0, Pr.x1, pc1, S.CHAO.CALCADA);
   for (let x = Pr.x0; x <= Pr.x1; x++) for (const y of [Pr.y0, Pr.y1]) {
     if (x >= 46 && x <= 49) continue;
     setS(x, y, 4);
   }
   for (let y = Pr.y0 + 1; y < Pr.y1; y++) for (const x of [Pr.x0, Pr.x1]) {
-    if (y >= 23 && y <= 25) continue;
+    if (y >= pc0 && y <= pc1) continue;
     setS(x, y, 4);
   }
-  for (const [x, y] of [[47, 23], [48, 23], [47, 24], [48, 24], [46, 24], [49, 24]]) setS(x, y, 4);
+  for (const [x, y] of [[47, pc0], [48, pc0], [47, pc0 + 1], [48, pc0 + 1], [46, pc0 + 1], [49, pc0 + 1]]) setS(x, y, 4);
+  // rotatória no centro: a estrada das bases atravessa a cidade contornando um monumento (que ainda tapa a visão base→base)
+  ret(Pr.x0, Pr.y1 + 1, Pr.x1, Pr.y1 + 1, S.CHAO.CALCADA);
+  ret(Pr.x0, 28, Pr.x1, 34, S.CHAO.RUA);
+  ret(Pr.x0, 35, Pr.x1, 35, S.CHAO.CALCADA);
+  for (let y = 30; y <= 32; y++) for (let x = 45; x <= 50; x++) setS(x, y, 1);
   // ---- bases nos extremos (portão dos fundos liga no anel) ----
   const BX = S.BX - OX;
   const PB = (x0, y0, x1, y1, fl, portas, jan) => {
@@ -289,13 +297,14 @@ S.criarMapa = function () {
   // ---- Posto (rota norte) ----
   const Po = S.POSTO_L;
   ret(Po.x0, Po.y0, Po.x1, Po.y1, S.CHAO.POSTO);
-  for (const [x, y] of [[44, 11], [44, 12], [51, 11], [51, 12]]) setS(x, y, 4);
-  predio(46, Po.y0, 49, Po.y0 + 2, S.CHAO.CASA, [[47, Po.y0 + 2], [48, Po.y0 + 2]], true, false);
+  for (const [x, y] of [[44, Po.y0 + 2], [44, Po.y0 + 3], [51, Po.y0 + 2], [51, Po.y0 + 3]]) setS(x, y, 4);
+  predio(46, Po.y1 - 2, 49, Po.y1, S.CHAO.CASA, [[47, Po.y1 - 2], [48, Po.y1 - 2]], true, false); // lojinha no fundo, porta para as bombas
   // ---- Desmanche (rota sul) ----
   const Ds = S.DESM_L;
   ret(Ds.x0, Ds.y0, Ds.x1, Ds.y1, S.CHAO.DESMANCHE);
-  predio(43, Ds.y0 + 2, 52, Ds.y1, S.CHAO.DESMANCHE, [[46, Ds.y0 + 2], [47, Ds.y0 + 2], [48, Ds.y0 + 2], [49, Ds.y0 + 2]], false, false);
-  for (const [x, y] of [[40, Ds.y0], [41, Ds.y0], [54, Ds.y0], [55, Ds.y0], [40, Ds.y1 - 1], [55, Ds.y1 - 1]]) setS(x, y, 4);
+  predio(38, Ds.y0 + 1, 42, Ds.y1, S.CHAO.DESMANCHE, [[42, Ds.y0 + 3], [42, Ds.y0 + 4]], false, false);
+  predio(53, Ds.y0 + 1, 57, Ds.y1, S.CHAO.DESMANCHE, [[53, Ds.y0 + 3], [53, Ds.y0 + 4]], false, false);
+  for (const [x, y] of [[44, Ds.y0], [51, Ds.y0]]) setS(x, y, 4); // pneus nos cantos do fundo (fora do caminho)
   // ---- bairros de transição (espelhados) + bloqueio de visão entre bases ----
   P(2, 19, 15, 26, S.CHAO.CASA, [[8, 26], [9, 26], [15, 22], [2, 23]], true);
   P(2, 37, 15, 44, S.CHAO.CASA, [[8, 37], [9, 37], [15, 40], [2, 41]], true);
@@ -303,19 +312,18 @@ S.criarMapa = function () {
   P(12, 11, 19, 16, S.CHAO.CASA, [[15, 16], [16, 16], [19, 13]], true);
   P(3, 47, 10, 52, S.CHAO.CASA, [[6, 47], [7, 47]], true);
   P(12, 47, 19, 52, S.CHAO.CASA, [[15, 47], [16, 47], [19, 50]], true);
-  P(29, 9, 35, 16, S.CHAO.CASA, [[32, 16], [33, 16], [29, 14]], true);
-  parede(33, 14); parede(34, 14); // divisória fora do vão da escada (oeste)
-  P(29, 48, 35, 55, S.CHAO.CASA, [[32, 48], [33, 48], [29, 53]], true);
-  parede(33, 53); parede(34, 53); // divisória fora do vão da escada (oeste)
-  P(28, 19, 31, 22, S.CHAO.CASA, [[31, 20]], false);
-  P(28, 42, 31, 46, S.CHAO.CASA, [[31, 44]], false);
-  for (const [x, y] of [[20, 24], [20, 39]]) parede(x, y, 4);
+  P(29, 12, 35, 19, S.CHAO.CASA, [[32, 19], [33, 19], [29, 13]], true); // porta lateral no pé da escada (antes dava no topo)
+  parede(33, 17); parede(34, 17); // divisória fora do vão da escada (oeste)
+  P(29, 45, 35, 52, S.CHAO.CASA, [[32, 45], [33, 45], [29, 46]], true); // porta lateral no pé da escada
+  parede(33, 50); parede(34, 50); // divisória fora do vão da escada (oeste)
+  P(29, 21, 32, 24, S.CHAO.CASA, [[32, 22]], false);
+  P(29, 38, 32, 42, S.CHAO.CASA, [[32, 40]], false);
+  for (const [x, y] of [[18, 24], [18, 39]]) parede(x, y, 4); // sacos de areia na calçada (fora da rua)
   // Banco Central (adjacente à praça; no eixo E–O tapa visão entre portões)
   const Ba = S.BANCO_L;
-  predio(Ba.x0, Ba.y0, Ba.x1, Ba.y1, S.CHAO.BANCO, [[47, Ba.y0], [48, Ba.y0], [47, Ba.y1], [48, Ba.y1], [Ba.x0, 35], [Ba.x0, 36], [Ba.x1, 35], [Ba.x1, 36]], true, false);
-  for (const [x, y] of [[43, 33], [52, 33], [43, 38], [52, 38]]) setS(x, y, 1);
-  for (let x = 45; x <= 50; x++) setS(x, 37, 4);
-  for (const [x, y] of [[24, 15], [24, 49]]) parede(x, y, 4);
+  predio(Ba.x0, Ba.y0, Ba.x1, Ba.y1, S.CHAO.BANCO, [[47, Ba.y0], [48, Ba.y0], [47, Ba.y1], [48, Ba.y1], [Ba.x0, Ba.y0 + 5], [Ba.x0, Ba.y0 + 6], [Ba.x1, Ba.y0 + 5], [Ba.x1, Ba.y0 + 6]], true, false);
+  for (const [x, y] of [[43, Ba.y0 + 3], [52, Ba.y0 + 3], [43, Ba.y0 + 8], [52, Ba.y0 + 8]]) setS(x, y, 1);
+  for (let x = 45; x <= 50; x++) setS(x, Ba.y0 + 7, 4);
   // casebres no campo
   for (const [x, y] of S.CASEBRES) for (const e of [false, true]) {
     for (let yy = y; yy <= y + 4; yy++) for (let xx = x; xx <= x + 5; xx++) {
@@ -373,8 +381,8 @@ S.SOBRADOS = [
   { r: [2, 19, 15, 26], e: [4, 20, 9, 21, 'x+'] },   // armazém
   { r: [2, 37, 15, 44], e: [4, 42, 9, 43, 'x+'] },   // galpão
   // escada no oeste: 1 tile de aproximação no pé + 4 de corrida + laje no topo (não cola na parede)
-  { r: [29, 9, 35, 16], e: [30, 11, 31, 14, 'y+'] },  // junto ao posto
-  { r: [29, 48, 35, 55], e: [30, 50, 31, 53, 'y+'] }, // junto ao desmanche
+  { r: [29, 12, 35, 19], e: [30, 14, 31, 17, 'y+'] },  // junto ao posto
+  { r: [29, 45, 35, 52], e: [30, 47, 31, 50, 'y+'] }, // junto ao desmanche
   // casas: aproximação + corrida + desembarque (interior com 6 tiles de largura)
   { r: [3, 11, 10, 16], e: [5, 12, 8, 13, 'x+'] },
   { r: [12, 11, 19, 16], e: [14, 14, 17, 15, 'x+'] },
@@ -383,8 +391,8 @@ S.SOBRADOS = [
 ];
 // casas térreas com terraço: telhado plano onde dá para subir por uma escada de fora (bom para sniper)
 S.TERRACOS = [
-  { r: [28, 19, 31, 22], e: [32, 21, 35, 22, 'x-'] },
-  { r: [28, 42, 31, 46], e: [32, 45, 35, 46, 'x-'] },
+  { r: [29, 21, 32, 24], e: [33, 23, 36, 24, 'x-'] },
+  { r: [29, 38, 32, 42], e: [33, 41, 36, 42, 'x-'] },
 ];
 S.marcarSobrados = function (mapa) {
   const W = S.W, andar = new Uint8Array(W * S.H), esc = [], T = S.TILE;
@@ -457,7 +465,8 @@ S.TERRITORIOS = [
   Object.assign(C(S.DESM_L.cx, S.DESM_L.cy), { nome: 'Desmanche', icone: '🔧', r: 190, desc: '+$60 no cofre a cada 30 s e +20 de material' }),
 ];
 // casebres no campo (tiles absolutos no oeste; o leste é espelho)
-S.CASEBRES = [[18, 10], [30, 98], [4, 70], [5, 6], [40, 14], [14, 96], [22, 106]];
+// (4 deles ficavam em cima da estrada do anel; agora todos com 3 quadrados de folga de qualquer estrada)
+S.CASEBRES = [[20, 18], [30, 98], [29, 70], [5, 6], [40, 14], [5, 110], [40, 99]];
 S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- farm ----------------
 const Tp = (x, y) => ({ x: x * S.TILE + 20, y: y * S.TILE + 20 }); // tile absoluto
@@ -547,11 +556,11 @@ S.SPAWNS = (mapa) => {
 const espX = p => p.map(([x, y]) => [S.W - x, y]);
 S.CURVAS = (() => {
   // anel perimetral do mapa 200×120 + ramais norte (posto/lago) e sul (túnel)
-  const anel = { fechada: true, larg: 5, pts: [[28, 7], [50, 9.5], [72, 6], [100, 8], [128, 6], [150, 9.5], [172, 7], [186, 16], [190, 35], [187, 60], [190, 85], [186, 104], [172, 112], [150, 109], [128, 113], [100, 111], [72, 113], [50, 109], [28, 112], [14, 104], [10, 85], [13, 60], [10, 35], [14, 16]] };
+  const anel = { fechada: true, larg: 6, pts: [[28, 7], [50, 9.5], [72, 6], [100, 6], [128, 6], [150, 9.5], [172, 7], [186, 16], [194, 35], [195, 60], [194, 85], [186, 104], [172, 112], [150, 109], [128, 113], [100, 111], [72, 113], [50, 109], [28, 112], [14, 104], [6, 85], [5, 60], [6, 35], [14, 16]] };
   const lado = [
-    { larg: 5, pts: [[72, 34], [70, 26], [66, 18], [68, 11], [72, 7]] },          // liga cidade → anel norte
-    { larg: 4, pts: [[66, 90], [62, 96], [66, 104], [72, 104]] },                 // liga → túnel
-    { larg: 4, pts: [[66, 104], [62, 108], [68, 112]] },
+    { larg: 6, pts: [[72, 34], [70, 26], [66, 18], [68, 11], [72, 7]] },          // liga cidade → anel norte
+    { larg: 5, pts: [[66, 90], [62, 96], [66, 104], [72, 104]] },                 // liga → túnel
+    { larg: 5, pts: [[66, 104], [62, 108], [68, 112]] },
   ];
   return [anel, ...lado, ...lado.map(c => ({ larg: c.larg, pts: espX(c.pts) }))];
 })();
