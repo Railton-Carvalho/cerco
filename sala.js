@@ -7,7 +7,7 @@ let RAPIER = null;
 const fisicaPronta = process.env.CERCO_FISICA === 'antiga' ? Promise.resolve(null) : FIS.carregar().then(R => { RAPIER = R; if (!process.env.CERCO_QUIETO) console.log('  Física 3D (Rapier ' + R.version() + ') ligada.'); return R; }).catch(e => { console.log('  Rapier não carregou, usando a física antiga:', e.message); return null; });
 const T = S.TILE, W = S.W, H = S.H, DT = S.DT, R = S.R;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const HIST = 12; // 12 passos = 0,4 s de histórico de posição por jogador
+const HIST = 48; // 48 passos = 1,6 s de histórico de posição por jogador (ping + folga da tela + voo da bala)
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 const NOMES_BOTS = ['Zeca', 'Jão', 'Biel', 'Duda', 'Kiko', 'Tonho', 'Lelê', 'Juca', 'Tatá', 'Nino', 'Bebeto', 'Quinho'];
 const AGENDA = [['carro', 100, 240], ['drop', 200, 300], ['banco', 290, 360], ['lendaria', 150, 240], ['carga', 230, 300]]; // [evento, primeira vez, repete a cada] (s)
@@ -310,11 +310,11 @@ class Sala {
     p.bloom = Math.min(0.03, p.bloom + a.coice * 0.18); p.ultTiroT = this.t;
 // quantos passos voltar no tempo: o que você vê está atrasado pela ida+volta do ping (o retrato veio e o
     // tiro foi) + ~70 ms de suavização da tela. Limite de 0,33 s para não premiar quem tem internet muito ruim.
-    const rtt = p.ws && p.ws.rtt ? p.ws.rtt : 0, atraso = p.bot ? 0 : Math.max(0, Math.min(HIST - 2, Math.round((rtt + 70) / (DT * 1000))));
+    const rtt = p.ws && p.ws.rtt ? p.ws.rtt : 0, folga = p.folga != null ? p.folga : 100, atraso = p.bot ? 0 : Math.max(0, Math.min(HIST - 3, Math.round((rtt + folga) / (DT * 1000))));
     for (let i = 0; i < a.balas; i++) {
       const yaw = p.ang + gauss() * disp, pt = p.pitch + gauss() * disp * 0.7;
       const cp = Math.cos(pt);
-      this.balas.push({ x: p.x + Math.cos(yaw) * 16, y: p.y + Math.sin(yaw) * 16, z: ez, vx: cp * Math.cos(yaw) * a.vel, vy: cp * Math.sin(yaw) * a.vel, vz: Math.sin(pt) * a.vel, dono: p.id, team: p.team, dmg, arma: s.id, rest: a.alc, carro: p.carro, vidro: -1, atraso, rh: (R + (S.ARMAS[s.id].cat === 'sniper' ? 3 : 8)) ** 2 }); // rh: raio de acerto (as outras armas grudam mais no corpo)
+      this.balas.push({ x: p.x + Math.cos(yaw) * 16, y: p.y + Math.sin(yaw) * 16, z: ez, vx: cp * Math.cos(yaw) * a.vel, vy: cp * Math.sin(yaw) * a.vel, vz: Math.sin(pt) * a.vel, dono: p.id, team: p.team, dmg, arma: s.id, rest: a.alc, carro: p.carro, vidro: -1, atraso, nt: this.nTicks || 0, lag: !p.bot, rh: (R + (S.ARMAS[s.id].cat === 'sniper' ? 3 : 8)) ** 2 }); // rh: raio de acerto (as outras armas grudam mais no corpo)
     }
     this.fx({ k: 'tiro', id: p.id, x: Math.round(p.x), y: Math.round(p.y), z: Math.round(ez), a: +p.ang.toFixed(3), p: +p.pitch.toFixed(3), w: s.id });
     if (s.p === 0) this.recarregar(p);
@@ -584,7 +584,10 @@ class Sala {
           // A bala acerta se pegar o alvo onde ele está AGORA ou onde ele estava na tela de quem atirou.
           let qx = q.x, qy = q.y, qz = this.alt(q) + q.z, ok = (qx - b.x) ** 2 + (qy - b.y) ** 2 <= (b.rh || (R + 3) ** 2);
           // confere o passo estimado e os vizinhos (±33 ms): a estimativa do ping nunca é exata
-          if (!ok && b.atraso && q.hist) for (let dk = -1; dk <= 1 && !ok; dk++) { const k = ((q.histI - b.atraso + dk) % HIST + HIST) % HIST; qx = q.hist[k * 3]; qy = q.hist[k * 3 + 1]; qz = q.hist[k * 3 + 2]; ok = qx !== 0 && (qx - b.x) ** 2 + (qy - b.y) ** 2 <= (b.rh || (R + 3) ** 2); }
+          // a bala é lenta (~100 m/s): enquanto voa, o alvo correndo já saiu do lugar. Conta o alvo onde ele estava na tela
+          // de quem atirou NO CLIQUE (ping + folga + tempo de voo), como jogo de tiro. Bots ficam só com a posição atual.
+          const volta = b.lag ? b.atraso + ((this.nTicks || 0) - (b.nt || 0)) : 0;
+          if (!ok && b.lag && q.hist && volta < HIST - 3) for (let dk = -2; dk <= 2 && !ok; dk++) { const k = ((q.histI - volta + dk) % HIST + HIST) % HIST; qx = q.hist[k * 3]; qy = q.hist[k * 3 + 1]; qz = q.hist[k * 3 + 2]; ok = qx !== 0 && (qx - b.x) ** 2 + (qy - b.y) ** 2 <= (b.rh || (R + 3) ** 2); }
           if (!ok) continue;
           const zz = b.z - qz, alt = S.alturaCorpo(q.agach);
           if (zz < -2 || zz > alt + 4) continue;
@@ -666,7 +669,7 @@ class Sala {
     tt.mun--; tt.prox = this.t + 1 / cfg.cadencia;
     const yaw = tt.yaw + gauss() * cfg.disp, pt = tt.pitch + gauss() * cfg.disp * 0.7, cp = Math.cos(pt);
     const ox = tt.x + Math.cos(tt.yaw) * 24, oy = tt.y + Math.sin(tt.yaw) * 24;
-    this.balas.push({ x: ox, y: oy, z: z0, vx: cp * Math.cos(yaw) * TT.vel, vy: cp * Math.sin(yaw) * TT.vel, vz: Math.sin(pt) * TT.vel, dono: tt.dono, team: tt.team, dmg: cfg.dano, arma: 'torreta', rest: cfg.alcance, carro: 0, vidro: -1, atraso: 0, rh: (R + 6) ** 2 });
+    this.balas.push({ x: ox, y: oy, z: z0, vx: cp * Math.cos(yaw) * TT.vel, vy: cp * Math.sin(yaw) * TT.vel, vz: Math.sin(pt) * TT.vel, dono: tt.dono, team: tt.team, dmg: cfg.dano, arma: 'torreta', rest: cfg.alcance, carro: 0, vidro: -1, atraso: 0, nt: this.nTicks || 0, lag: true, rh: (R + 6) ** 2 });
     this.fx({ k: 'tiroT', id: tt.id, x: Math.round(ox), y: Math.round(oy), z: Math.round(z0), a: +tt.yaw.toFixed(3), p: +tt.pitch.toFixed(3), m: modo === 'manual' ? 1 : 0 });
   }
   atualizarTorretas() {
@@ -1526,7 +1529,7 @@ class Sala {
   // ---------------- laço ----------------
   tick() {
     if (this.estado !== 'jogo') return;
-    this.t += DT; this.mundo.tempo += DT; const t = this.t;
+    this.t += DT; this.mundo.tempo += DT; const t = this.t; this.nTicks = (this.nTicks || 0) + 1;
     if (!this.avisouPrep && t >= S.PREP) { this.avisouPrep = true; this.fx({ k: 'msg', txt: '⚔️ A GUERRA COMEÇOU! As bases estão abertas', big: 1 }); }
     this.atualizarEventos();
     if (this.estado !== 'jogo') return;
@@ -1692,6 +1695,8 @@ class Sala {
           p.inp = { mx: 0, my: 0, f: !!m.f };
           return;
         }
+        // folga de interpolação que a tela de quem atira está usando agora (ms): entra na compensação de atraso
+        if (typeof m.fg === 'number' && isFinite(m.fg)) p.folga = Math.max(0, Math.min(400, m.fg));
         p.inp = { mx: n(m.mx), my: n(m.my), corre: !!m.corre, agacha: !!m.agacha, pula: !!m.pula, ads: !!m.ads, f: !!m.f, e: !!m.e, ca: n(m.ca), cv: n(m.cv), cf: !!m.cf };
         if (typeof m.a === 'number' && isFinite(m.a)) p.ang = m.a;
         if (typeof m.pt === 'number' && isFinite(m.pt)) p.pitch = Math.max(-1.3, Math.min(1.3, m.pt));

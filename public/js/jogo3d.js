@@ -105,6 +105,9 @@ setInterval(() => {
   const e = entradas();
   const meP = J.ultimo && J.ultimo.P.find(p => p[0] === J.meuId);
   if (meP && meP[15] && J.eu && J.eu.assento === 0) { e.mx = e.my = 0; e.pula = false; } else { e.ca = e.cv = 0; e.cf = false; }
+  // fg: folga de interpolação desta tela (ms). O servidor volta no tempo ping + fg para conferir o acerto: assim
+  // o tiro pega onde você VIU o inimigo, mesmo ele correndo (antes o servidor supunha 70 ms fixos e errava)
+  e.fg = Math.round((J.folga != null ? J.folga : 0.07) * 1000);
   J.enviar(Object.assign(ctlTorre ? { t: 'in', a: +yaw.toFixed(3), pt: +(-pitch).toFixed(3) } : { t: 'in', a: +angMira.toFixed(3), pt: +pitchMira.toFixed(3) }, e));
   if (J.obra && mouse.esq && J.travado) { const [tx, ty] = tileMira(), i = ty * S.W + tx; if (i !== ultimoTileObra) { ultimoTileObra = i; construir(); } } else ultimoTileObra = -1;
 }, 33);

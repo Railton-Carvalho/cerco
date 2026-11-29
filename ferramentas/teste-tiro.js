@@ -47,6 +47,38 @@ const corredorEO = (mapa, n = 28) => {
   const hp0 = b.hp; s.atirar(a); for (let i = 0; i < 10; i++) s.atualizarBalas();
   ok(b.hp < hp0, `alvo correndo, atirador com ping 150 ms mirando onde via: ${b.hp < hp0 ? 'acertou' : 'errou'}`);
 }
+// 3b) inimigo CORRENDO de lado, com ping e folga de interpolação reais da tela (100 a 300 ms): o atirador mira
+// exatamente onde a tela dele mostrava o inimigo. Antes o servidor supunha 70 ms fixos de folga e a bala passava atrás.
+{
+  // faixa larga e plana (o alvo corre de lado e não pode bater em parede)
+  const faixa = mapa => { const livre = (x, y) => !mapa.solid[S.I(x, y)] && !(mapa.andar && mapa.andar[S.I(x, y)]) && mapa.floor[S.I(x, y)] !== S.CHAO.AGUA;
+    for (let y = 10; y < S.H - 10; y++) for (let x = 8; x < S.W - 40; x++) { let bom = true; const h0 = S.alturaEm(mapa, x * T + 20, y * T + 20);
+      for (let k = 0; k <= 18 && bom; k++) for (let dy = -5; dy <= 5; dy++) if (!livre(x + k, y + dy) || Math.abs(S.alturaEm(mapa, (x + k) * T + 20, (y + dy) * T + 20) - h0) > 3) { bom = false; break; }
+      if (bom) return [x, y]; } return [10, 10]; };
+  const caso = (rtt, folga, comComp, arma = 'sniper') => {
+    let acertos = 0;
+    for (let rep = 0; rep < 8; rep++) {
+      const [s, a, b] = nova();
+      const [tx, ty] = faixa(s.mapa);
+      a.ws = { rtt, send() {} }; a.folga = folga; a.x = tx * T + 20; a.y = ty * T + 20; a.inp = {};
+      b.x = a.x + 600; b.y = a.y - 190; b.hp = 10000; b.eq = { colete: null, capacete: null }; b.cls = 'atirador';
+      a.inv[0] = S.novaArma(arma, 0); a.sel = 0;
+      const pas = []; for (let i = 0; i < 20 + rep; i++) { b.inp = { my: 1, corre: true }; a.inp = {}; s.tick(); pas.push({ x: b.x, y: b.y, z: s.alt(b) + b.z }); }
+      // onde a tela do atirador mostrava o inimigo quando ele clicou: ping + folga atrás (entre dois passos)
+      const d = (rtt + folga) / (S.DT * 1000), i0 = pas.length - 1 - Math.floor(d), i1 = Math.max(0, i0 - 1), k = d - Math.floor(d);
+      const vx = pas[i0].x + (pas[i1].x - pas[i0].x) * k, vy = pas[i0].y + (pas[i1].y - pas[i0].y) * k;
+      const olho = s.alt(a) + a.z + S.alturaOlho(false, false), dist = Math.hypot(vx - a.x, vy - a.y);
+      a.ang = Math.atan2(vy - a.y, vx - a.x); a.pitch = Math.atan2(pas[i0].z + 40 - olho, dist); a.proxTiro = 0; a.ultTiroT = -9; a.bloom = 0; a.inp = { ads: true }; a.agach = true;
+      const hp0 = b.hp; s.atirar(a); if (!comComp) for (const bl of s.balas) bl.lag = false; for (let i = 0; i < 12; i++) { b.inp = { my: 1, corre: true }; a.inp = {}; s.tick(); }
+      if (b.hp < hp0) acertos++;
+    }
+    return acertos;
+  };
+  for (const [rtt, folga, arma] of [[40, 100, 'sniper'], [150, 200, 'sniper'], [250, 300, 'sniper'], [150, 200, 'rifle'], [150, 200, 'smg']]) {
+    const novo = caso(rtt, folga, true, arma), velho = caso(rtt, folga, false, arma);
+    ok(novo >= 7, `${S.ITENS[arma].nome}: inimigo correndo, ping ${rtt} ms + folga ${folga} ms: ${novo}/8 acertos (sem a compensação: ${velho}/8)`);
+  }
+}
 // 4) árvore: bala passa do lado do tronco (dentro do quadrado antigo) e acerta o alvo
 {
   const [s, a, b] = nova(); const m = s.mapa;
