@@ -382,10 +382,10 @@ function alcanceBala(x, y, z, dx, dy, dz, max, quem) {
     if (bz < 0) return d;
     const tx = Math.floor(bx / 40), ty = Math.floor(by / 40); if (tx < 0 || ty < 0 || tx >= S.W || ty >= S.H) return d;
     const s = sl[ty * S.W + tx], an = J.mapa.andar ? J.mapa.andar[ty * S.W + tx] : 0, al = an === 4 ? 2 : 1;
-    if ((an === 1 || an === 3) && Math.abs(bz - S.LAJE) < Math.abs(dz) * 10 + 2) return d; // laje do sobrado
+    if ((an === 1 || an === 3 || an === 6) && Math.abs(bz - S.LAJE) < Math.abs(dz) * 10 + 2) return d; // laje do sobrado/terraço
     if (an === 3 && !s && bz > S.LAJE) return d;
     const zj = al === 2 && bz >= S.LAJE ? bz - S.LAJE : bz;
-    if (s && s !== 7 && s !== 8 && bz < 150 * al) { if (s === 6 && bz < 110 && (bx - tx * 40 - 20) ** 2 + (by - ty * 40 - 20) ** 2 < (S.TRONCO + 2) ** 2 || s === 1 && bz < S.ALT[1] * al || (s === 2 || s === 3) && bz < 83 || s === 4 && bz < 30 || s === 5 && (zj < 33 || zj > 70) && bz < S.ALT[5] * al) return d; }
+    if (s && s !== 7 && s !== 8 && bz < 150 * al) { if (s === 6 && bz < 110 && (bx - tx * 40 - 20) ** 2 + (by - ty * 40 - 20) ** 2 < (S.TRONCO + 2) ** 2 || s === 1 && bz < S.ALT[1] * al || (s === 2 || s === 3) && bz < 83 || s === 4 && bz < 30 || s === 5 && (zj < S.JANELA[0] || zj > S.JANELA[1]) && bz < S.ALT[5] * al) return d; }
     for (const p of listaAtual) { if (!p.vivo || p.id === quem || p.carro) continue; if ((p.x - bx) ** 2 + (p.y - by) ** 2 < 289 && bzA - S.alturaEm(J.mapa, p.x, p.y) - p.z > -2 && bzA - S.alturaEm(J.mapa, p.x, p.y) - p.z < S.alturaCorpo(p.fl & 1) + 4) return d; }
     for (const v of carrosAtual) { if (v.morto || bz > 52) continue; const ex = bx - v.x, ey = by - v.y, ca = Math.cos(v.ang), sa = Math.sin(v.ang); if (Math.abs(ex * ca + ey * sa) < 72 && Math.abs(-ex * sa + ey * ca) < 33) { const q = listaAtual.find(pp => pp.id === quem); if (!q || q.carro !== v.id) return d; } }
   }
@@ -521,7 +521,7 @@ function laco(agora) {
       if (!pred || Math.hypot(me[1] - pred.x, me[2] - pred.y) > 100) { pred = { id: 'eu', x: me[1], y: me[2], z: me[3], vx: 0, vy: 0, vz: 0, chao: true, est: 100, team: meuTime, agach: false }; }
       ultimoInicio = J.snaps[0];
     }
-    pred.mult = S.mult(me[13], me[10], !!(me[14] & 16), J.eu && J.eu.acao && J.eu.acao !== 'roubo' && me[12] >= 0, !!(J.eu && J.eu.adr > 0), !!(S.ARMAS[me[11]] && S.ARMAS[me[11]].pesada)) * (me[14] & 2048 ? 0.8 : 1);
+    pred.mult = S.mult(me[13], me[10], !!(me[14] & 16), J.eu && J.eu.acao && J.eu.acao !== 'roubo' && me[12] >= 0, !!(J.eu && J.eu.adr > 0), !!(S.ARMAS[me[11]] && S.ARMAS[me[11]].pesada)) * (me[14] & 2048 ? 0.8 : 1) * (me[14] & 4096 ? S.VEL.escolta : 1);
     pred.est = J.eu && J.eu.sta != null ? J.eu.sta : 100;
     const noChaoAntes = pred.chao;
     // mesma física do servidor: Rapier (3D) quando a sala usa, senão a antiga
@@ -651,9 +651,11 @@ function laco(agora) {
       camera.position.set(px(mx), altOlho + bobY - (vm.pouso || 0) * 0.08, px(my)); olho = camera.position.clone();
     } else {
       const piv = new T3.Vector3(px(mx), altOlho + 0.05, px(my));
-      const D = J.cfg.camDist;
-      distCam = lerp(distCam, mirando ? D * 0.5 : agach ? D * 0.82 : D, Math.min(1, dt * 10));
-      const ombro = piv.clone().addScaledVector(lado, (mirando ? 0.5 : 0.6) * (J.cfg.camLado || 1));
+      // dentro de casa a câmera chega mais perto e mais para o ombro (não fica brigando com parede e teto)
+      const tI = Math.floor(my / S.TILE) * S.W + Math.floor(mx / S.TILE), fI = J.mapa.floor[tI], dentroCasa = fI === S.CHAO.CASA || fI === S.CHAO.BANCO;
+      const D = J.cfg.camDist * (dentroCasa ? 0.62 : 1);
+      distCam = lerp(distCam, mirando ? D * 0.5 : agach ? D * 0.82 : D, Math.min(1, dt * (dentroCasa ? 6 : 10)));
+      const ombro = piv.clone().addScaledVector(lado, (mirando ? 0.5 : dentroCasa ? 0.45 : 0.6) * (J.cfg.camLado || 1));
       const des = ombro.clone().addScaledVector(look, -distCam).add(new T3.Vector3(0, 0.12, 0));
       camera.position.copy(ombro).lerp(des, livreAte(ombro, des)); olho = piv;
     }

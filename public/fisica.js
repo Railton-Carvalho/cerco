@@ -58,7 +58,7 @@ F.criar = function (RAPIER, S, mapa) {
     const tx = i % W, ty = (i / W) | 0, [chao, topo] = altCanto(tx, ty), pe = chao - 0.5, A = h => topo + h * E;
     const novos = [];
     // sobrados (2 andares): laje em cima, porta que vira parede no andar de cima, paredes até o teto
-    if (an === 1 || (an === 3 && !s)) novos.push(caixa(tx, ty, A(LAJE - ESP), A(LAJE), grupo(B.CENARIO, TUDO), i));
+    if (an === 1 || an === 6 || (an === 3 && !s)) novos.push(caixa(tx, ty, A(LAJE - ESP), A(LAJE), grupo(B.CENARIO, TUDO), i));
     if (an === 3 && !s) novos.push(caixa(tx, ty, A(LAJE), A(LAJE + S.ALT[1]), grupo(B.CENARIO, TUDO), i));
     if (an === 4 && (s === 1 || s === 5)) {
       if (s === 5) { // janelas nos dois andares

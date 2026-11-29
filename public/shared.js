@@ -20,7 +20,9 @@ S.NOMES_TIMES = ['Tubarões', 'Escorpiões'];
 // tipos de sólido: 0 livre, 1 parede do mapa, 2 parede construída, 3 porta construída, 4 baixo (sacos, bomba de gasolina: dá para pular), 5 janela
 // alturas em px (1 px = 3 cm)
 S.ALT = { 1: 120, 2: 83, 3: 83, 4: 30, 5: 120, 6: 110, 7: 0 };  // 6 árvore, 7 água
-S.JANELA = [33, 70];  // a bala passa pela janela entre 1,0 m e 2,1 m
+S.JANELA = [30, 78];  // a bala passa pela janela entre 0,9 m e 2,34 m (dá para atirar em pé e agachado)
+// ~40% das janelas ficam abertas (sem vidro): sorteio fixo pelo quadrado, igual no servidor e no navegador
+S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 2;
 // chão: 0 grama, 1 rua, 2 casa, 3 base Tubarões, 4 base Escorpiões, 5 banco, 6 calçada, 7 posto, 8 desmanche, 9 garagem, 10 terra
 S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, POSTO: 7, DESMANCHE: 8, GARAGEM: 9, TERRA: 10, AGUA: 11, AREIA: 12, TUNEL: 13 };
 
@@ -321,7 +323,8 @@ S.criarMapa = function () {
   return mapa;
 };
 // ---------------- sobrados: prédios de 2 andares com escada ----------------
-// andar[i]: 1 = laje do 2º andar (piso de cima), 2 = escada, 3 = porta (no andar de cima vira parede), 4 = parede/janela alta (2 andares)
+// andar[i]: 1 = laje do 2º andar (piso de cima), 2 = escada, 3 = porta (no andar de cima vira parede), 4 = parede/janela alta (2 andares),
+//          5 = parede de casa com terraço (dá para andar por cima), 6 = porta de casa com terraço (laje por cima)
 S.LAJE = 120; // altura do piso de cima (px) = altura de um andar (3,6 m)
 // [prédio x0, y0, x1, y1] e [escada x0, y0, x1, y1, sobe para: 'x+','x-','y+','y-'] em coordenadas da cidade (o lado direito é o espelho)
 S.SOBRADOS = [
@@ -335,6 +338,11 @@ S.SOBRADOS = [
   { r: [12, 11, 19, 16], e: [14, 14, 17, 15, 'x+'] },
   { r: [3, 47, 10, 52], e: [5, 50, 8, 51, 'x+'] },
   { r: [12, 47, 19, 52], e: [14, 48, 17, 49, 'x+'] },
+];
+// casas térreas com terraço: telhado plano onde dá para subir por uma escada de fora (bom para sniper)
+S.TERRACOS = [
+  { r: [28, 19, 31, 22], e: [32, 21, 35, 22, 'x-'] },
+  { r: [28, 42, 31, 46], e: [32, 45, 35, 46, 'x-'] },
 ];
 S.marcarSobrados = function (mapa) {
   const W = S.W, andar = new Uint8Array(W * S.H), esc = [], T = S.TILE;
@@ -353,6 +361,19 @@ S.marcarSobrados = function (mapa) {
     for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) andar[y * W + x] = 2;
     esc.push({ x0: ex0 * T, y0: ey0 * T, x1: (ex1 + 1) * T, y1: (ey1 + 1) * T, dir, tx0: ex0, ty0: ey0, tx1: ex1, ty1: ey1 });
   }
+  for (const tc of S.TERRACOS) for (const lado of [0, 1]) {
+    const X = x => lado ? S.espelho(S.OX + x) : S.OX + x, Y = y => S.OY + y;
+    const [a, b, c, d] = tc.r, x0 = Math.min(X(a), X(c)), x1 = Math.max(X(a), X(c)), y0 = Y(b), y1 = Y(d);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x, s = mapa.solid[i], bordaP = x === x0 || x === x1 || y === y0 || y === y1;
+      andar[i] = (s === 1 || s === 5) ? 5 : bordaP ? 6 : 1;
+    }
+    let [ea, eb, ec, ed, dir] = tc.e;
+    if (lado && dir[0] === 'x') dir = dir === 'x+' ? 'x-' : 'x+';
+    const ex0 = Math.min(X(ea), X(ec)), ex1 = Math.max(X(ea), X(ec)), ey0 = Y(eb), ey1 = Y(ed);
+    for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) if (!mapa.solid[y * W + x]) andar[y * W + x] = 2;
+    esc.push({ x0: ex0 * T, y0: ey0 * T, x1: (ex1 + 1) * T, y1: (ey1 + 1) * T, dir, tx0: ex0, ty0: ey0, tx1: ex1, ty1: ey1, fora: 1 });
+  }
   mapa.andar = andar; mapa.esc = esc;
 };
 // altura da escada (px acima do chão) num ponto: 0 no pé, S.LAJE no alto
@@ -368,7 +389,7 @@ S.pisoEm = function (mapa, x, y, z) {
   if (!mapa.andar) return 0;
   const tx = Math.floor(x / S.TILE), ty = Math.floor(y / S.TILE); if (tx < 0 || ty < 0 || tx >= S.W || ty >= S.H) return 0;
   const a = mapa.andar[ty * S.W + tx];
-  if (a === 1) return z >= S.LAJE - 16 ? S.LAJE : 0;
+  if (a === 1 || a === 5 || a === 6) return z >= S.LAJE - 16 ? S.LAJE : 0;
   if (a === 2) { const r = S.rampaEm(mapa, x, y); return z >= r - 46 ? r : 0; }
   return 0;
 };
@@ -395,7 +416,7 @@ S.TERRITORIOS = [
 ];
 // casebres no campo (tiles absolutos no oeste; o leste é espelho)
 S.CASEBRES = [[18, 10], [30, 98], [4, 70], [5, 6], [40, 14], [14, 96], [22, 106]];
-S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
+S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- farm ----------------
 const Tp = (x, y) => ({ x: x * S.TILE + 20, y: y * S.TILE + 20 }); // tile absoluto
 // pontos de spawn raro: ~65% praça/entorno, ~35% secundários (túnel, lago, morros)
@@ -514,7 +535,11 @@ S.MORROS = (() => { const l = [[24, 24, 12, 9.5], [30, 92, 12, 9], [48, 9, 10, 6
 // morrinhos baixos na praça e faixas verdes em volta da cidade
 S.MORROS_BAIXOS = (() => { const l = [[86, 50, 4, 2.1], [86, 68, 4, 2.1], [92, 48, 3, 1.6], [92, 70, 3, 1.6], [48, 24, 5, 2.6], [72, 94, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // túnel no vale sul
-S.TUNEL = { x0: 60, x1: S.W - 60, y0: 102, rampa: 14, fundo: -3.5 };
+S.TUNEL = { x0: 60, x1: S.W - 60, y0: 102, rampa: 14, fundo: -3.5, morro: 2.0 };
+// trecho coberto (quadrados) e paredes de contenção: as duas fileiras de muro de ponta a ponta
+S.TUNEL.c0 = S.TUNEL.x0 + S.TUNEL.rampa; S.TUNEL.c1 = S.TUNEL.x1 - S.TUNEL.rampa - 1;
+S.TUNEL.p0 = S.TUNEL.x0 + 4; S.TUNEL.p1 = S.TUNEL.x1 - 4;
+S.tunelParede = (x, y) => (y === S.TUNEL.y0 - 1 || y === S.TUNEL.y0 + 4) && x >= S.TUNEL.p0 && x <= S.TUNEL.p1;
 S.calcularAlturas = function (mapa) {
   const W = S.W, H = S.H, alt = new Float32Array((W + 1) * (H + 1)), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // distância (em tiles) até qualquer coisa que não seja grama/terra/árvore
@@ -542,12 +567,22 @@ S.calcularAlturas = function (mapa) {
     if (gramaLonge) { let hb = 0; for (const [mx, my, r, a] of S.MORROS_BAIXOS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) hb += a * (0.5 + 0.5 * Math.cos(Math.PI * d)); } if (hb) { let g = 99; for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) g = Math.min(g, gramaLonge[y * W + x]); } h += hb * sm(0.5, 2.5, g); } }
     // bases e casebres em chão plano (com borda suave)
     for (const [a, b, c, d] of S.PLANOS) { const dd = Math.max(a - cx, cx - c - 1, b - cy, cy - d - 1, 0); h *= sm(0, 4, dd); }
-    // túnel no fundo de um vale: ladeiras descem das duas pontas e o meio fica 3,5 m abaixo do chão
-    const tY = S.TUNEL.y0;
-    if (cy >= tY - 4 && cy <= tY + 8 && cx >= S.TUNEL.x0 - 2 && cx <= S.TUNEL.x1 + 2) {
-      const fx = sm(S.TUNEL.x0, S.TUNEL.x0 + S.TUNEL.rampa, cx) * sm(S.TUNEL.x1, S.TUNEL.x1 - S.TUNEL.rampa, cx);
-      const fy = cy < tY + 2 ? sm(tY - 3, tY - 1, cy) : sm(tY + 7, tY + 3, cy);
-      h = h * (1 - fy) + S.TUNEL.fundo * fx * fy;
+    // túnel: a pista desce em rampa entre dois muros de contenção e o meio fica 3,5 m abaixo do chão.
+    // Por fora dos muros o chão fica no nível, e sobre o trecho coberto sobe um morro (a terra em cima do túnel).
+    const tY = S.TUNEL.y0, TU = S.TUNEL;
+    if (cy >= tY - 7 && cy <= tY + 8 && cx >= TU.x0 - 2 && cx <= TU.x1 + 2) {
+      const fx = sm(TU.x0, TU.x0 + TU.rampa, cx) * sm(TU.x1, TU.x1 - TU.rampa, cx);
+      const entreMuros = cx >= TU.p0 && cx <= TU.p1 + 1;
+      if (entreMuros && cy >= tY && cy <= tY + 4) h = TU.fundo * fx; // pista (vértices entre os muros)
+      else if (entreMuros) {
+        // morro por cima: cheio no trecho coberto, morrendo 3 quadrados depois das bocas; ao sul acaba antes da avenida
+        const mx = sm(TU.c0 - 3, TU.c0, cx) * sm(TU.c1 + 4, TU.c1 + 1, cx);
+        const d = cy < tY ? tY - 1 - cy : cy - (tY + 5), perfil = cy < tY ? [1, 0.95, 0.8, 0.55, 0.3, 0.1][d] || 0 : [1, 0.5][d] || 0;
+        h = Math.max(h * (1 - perfil * mx), TU.morro * perfil * mx);
+      } else {
+        const fy = cy < tY + 2 ? sm(tY - 3, tY - 1, cy) : sm(tY + 7, tY + 3, cy);
+        h = h * (1 - fy) + TU.fundo * fx * fy;
+      }
     }
     const lg = S.lagoForma(cx, cy); if (lg < 1.25) h = Math.min(h, -1.4 * sm(1.25, 0.55, lg));
     alt[cy * (W + 1) + cx] = h;
@@ -556,8 +591,11 @@ S.calcularAlturas = function (mapa) {
   // aproximam um pouco de cada vez (o alto desce, o baixo sobe), até ficar no limite. "fixo" = não mexe (ruas).
   const limitarEncostas = (fixo) => {
     const lim = Math.tan(40 * Math.PI / 180) * S.TILE * S.ESC, limD = lim * Math.SQRT2, N = W + 1;
+    // o muro do túnel separa a pista do morro: ali o degrau é de propósito (fica escondido dentro do muro)
+    const TU = S.TUNEL, ladoTunel = (k) => { const cx = k % N, cy = (k / N) | 0; if (cx < TU.p0 || cx > TU.p1 + 1 || cy < TU.y0 - 1 || cy > TU.y0 + 5) return 0; return cy >= TU.y0 && cy <= TU.y0 + 4 ? 1 : 2; };
     const aplicar = (k, v, lv) => {
       const d = alt[k] - alt[v], ex = Math.abs(d) - lv; if (ex <= 0.001) return false;
+      const lk = ladoTunel(k), lv2 = ladoTunel(v); if (lk && lv2 && lk !== lv2) return false;
       const fk = fixo && fixo[k], fv = fixo && fixo[v]; if (fk && fv) return false;
       const c = ex * Math.sign(d) * (fk || fv ? 1 : 0.5);
       if (!fk) alt[k] -= c; if (!fv) alt[v] += c; return true;
@@ -617,6 +655,7 @@ S.bloqueia = function (mapa, i, team, z) {
     if (a === 2) { const tx = i % S.W, ty = (i / S.W) | 0, r = S.rampaEm(mapa, (tx + 0.5) * S.TILE, (ty + 0.5) * S.TILE); if (z < r - 46) return true; }
   }
   if (s === 0) return mapa.prep && S.baseInimiga(mapa, i, team);
+  if (mapa.andar && mapa.andar[i] === 5 && z >= S.LAJE - 16) return false; // em cima do terraço, a parede é chão
   if (s === 4) return z < 28;
   if (s === 3) return mapa.tTeam[i] !== team;
   return true;
@@ -646,7 +685,7 @@ S.empurrarArvores = function (mapa, p, r = S.R) {
     const vn = (p.vx || 0) * nx + (p.vy || 0) * ny; if (vn < 0) { p.vx -= vn * nx; p.vy -= vn * ny; }
   }
 };
-S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35 };
+S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55 }; // escolta: multiplicador de quem leva um preso pelo braço
 // multiplicador de velocidade: classe, peso do dinheiro, curando, segurando E
 S.mult = (cls, cash, curando, lento, adren, pesada) => (cls === 'assaltante' ? 1.06 : 1) * (1 - Math.min(0.25, cash / (cls === 'assaltante' ? 9000 : 6000))) * (curando ? 0.5 : 1) * (lento ? 0.45 : 1) * (adren ? S.ADREN.vel : 1) * (pesada ? 0.88 : 1);
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;

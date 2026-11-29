@@ -161,7 +161,9 @@ class Sala {
     this.sortearCaixas();
     this.carros = S.SPAWN_CARROS.map((s, i) => this.novoCarro(i + 1, s));
     this.forte = null; this.drop = null; this.banco = { ativo: false, prog: [0, 0], fim: 0 };
-    this.agenda = AGENDA.map(([k, a, r]) => ({ k, t: a, r }));
+    // a agenda não é sempre igual: a 1ª vez de cada evento varia ±20% e cada repetição ±25%
+    this.agenda = AGENDA.map(([k, a, r]) => ({ k, t: a * (0.8 + Math.random() * 0.4), r }));
+    this.ultimoDrop = -1; this.ultimaAvenida = -1;
     this.proxRenda = 30; this.alertas = [-99, -99]; this.avisouPrep = false; this.celaAberta = [0, 0];
     for (const tm of [0, 1]) for (const i of S.CELAS[tm].grade) this.mapa.solid[i] = 8;
     if (this.fis) { try { this.fis.mundo.free(); } catch (e) { } this.fis = null; }
@@ -190,11 +192,23 @@ class Sala {
   // casa = true: a caixa vai para dentro de uma casa (às vezes no 2º andar do sobrado)
   novaPosCaixa(c, outras, casa) {
     c.z = 0;
+    // equilíbrio: a caixa nasce no lado do mapa (oeste/leste) que tem menos caixas, longe de quem está vivo
+    // (não brota na cara de ninguém) e longe de onde estava antes
+    const ant = c.x != null ? { x: c.x, y: c.y } : null, meio = S.MW / 2;
+    let oeste = 0, leste = 0; for (const o of outras) if (o !== c && !(o.volta > this.t)) { if (o.x < meio) oeste++; else leste++; }
+    const lado = oeste === leste ? 0 : oeste < leste ? -1 : 1, vivos = this.naPartida().filter(q => q.vivo);
+    const ok = (x, y, n) => {
+      if (n < 250 && lado && (lado < 0 ? x >= meio : x < meio)) return false;
+      if (n < 400 && vivos.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 < 400 * 400)) return false;
+      if (n < 500 && ant && (ant.x - x) ** 2 + (ant.y - y) ** 2 < 650 * 650) return false;
+      return true;
+    };
     if (casa) {
       const l = this.casasLivres(), m = this.mapa;
       for (let n = 0; n < 300 && l.length; n++) {
         const i = l[Math.floor(Math.random() * l.length)], x = (i % W) * T + 20, y = ((i / W) | 0) * T + 20, z = m.andar && m.andar[i] === 1 && Math.random() < 0.5 ? S.LAJE : 0;
         const minD = n < 200 ? 200 : 90; // ~6 m entre caixas da mesma casa
+        if (!ok(x, y, n)) continue;
         if (outras.some(o => o !== c && (o.z || 0) === z && (o.x - x) ** 2 + (o.y - y) ** 2 < minD * minD)) continue;
         const tx = i % W, ty = (i / W) | 0;
         c.x = x; c.y = y; c.z = z; c.fora = tx < S.OX || tx >= S.OX + S.TW || ty < S.OY || ty >= S.OY + S.TH ? 1 : 0; return;
@@ -205,6 +219,7 @@ class Sala {
       if (!this.lugarLivreCaixa(tx, ty)) continue;
       // bem espalhadas: 15 m de distância de qualquer outra caixa (se não couber, aceita 10 m, depois 6 m)
       const x = tx * T + 20, y = ty * T + 20, minD = n < 450 ? 500 : n < 620 ? 330 : 200;
+      if (!ok(x, y, n)) continue;
       if (outras.some(o => o !== c && (o.x - x) ** 2 + (o.y - y) ** 2 < minD * minD)) continue;
       c.x = x; c.y = y; c.fora = tx < S.OX || tx >= S.OX + S.TW || ty < S.OY || ty >= S.OY + S.TH ? 1 : 0; return;
     }
@@ -478,7 +493,9 @@ class Sala {
     c.hp -= amt; c.dmg[donoId] = (c.dmg[donoId] || 0) + amt;
     this.missao(this.jogadores.get(donoId), 'carroforte', amt);
     if (c.hp <= 0) {
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; this.sacos.push({ id: this.nObj++, x: c.x + Math.cos(a) * 50, y: c.y + Math.sin(a) * 34, v: 250 }); }
+      // 5 a 8 sacos de valores diferentes, espalhados sem padrão (total ~$1300-1900)
+      const nS = 5 + Math.floor(Math.random() * 4), pesos = Array.from({ length: nS }, () => 0.6 + Math.random()), tot = pesos.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < nS; i++) { const a = i / nS * Math.PI * 2 + (Math.random() - 0.5) * 0.8, r = 35 + Math.random() * 45; this.sacos.push({ id: this.nObj++, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r * 0.75, v: Math.max(80, Math.round(c.grana * pesos[i] / tot / 10) * 10) }); }
       this.fx({ k: 'boom', x: Math.round(c.x), y: Math.round(c.y), grande: 1 });
       this.fx({ k: 'msg', txt: '💥 CARRO-FORTE EXPLODIDO! Corra pegar os sacos de dinheiro', big: 1 });
       for (const [id, d] of Object.entries(c.dmg)) { const p = this.jogadores.get(+id); if (p && d >= 150) this.xp(p, 30); }
@@ -535,7 +552,7 @@ class Sala {
         if (bz < 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(hc) }); morta = true; break; }
         const ti = S.I(Math.floor(b.x / T), Math.floor(b.y / T)), st = m.solid[ti], an = m.andar ? m.andar[ti] : 0;
         // laje do 2º andar: bala não atravessa o piso de cima (nem de baixo para cima)
-        if ((an === 1 || an === 3) && (zAnt - S.LAJE) * (bz - S.LAJE) <= 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; break; }
+        if ((an === 1 || an === 3 || an === 6) && (zAnt - S.LAJE) * (bz - S.LAJE) <= 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; break; }
         const alto = an === 4 ? 2 : 1; // parede de sobrado vai até o 2º andar
         if (st && bz < 150 * alto) {
           let bate = false;
@@ -544,7 +561,7 @@ class Sala {
           else if (st === 1) bate = bz < S.ALT[1] * alto || this.solidBase[ti] && ((ti % W) === 0 || (ti % W) === W - 1 || ti < W || ti >= W * (H - 1));
           else if (st === 2 || st === 3) bate = bz < S.ALT[2];
           else if (st === 4) bate = bz < S.ALT[4];
-          else if (st === 5) { const zj = alto === 2 && bz >= S.LAJE ? bz - S.LAJE : bz; bate = (zj < S.JANELA[0] || zj > S.JANELA[1]) && bz < S.ALT[5] * alto; if (!bate && b.vidro !== ti) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); } }
+          else if (st === 5) { const zj = alto === 2 && bz >= S.LAJE ? bz - S.LAJE : bz; bate = (zj < S.JANELA[0] || zj > S.JANELA[1]) && bz < S.ALT[5] * alto; if (!bate && b.vidro !== ti && !S.janelaAberta(ti)) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); } }
           if (bate) {
             if ((st === 2 || st === 3 || st === 4) && !this.solidBase[ti]) this.danoTile(ti, b.dmg * (b.arma === 'escopeta' ? 0.6 : 1), b.team, b.dono);
             this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) });
@@ -1029,20 +1046,37 @@ class Sala {
     }
   }
   // quanto mais longe da sua base, mais alto e fora da cidade, mais raro o que vem na caixa
+  // e melhora com o tempo de partida (até +0,25 aos 25 min): no fim as caixas valem mais
   sorteCaixa(p, c) {
     const minha = S.COFRES[p.team].x, lado = Math.min(1, Math.abs(c.x - minha) / (S.MW * 0.5));
-    return Math.max(0, Math.min(1, lado * 0.65 + Math.min(1, S.alturaEm(this.mapa, c.x, c.y) * S.ESC / 8) * 0.25 + (c.fora ? 0.2 : 0)));
+    return Math.max(0, Math.min(1, lado * 0.55 + Math.min(1, S.alturaEm(this.mapa, c.x, c.y) * S.ESC / 8) * 0.2 + (c.fora ? 0.15 : 0) + Math.min(0.25, this.t / 6000)));
+  }
+  // quantas caixas devem estar no mapa agora: muitas no começo (para todo mundo se equipar), menos com o tempo,
+  // e proporcional ao número de jogadores na partida
+  alvoCaixas() {
+    const N = this.caixas.length, nJog = this.naPartida().length;
+    const fase = this.t < S.PREP + 120 ? 1 : this.t < 900 ? 0.85 : 0.7;
+    return Math.max(8, Math.round(N * fase * Math.max(0.55, Math.min(1, nJog / 8))));
+  }
+  // tempo até a caixa voltar: 40-70 s, mais demorado se já tem caixa demais no mapa, mais rápido se tem pouca
+  voltaCaixa() {
+    const ativas = this.caixas.filter(o => !(o.volta > this.t)).length, alvo = this.alvoCaixas();
+    return (40 + Math.random() * 30) * Math.max(0.6, Math.min(2.2, (ativas / alvo) ** 1.5));
   }
   abrirCaixa(p, c) {
     const sorte = this.sorteCaixa(p, c);
-    c.volta = this.t + 50; this.novaPosCaixa(c, this.caixas, Math.random() < 0.4); this.xp(p, 3); this.missao(p, 'caixas', 1);
+    c.volta = this.t + this.voltaCaixa(); this.novaPosCaixa(c, this.caixas, Math.random() < 0.4); this.xp(p, 3); this.missao(p, 'caixas', 1);
     const dar = (id, q, txt, extra) => { this.receber(p, id, q, extra || null); this.aviso(p, '📦 ' + txt); };
-    const r0 = Math.random();
+    // chance de arma/armadura: maior para quem só tem a pistola, e garantida depois de 5 caixas seguidas sem nenhuma
+    const soPistola = !p.inv.some(x => x && S.ARMAS[x.id] && x.id !== 'pistola');
+    p.semPremio = (p.semPremio || 0) + 1;
+    const r0 = p.semPremio >= 6 ? Math.random() * 0.22 : Math.random() * (soPistola ? 0.7 : 1);
+    if (r0 < 0.22) p.semPremio = 0;
     if (r0 < 0.15) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(sorte), a = S.novaArma(id, rr); dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p }); if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return; }
     if (r0 < 0.22) { const id = ['colete', 'capacete', 'mochila'][Math.floor(Math.random() * 3)], nv = Math.max(1, Math.min(3, S.sortearRaridade(sorte))); if (!this.autoEquipar(p, id, { r: nv })) dar(id, 1, `${S.ITENS[id].nome} nível ${nv} (o seu é melhor: foi para a mochila)`, { r: nv }); return; }
     if (r0 < 0.27) { const id = ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
     const r = Math.random();
-    if (r < 0.32) { const v = Math.round((70 + Math.floor(Math.random() * 110)) * (1 + sorte)); p.cash += v; this.aviso(p, `📦 +$${v}`); }
+    if (r < 0.32) { const v = Math.round((60 + Math.floor(Math.random() * 120)) * (1 + sorte) / 5) * 5; p.cash += v; this.aviso(p, `📦 +$${v}`); }
     else if (r < 0.5) { const v = 20 + Math.floor(Math.random() * 20); dar('material', v, `+${v} de material`); }
     else if (r < 0.68) { const naMao = p.inv.find(x => x && S.ARMAS[x.id] && x.id !== 'pistola'), k = naMao && Math.random() < 0.6 ? S.ARMAS[naMao.id].mun : ['leve', 'pesada', 'cartucho', 'mun_smg', 'mun_sniper', 'mun_mg'][Math.floor(Math.random() * 6)], v = { cartucho: 10, mun_sniper: 8, mun_mg: 60 }[k] || 30; dar(k, v, `+${v} ${S.ITENS[k].nome.toLowerCase()}`); }
     else if (r < 0.8) dar('bandagem', 2, '+2 bandagens');
@@ -1105,30 +1139,45 @@ class Sala {
     }
   }
   abrirDrop(p) {
-    const dd = S.novaArma('dourada'); this.receber(p, 'dourada', 1, { r: dd.r, p: dd.p });
-    this.receber(p, 'pesada', 80); p.cash += 300;
-    p.eq.colete = { d: S.ARMADURA.colete[3].d, r: 3 }; p.eq.capacete = { d: S.ARMADURA.capacete[3].d, r: 3 }; p.invSujo = true;
-    this.fx({ k: 'msg', txt: `📦 ${p.nick} (${S.NOMES_TIMES[p.team]}) pegou o PACOTE e o Fuzil Dourado!`, big: 1 });
+    // conteúdo sorteado: 40% Fuzil Dourado, senão uma arma lendária; armadura nível 2-3; cura, munição e dinheiro variam
+    let arma = 'dourada';
+    if (Math.random() < 0.6) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'); arma = ids[Math.floor(Math.random() * ids.length)]; }
+    const dd = arma === 'dourada' ? S.novaArma('dourada') : S.novaArma(arma, 4); this.receber(p, arma, 1, { r: dd.r, p: dd.p });
+    const mun = S.ARMAS[arma].mun; if (mun && S.ITENS[mun]) this.receber(p, mun, { cartucho: 20, mun_sniper: 15, mun_mg: 120 }[mun] || 70);
+    const nv = () => Math.random() < 0.6 ? 3 : 2;
+    for (const k of ['colete', 'capacete']) { const r = nv(), at = p.eq[k]; if (!at || (at.r || 0) < r || at.d < S.ARMADURA[k][r].d) p.eq[k] = { d: S.ARMADURA[k][r].d, r }; }
+    const cura = Math.random() < 0.5 ? ['kit', 1 + Math.floor(Math.random() * 2)] : ['bandagem', 3 + Math.floor(Math.random() * 3)]; this.receber(p, cura[0], cura[1]);
+    if (Math.random() < 0.4) this.receber(p, ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)], 1);
+    p.cash += 200 + Math.floor(Math.random() * 6) * 50; p.invSujo = true;
+    this.fx({ k: 'msg', txt: `📦 ${p.nick} (${S.NOMES_TIMES[p.team]}) pegou o PACOTE: ${S.ITENS[arma].nome}${arma === 'dourada' ? '' : ' lendária'}!`, big: 1 });
     this.xp(p, 20); this.drop = null;
   }
 
   // ---------------- eventos, territórios e objetivo ----------------
   evento(k) {
     if (k === 'carro') {
-      const dir = Math.random() < 0.5 ? 1 : -1, y = (S.OY + (Math.random() < 0.5 ? 7.5 : 56.5)) * T;
-      this.forte = { x: dir > 0 ? 90 : S.MW - 90, y, dir, hp: 1800, max: 1800, dmg: {} };
+      // avenida: evita repetir a última (70%); sentido, velocidade, blindagem e paradas sorteados
+      const avs = [7.5, 56.5]; let av = Math.floor(Math.random() * avs.length); if (av === this.ultimaAvenida && Math.random() < 0.7) av = 1 - av; this.ultimaAvenida = av;
+      const dir = Math.random() < 0.5 ? 1 : -1, y = (S.OY + avs[av]) * T, nJog = this.naPartida().length;
+      const hp = Math.round(Math.min(2400, Math.max(1400, 1300 + nJog * 110)) * (0.9 + Math.random() * 0.2));
+      const nPar = Math.random() < 0.35 ? 0 : Math.random() < 0.6 ? 1 : 2, paradas = [];
+      for (let i = 0; i < nPar; i++) paradas.push(S.MW * (0.25 + Math.random() * 0.5));
+      paradas.sort((a, b) => dir > 0 ? a - b : b - a);
+      this.forte = { x: dir > 0 ? 90 : S.MW - 90, y, dir, hp, max: hp, dmg: {}, vel: 58 + Math.random() * 26, paradas, parado: 0, grana: Math.round(1300 + Math.random() * 600) };
       this.fx({ k: 'msg', txt: '🚚 Um CARRO-FORTE está passando na avenida! Exploda ele para pegar o dinheiro', big: 1, evento: 1 });
     } else if (k === 'drop') {
       // ~65% praça/entorno, ~35% secundário; evita sólidos e chão inválido
-      let tx, ty, n = 0;
+      // a praça segue mais provável, mas não repete o mesmo ponto da vez anterior e espalha até ±4 quadrados
+      let tx, ty, n = 0, zona;
       do {
-        const [zx, zy] = S.sortearZona(0.65);
-        tx = Math.max(2, Math.min(W - 3, Math.round(zx + (Math.random() - 0.5) * 4)));
-        ty = Math.max(2, Math.min(H - 3, Math.round(zy + (Math.random() - 0.5) * 4)));
+        zona = S.sortearZona(0.55); if (zona === this.ultimoDrop && n < 20) { n++; continue; }
+        tx = Math.max(2, Math.min(W - 3, Math.round(zona[0] + (Math.random() - 0.5) * 8)));
+        ty = Math.max(2, Math.min(H - 3, Math.round(zona[1] + (Math.random() - 0.5) * 8)));
         n++;
-      } while ((this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
+      } while ((tx === undefined || this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
+      this.ultimoDrop = zona;
       this.drop = { x: tx * T + 20, y: ty * T + 20 };
-      this.fx({ k: 'msg', txt: '📦 Um PACOTE caiu de paraquedas! Fuzil Dourado, colete e capacete', big: 1, evento: 1 });
+      this.fx({ k: 'msg', txt: '📦 Um PACOTE caiu de paraquedas! Arma lendária, colete e capacete', big: 1, evento: 1 });
     } else if (k === 'lendaria') {
       const l = S.sortearLendaria(); this.lendaria = Object.assign({}, l);
       this.fx({ k: 'msg', txt: `⭐ Uma CAIXA LENDÁRIA apareceu no ${l.nome}! Abrir demora 10 s e faz barulho`, big: 1, evento: 1 });
@@ -1143,9 +1192,16 @@ class Sala {
   }
   atualizarEventos() {
     const t = this.t;
-    for (const a of this.agenda) if (t >= a.t) { a.t += a.r; this.evento(a.k); }
+    for (const a of this.agenda) if (t >= a.t) { a.t += a.r * (0.75 + Math.random() * 0.5); this.evento(a.k); }
     const f = this.forte;
-    if (f) { f.x += f.dir * 70 * DT; if (f.x < 60 || f.x > S.MW - 60) { this.forte = null; this.fx({ k: 'msg', txt: '🚚 O carro-forte escapou...' }); } }
+    if (f) {
+      // paradas no caminho: o carro-forte para um tempo para "descarregar" (chance de emboscada)
+      const pa = f.paradas[0];
+      if (f.parado > 0) { f.parado -= DT; if (f.parado <= 0) this.fx({ k: 'msg', txt: '🚚 O carro-forte voltou a andar!' }); }
+      else if (pa !== undefined && (f.dir > 0 ? f.x >= pa : f.x <= pa)) { f.paradas.shift(); f.parado = 5 + Math.random() * 5; this.fx({ k: 'msg', txt: `🚚 O carro-forte PAROU por ${Math.round(f.parado)} s para descarregar!` }); }
+      else f.x += f.dir * f.vel * DT;
+      if (f.x < 60 || f.x > S.MW - 60) { this.forte = null; this.fx({ k: 'msg', txt: '🚚 O carro-forte escapou...' }); }
+    }
     const bk = this.banco;
     if (bk.ativo) {
       const n = [0, 0], dentro = [[], []], B = S.BANCO;
@@ -1303,7 +1359,7 @@ class Sala {
       mx = wx - b.x; my = wy - b.y;
     } else { mx = dest.x - b.x; my = dest.y - b.y; }
     const l = Math.hypot(mx, my) || 1; b.inp.mx = mx / l; b.inp.my = my / l;
-    b.inp.corre = l > 200 && b.est > 30;
+    b.inp.corre = l > 200 && b.est > 30 && !b.inp.f; // bot que está atirando não corre
     if (!b.inp.f) { b.ang = Math.atan2(my, mx); b.pitch = 0; }
   }
 
@@ -1318,6 +1374,8 @@ class Sala {
     if (this.estado !== 'jogo') return;
     const m = this.mapa;
     if (this.fis) this.fis.atualizar();
+    // quem está levando um preso pelo braço anda mais devagar
+    this.escoltando = new Set(); for (const q of this.naPartida()) if (q.estado === 'preso' && q.escoltadoPor && !q.carro) this.escoltando.add(q.escoltadoPor);
     for (const p of this.naPartida()) {
       if (!p.vivo) { if (t >= p.renasceEm) { this.nascer(p); p.invSujo = true; } continue; }
       if (p.estado) {
@@ -1347,13 +1405,15 @@ class Sala {
         const naMao = p.inv[p.sel];
         p.mult = S.mult(p.cls, p.cash, !!p.curando, p.acao && p.acao.k !== 'roubo', p.adren > t, !!(naMao && S.ARMAS[naMao.id] && S.ARMAS[naMao.id].pesada));
         if (p.carga) p.mult *= 0.8;
+        if (this.escoltando.has(p.id)) p.mult *= S.VEL.escolta;
         const pouso = this.mover(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
         if (pouso > 300) this.dano(p, (pouso - 300) * 0.3, 0, 'queda', false);
       }
       // segurou o botão = atira sem parar em todas as armas (cada uma no seu ritmo: pistola rápido, sniper devagar)
-      if (p.inp.f) { const s = p.inv[p.sel]; if (s && S.ARMAS[s.id]) { this.atirar(p); p.segurouTiro = true; } }
+      // correndo (Shift) não atira: solte o Shift para mirar e atirar
+      if (p.inp.f && !(p.correndo && !p.carro)) { const s = p.inv[p.sel]; if (s && S.ARMAS[s.id]) { this.atirar(p); p.segurouTiro = true; } }
       else p.segurouTiro = false;
       this.interagir(p);
       if (p.cls === 'medico') {
@@ -1383,7 +1443,7 @@ class Sala {
       rest: this.cfg.tempo > 0 ? Math.max(0, Math.ceil(this.cfg.tempo * 60 - this.mundo.tempo)) : -1,
       prox: this.agenda.reduce((a, e) => (e.t < a[1] ? [e.k, e.t] : a), ['', 1e9]).map((v, i) => i ? Math.ceil(v - t) : v),
       P: lista.map(p => {
-        const fl = (p.agach ? 1 : 0) | (p.correndo ? 2 : 0) | (p.inp.ads ? 4 : 0) | (p.recarga ? 8 : 0) | (p.curando ? 16 : 0) | (p.chao ? 32 : 0) | (p.eq.capacete ? 64 : 0) | (p.estado === 'caido' ? 128 : 0) | (p.estado === 'preso' ? 256 : 0) | (p.estado === 'cela' ? 512 : 0) | (p.escoltadoPor ? 1024 : 0) | (p.carga ? 2048 : 0);
+        const fl = (p.agach ? 1 : 0) | (p.correndo ? 2 : 0) | (p.inp.ads ? 4 : 0) | (p.recarga ? 8 : 0) | (p.curando ? 16 : 0) | (p.chao ? 32 : 0) | (p.eq.capacete ? 64 : 0) | (p.estado === 'caido' ? 128 : 0) | (p.estado === 'preso' ? 256 : 0) | (p.estado === 'cela' ? 512 : 0) | (p.escoltadoPor ? 1024 : 0) | (p.carga ? 2048 : 0) | (this.escoltando && this.escoltando.has(p.id) ? 4096 : 0);
         return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.z), +p.ang.toFixed(3), +p.pitch.toFixed(2), Math.ceil(p.hp), p.eq.colete ? Math.ceil(p.eq.colete.d) : 0, p.vivo ? 1 : 0, p.team, Math.floor(p.cash), this.itemNaMao(p), p.acao ? Math.round((p.acao.prog || 0) * 100) / 100 : -1, p.cls, fl, p.carro];
       }),
       V: this.carros.map(v => [v.id, Math.round(v.x), Math.round(v.y), +v.ang.toFixed(3), Math.ceil(v.hp), v.max, v.tipo, v.assentos[0], Math.round(v.vf || 0), +(((this.jogadores.get(v.assentos[0]) || {}).inp || {}).cv || 0).toFixed(2), v.morto ? 1 : 0, v.motTeam, Math.ceil(v.gas), v.tanque, v.abastecendo ? 1 : 0, v.spawn ? v.spawn.team : -1, v.desm ? Math.ceil(v.desm.fim - t) : 0, v.desm ? v.desm.team : -1]),
