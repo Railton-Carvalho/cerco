@@ -19,7 +19,7 @@ J.corAliado = (id, time) => { const l = (J.ultimo ? J.ultimo.P : []).filter(p =>
 // altura do chão em metros num ponto (x, y em px do servidor)
 J.altM = (x, y) => (J.mapa || J.base) ? S.alturaEm(J.mapa || J.base, x, y) * S.ESC : 0;
 // configurações (salvas neste computador)
-J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'control', agacharAlt: 'c', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p' };
+J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'control', agacharAlt: 'c', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p', torreta: 't' };
 J.nomeTecla = e => e.code === 'Space' ? ' ' : e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
 J.CFG_PADRAO = { versao: 2, mira: 'padrao', assist: 0.6, sens: 1, sensMira: 0.75, sensLuneta: 0.45, retic: 'ff', invY: false, agachar: 'segurar', camModo: '3p', fov: 72, camDist: 3.0, camLado: 1, tremor: true, volGeral: 0.9, volTiros: 1, volPassos: 1, volCarro: 0.8, volAmbiente: 0.6, volInterface: 0.8, qualidade: 'media', autoQualidade: true, brilho: 1, fps: true, suavizar: 0.15, escala: 1, sombras: true, grama: true, distancia: 'media', limiteFps: 144 };
 try { J.cfg = Object.assign({}, J.CFG_PADRAO, JSON.parse(localStorage.getItem('cerco_cfg') || '{}')); } catch (e) { J.cfg = Object.assign({}, J.CFG_PADRAO); }
@@ -173,6 +173,13 @@ function processarFx(f, me) {
   switch (f.k) {
     case 'msg': if ((f.id && f.id !== J.meuId) || (f.soTime !== undefined && f.soTime !== meuTime)) break; aviso(f.txt, f.big, f.alerta); if (f.alerta) som('alerta', 1); else if (f.evento) som('evento', 1); break;
     case 'tiro': if (f.id === J.meuId) som('tiro_' + f.w, 1); else if (window.AU) AU.somEm('tiro_' + f.w, f.x, f.y, f.z); break;
+    // torreta remota
+    case 'tiroT': if (window.AU) { if (J.eu && J.eu.torre === f.id) som('tiro_torreta', 0.9); else AU.somEm('tiro_torreta', f.x, f.y, f.z); } break;
+    case 'trava': if (window.AU) AU.somEm('travaBip', f.x, f.y, 50, 1.3); if (f.alvo === J.meuId) aviso('🎯 Uma torreta inimiga travou em você!', false, true); break;
+    case 'torretaMonta': if (window.AU) AU.somEm('montaTorreta', f.x, f.y, 30, 1); break;
+    case 'torretaFim': if (window.AU) AU.somEm(f.boom ? 'torretaQuebra' : 'torretaDesliga', f.x, f.y, f.z, 1.2); break;
+    case 'tablet': if (f.id === J.meuId) som('tablet', 1); break;
+    case 'operador': if (f.id === J.meuId) { J.alertaCorpo = performance.now(); som('alerta', 1); } break;
     case 'hit':
       if (f.by === J.meuId) { J.hit = 1; J.hitHs = !!f.hs; som(f.hs ? 'cabeca' : 'hit', 1); J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, hs: f.hs }); }
       if (f.alvo === J.meuId) {
@@ -223,7 +230,7 @@ function processarFx(f, me) {
     case 'joga': AU.som('granada', f.id === J.meuId ? 1 : 0); break;
   }
 }
-function iconeMorte(w) { return { carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
+function iconeMorte(w) { return { torreta: '🛰️', carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
 function desenharFeed() {
   const agora = performance.now(); J.feed = J.feed.filter(f => agora - f.t < 7000);
   $('#feed').innerHTML = J.feed.map(f => `<div>${f.html}</div>`).join('');
