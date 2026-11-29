@@ -28,20 +28,25 @@ S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, 
 
 // ---------------- itens ----------------
 // cat = categoria (munição própria); base = modelo 3D de partida; rajada = tiros por clique
+// Balanceamento (dano no corpo de arma comum, 100 de vida, sem colete): tiros para matar · dano por segundo
+//   pistola 5 · 100 | revólver 3 · 84 | pistola auto 8 · 155 | smg 8 · 187 | smg tática 7 · 200
+//   doze 1-2 de perto · 107 | doze auto 2 · 168 | fuzil 4 · 208 | fuzil tático 4 (rajada) · ~160 de longe
+//   sniper 2 (1 na cabeça) | sniper pesada 1 | metralhadora 5 · 221 (lenta, 100 balas) | dourado (lendário) 3 · 312
+// Antes: pistola auto igual à smg (200/s), doze auto 267/s e o dourado 436/s
 S.ARMAS = {
-  pistola:      { nome: 'Pistola 9mm',          cat: 'pistola', base: 'pistola',  dmg: 24, cad: 0.24,  vel: 2600, pente: 12,  rec: 1.3, disp: 0.022, alc: 1000, balas: 1, mun: 'leve',       coice: 0.035, auto: false },
+  pistola:      { nome: 'Pistola 9mm',          cat: 'pistola', base: 'pistola',  dmg: 22, cad: 0.22,  vel: 2600, pente: 12,  rec: 1.3, disp: 0.022, alc: 1000, balas: 1, mun: 'leve',       coice: 0.035, auto: false },
   revolver:     { nome: 'Revólver .357',        cat: 'pistola', base: 'revolver', dmg: 46, cad: 0.55,  vel: 3000, pente: 6,   rec: 2.2, disp: 0.012, alc: 1200, balas: 1, mun: 'leve',       coice: 0.08,  auto: false },
-  pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 16, cad: 0.08,  vel: 2500, pente: 20,  rec: 1.5, disp: 0.045, alc: 800,  balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
-  smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 15, cad: 0.075, vel: 2600, pente: 30,  rec: 1.8, disp: 0.05,  alc: 900,  balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
-  smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 18, cad: 0.085, vel: 2800, pente: 35,  rec: 2.0, disp: 0.036, alc: 1050, balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
-  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 13, cad: 0.85,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
-  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 10, cad: 0.3,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
-  rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 27, cad: 0.115, vel: 3600, pente: 30,  rec: 2.2, disp: 0.03,  alc: 1500, balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
-  fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 31, cad: 0.36,  vel: 3900, pente: 30,  rec: 2.3, disp: 0.02,  alc: 1800, balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
-  sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 90, cad: 1.3,   vel: 6000, pente: 5,   rec: 2.8, disp: 0.002, alc: 3000, balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false },
-  sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 125, cad: 1.9,  vel: 7000, pente: 4,   rec: 3.4, disp: 0.002, alc: 3600, balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false },
-  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 23, cad: 0.09, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
-  dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 33, cad: 0.1,   vel: 3800, pente: 40,  rec: 1.9, disp: 0.024, alc: 1600, balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
+  pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 14, cad: 0.09,  vel: 2500, pente: 20,  rec: 1.5, disp: 0.045, alc: 800,  balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
+  smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 14, cad: 0.075, vel: 2600, pente: 30,  rec: 1.8, disp: 0.05,  alc: 900,  balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
+  smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 16, cad: 0.08, vel: 2800, pente: 35,  rec: 2.0, disp: 0.036, alc: 1050, balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
+  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 12, cad: 0.9,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
+  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 8, cad: 0.38,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
+  rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 25, cad: 0.12, vel: 3600, pente: 30,  rec: 2.2, disp: 0.03,  alc: 1500, balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
+  fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 30, cad: 0.42,  vel: 3900, pente: 30,  rec: 2.3, disp: 0.02,  alc: 1800, balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
+  sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 85, cad: 1.4,   vel: 6000, pente: 5,   rec: 2.8, disp: 0.002, alc: 3000, balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false },
+  sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 115, cad: 2.0,  vel: 7000, pente: 4,   rec: 3.4, disp: 0.002, alc: 3600, balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false },
+  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 21, cad: 0.095, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
+  dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 26, cad: 0.11,   vel: 3800, pente: 40,  rec: 1.9, disp: 0.024, alc: 1600, balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
 };
 // raridade: muda a cor e melhora a arma (dano, pente, precisão, recarga)
 S.RARIDADES = [
