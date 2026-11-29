@@ -840,6 +840,21 @@ function sobreposicao(Sn, me, meuTime, tempo, dt, luneta) {
   const c = ctx, Wc = sobre.width, Hc = sobre.height;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Wc, Hc);
   if (J.vinheta > 0) { const g = c.createRadialGradient(Wc / 2, Hc / 2, Hc * 0.3, Wc / 2, Hc / 2, Hc * 0.8); g.addColorStop(0, 'rgba(220,38,38,0)'); g.addColorStop(1, `rgba(220,38,38,${0.45 * J.vinheta})`); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc); }
+  // indicador de dano: arco vermelho em volta da mira apontando para quem atirou (some em 2,5 s).
+  // Ângulo no mapa menos a direção da câmera: 0 = na sua frente (em cima), positivo = à direita
+  if (J.danoDe && J.danoDe.length && J.meuPos) {
+    const agora = performance.now(), R = Math.min(Wc, Hc) * 0.17;
+    J.danoDe = J.danoDe.filter(d => agora - d.t < 2500);
+    for (const d of J.danoDe) {
+      const rel = Math.atan2(d.y - J.meuPos.y, d.x - J.meuPos.x) - yaw, a = rel - Math.PI / 2, al = (1 - (agora - d.t) / 2500) * d.forte;
+      c.save(); c.translate(Wc / 2, Hc / 2); c.rotate(a);
+      c.strokeStyle = `rgba(239,68,68,${al})`; c.lineWidth = Math.max(6, R * 0.07); c.lineCap = 'round';
+      c.shadowColor = `rgba(0,0,0,${al * 0.7})`; c.shadowBlur = 6;
+      c.beginPath(); c.arc(0, 0, R, -0.32, 0.32); c.stroke();
+      c.fillStyle = `rgba(239,68,68,${al})`; c.beginPath(); c.moveTo(R + R * 0.16, 0); c.lineTo(R + R * 0.05, -R * 0.07); c.lineTo(R + R * 0.05, R * 0.07); c.closePath(); c.fill();
+      c.restore();
+    }
+  }
   if (me[6] < 30 && me[8]) { const g = c.createRadialGradient(Wc / 2, Hc / 2, Hc * 0.35, Wc / 2, Hc / 2, Hc * 0.85); g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(120,0,0,${0.35 + Math.sin(tempo * 5) * 0.1})`); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc); }
   c.textAlign = 'center'; c.textBaseline = 'middle';
   const p0 = J.meuPos;

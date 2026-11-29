@@ -164,7 +164,12 @@ function processarFx(f, me) {
     case 'tiro': if (f.id === J.meuId) som('tiro_' + f.w, 1); else if (window.AU) AU.somEm('tiro_' + f.w, f.x, f.y, f.z); break;
     case 'hit':
       if (f.by === J.meuId) { J.hit = 1; J.hitHs = !!f.hs; som(f.hs ? 'cabeca' : 'hit', 1); J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, hs: f.hs }); }
-      if (f.alvo === J.meuId) { J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1); }
+      if (f.alvo === J.meuId) {
+        J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1);
+        // de onde veio o tiro: guarda a posição de quem atirou para o indicador em volta da mira
+        const atk = f.by && f.by !== J.meuId && J.ultimo && J.ultimo.P && J.ultimo.P.find(q => q[0] === f.by);
+        if (atk) { J.danoDe = (J.danoDe || []).filter(d => d.by !== f.by && performance.now() - d.t < 2500); J.danoDe.push({ by: f.by, x: atk[1], y: atk[2], t: performance.now(), forte: Math.min(1, 0.45 + f.d / 60) }); }
+      }
       break;
     case 'caiu': case 'rendeu': {
       const ic = f.k === 'caiu' ? '🩸' : '🔗', txt = f.k === 'caiu' ? 'derrubou' : 'rendeu';
