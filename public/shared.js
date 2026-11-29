@@ -104,6 +104,7 @@ S.ITENS = {
   c4:        { nome: 'C4', tipo: 'explosivo', pilha: 3, desc: 'Clique para armar no chão. Derruba paredes.' },
   material:  { nome: 'Material', tipo: 'recurso', pilha: 300, desc: 'Para construir (tecla B).' },
   reparo:    { nome: 'Kit de reparo', tipo: 'reparo', pilha: 3, desc: 'Conserta o carro perto de você (+300).' },
+  torreta:   { nome: 'Torreta remota', tipo: 'torreta', pilha: 1, desc: 'Clique para montar no chão à sua frente. Sozinha vigia 110° (28 m); com T você controla pelo tablet (360°, 48 m). Dura 90 s ou 150 balas.' },
   galao:     { nome: 'Galão de gasolina', tipo: 'combustivel', pilha: 2, desc: 'Clique perto de um carro: +25 litros. Salva quem ficou sem gasolina no meio do caminho.' },
 };
 S.LOJA = [
@@ -112,7 +113,7 @@ S.LOJA = [
   ['leve', 60, 60, 1], ['mun_smg', 60, 60, 1], ['cartucho', 16, 70, 1], ['pesada', 45, 100, 1], ['mun_sniper', 10, 100, 1], ['mun_mg', 100, 150, 1],
   ['bandagem', 3, 80, 1], ['kit', 1, 160, 1], ['adrenalina', 1, 200, 3],
   ['colete', 1, 320, 2, 1], ['colete', 1, 650, 6, 2], ['capacete', 1, 220, 2, 1], ['capacete', 1, 480, 6, 2], ['mochila', 1, 300, 2, 1], ['mochila', 1, 700, 5, 2],
-  ['granada', 1, 220, 3], ['fumaca', 1, 150, 2], ['c4', 1, 420, 4], ['material', 50, 120, 1], ['reparo', 1, 180, 1], ['galao', 1, 140, 1],
+  ['granada', 1, 220, 3], ['fumaca', 1, 150, 2], ['c4', 1, 420, 4], ['torreta', 1, 1000, 3], ['material', 50, 120, 1], ['reparo', 1, 180, 1], ['galao', 1, 140, 1],
 ]; // [item, quantidade, preço, nível, raridade/nível do item]
 // proteção: o nível vem no campo r do item (1, 2 ou 3; item antigo sem r = nível 2)
 S.ARMADURA = {
@@ -127,6 +128,37 @@ S.nivelEq = s => Math.max(1, Math.min(3, s && s.r ? s.r : 2));
 S.capInv = eq => S.INV + (eq && eq.mochila ? 4 * S.nivelEq(eq.mochila) : 0);
 S.ADREN = { tempo: 12, vel: 1.25, cura: 20 };
 S.FUMACA = { tempo: 15, raio: 150 };
+// ---------------- torreta controlada remotamente ----------------
+// Fonte única dos números (servidor, tela e testes leem daqui). Distâncias em px (1 px = 3 cm), ângulos em radianos.
+S.TORRETA = {
+  hpMax: 250, duracao: 90, municao: 150, porJogador: 1, porTime: 2,
+  cano: 44,          // altura do cano acima do chão (px) ≈ 1,3 m
+  corpo: 18,         // raio do corpo para levar tiro (px)
+  colocar: 42,       // distância à frente do jogador onde ela é montada (px)
+  reparo: 60,        // vida por segundo que o Engenheiro devolve segurando E
+  vel: 3200,         // velocidade da bala (px/s)
+  // modo automático (vigia): cone frontal fixo, trava no alvo 0,6 s (com bip) antes de atirar
+  auto: { alcance: Math.round(28 / S.ESC), cone: 110 * Math.PI / 180, travar: 0.6, dano: 12, cadencia: 6, disp: 0.045, giro: 4.5, varre: 0.7 },
+  // modo manual (tablet): gira 360°, mais longe, mais rápido e preciso
+  manual: { alcance: Math.round(48 / S.ESC), dano: 15, cadencia: 9, disp: 0.015, pitchMax: 0.9 },
+};
+// lugar para montar a torreta: '' = pode; senão o motivo (servidor e o holograma da tela usam a mesma regra)
+S.lugarTorreta = (mapa, x, y) => {
+  const T = S.TILE, tx = Math.floor(x / T), ty = Math.floor(y / T);
+  if (tx < 1 || ty < 1 || tx >= S.W - 1 || ty >= S.H - 1) return 'Fora do mapa';
+  const I = (a, b) => b * S.W + a, sol = (a, b) => { const s = mapa.solid[I(a, b)]; return s && s !== 6 && s !== 7; };
+  if (mapa.solid[I(tx, ty)]) return 'Tem parede ou objeto aí';
+  if (mapa.floor[I(tx, ty)] === S.CHAO.AGUA) return 'Não dá para montar na água';
+  if (mapa.andar && mapa.andar[I(tx, ty)] === 2) return 'Não dá para montar na escada';
+  // vão de porta ou portão: parede dos dois lados
+  if ((sol(tx - 1, ty) && sol(tx + 1, ty)) || (sol(tx, ty - 1) && sol(tx, ty + 1))) return 'Não dá para bloquear porta ou portão';
+  for (const tm of [0, 1]) {
+    if (Math.hypot(S.COFRES[tm].x - x, S.COFRES[tm].y - y) < 90) return 'Não dá para montar no cofre';
+    if (Math.hypot(S.BAUS[tm].x - x, S.BAUS[tm].y - y) < 50 || Math.hypot(S.LOJAS[tm].x - x, S.LOJAS[tm].y - y) < 50) return 'Não dá para montar em cima do baú ou da loja';
+    if (S.CELAS[tm].dentro.some(d => Math.hypot(d.x - x, d.y - y) < 50)) return 'Não dá para montar na cela';
+  }
+  return '';
+};
 // granada: arremesso (servidor e o arco de mira da tela usam a mesma conta)
 // v = força (px/s), sobe = quanto o braço levanta acima da mira, g = gravidade, raio/dano da explosão, pavio (s)
 S.GRANADA = { v: 640, sobe: 0.3, g: 340, raio: 175, dano: 115, pavio: 2.6 };
