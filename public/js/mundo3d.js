@@ -1432,4 +1432,45 @@ W3.paredeEm = function (x, z, y) {
   return y < W3.alturaParede(tx, tz) + 0.15;
 };
 W3.lampadas = lampadas;
+// ---------- torreta remota: tripé articulado + cabeça giratória com cano duplo, LED do time e laser ----------
+// frente da cabeça = +x (cabeca gira em y, inclina gira em z). Tudo em metros; a altura do cano vem de S.TORRETA.cano.
+W3.criarTorreta = function (team) {
+  const g = new T3.Group(), ALT = S.TORRETA.cano * S.ESC;
+  const mMetal = mat('torMetal', { color: 0x3b4047, roughness: 0.42, metalness: 0.75 });
+  const mEsc = mat('torEsc', { color: 0x1b1e22, roughness: 0.55, metalness: 0.55 });
+  const mCamo = mat('torCamo', { color: 0x4d5336, roughness: 0.72, metalness: 0.18 });
+  const mBorr = mat('torBorr', { color: 0x111214, roughness: 0.95 });
+  const add = (pai, geom, m, x, y, z, sombra = true) => { const o = new T3.Mesh(geom, m); o.position.set(x, y, z); o.castShadow = sombra; o.receiveShadow = true; pai.add(o); return o; };
+  // peça cilíndrica entre dois pontos (perna, haste)
+  const seg = (pai, a, b, r, m) => { const d = new T3.Vector3().subVectors(b, a), L = d.length(); const o = add(pai, new T3.CylinderGeometry(r * 0.85, r, L, 8), m, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); o.quaternion.setFromUnitVectors(new T3.Vector3(0, 1, 0), d.normalize()); return o; };
+  const cubo = ALT * 0.56;
+  add(g, new T3.CylinderGeometry(0.085, 0.1, 0.16, 12), mMetal, 0, cubo, 0);                // cubo das pernas
+  for (let k = 0; k < 3; k++) {
+    const a = k / 3 * Math.PI * 2 + Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
+    const topo = new T3.Vector3(c * 0.07, cubo, s * 0.07), joelho = new T3.Vector3(c * 0.34, cubo * 0.46, s * 0.34), pe = new T3.Vector3(c * 0.56, 0.03, s * 0.56);
+    seg(g, topo, joelho, 0.028, mMetal); seg(g, joelho, pe, 0.022, mMetal);
+    add(g, new T3.SphereGeometry(0.036, 10, 8), mEsc, joelho.x, joelho.y, joelho.z);        // articulação
+    add(g, new T3.CylinderGeometry(0.05, 0.06, 0.03, 10), mBorr, pe.x, 0.015, pe.z, false);  // pé de borracha
+  }
+  seg(g, new T3.Vector3(0, cubo, 0), new T3.Vector3(0, ALT - 0.1, 0), 0.04, mEsc);            // haste
+  add(g, new T3.CylinderGeometry(0.11, 0.11, 0.05, 16), mMetal, 0, ALT - 0.09, 0);            // anel do giro
+  const cabeca = new T3.Group(); cabeca.position.y = ALT; g.add(cabeca);
+  const inclina = new T3.Group(); cabeca.add(inclina);
+  add(inclina, new T3.BoxGeometry(0.42, 0.2, 0.3), mCamo, 0.02, 0.02, 0);                       // corpo
+  add(inclina, new T3.BoxGeometry(0.3, 0.06, 0.32), mEsc, -0.02, 0.14, 0);                      // tampa
+  add(inclina, new T3.BoxGeometry(0.16, 0.14, 0.08), mCamo, -0.04, -0.02, -0.19);               // caixa de munição
+  add(inclina, new T3.BoxGeometry(0.06, 0.05, 0.06), mEsc, 0.16, 0.15, 0.08);                   // câmera/sensor
+  const lente = add(inclina, new T3.CylinderGeometry(0.018, 0.018, 0.02, 12), new T3.MeshBasicMaterial({ color: 0x67e8f9, toneMapped: false }), 0.2, 0.15, 0.08, false); lente.rotation.z = Math.PI / 2;
+  for (const z of [-0.06, 0.06]) {
+    const cano = add(inclina, new T3.CylinderGeometry(0.022, 0.026, 0.56, 10), mEsc, 0.5, 0, z); cano.rotation.z = -Math.PI / 2;
+    const freio = add(inclina, new T3.CylinderGeometry(0.034, 0.034, 0.07, 10), mMetal, 0.77, 0, z); freio.rotation.z = -Math.PI / 2;
+  }
+  const ledMat = new T3.MeshBasicMaterial({ color: team ? 0xef4444 : 0x3b82f6, toneMapped: false });
+  const led = add(inclina, new T3.SphereGeometry(0.022, 10, 8), ledMat, -0.05, 0.18, 0, false);
+  const laserMat = new T3.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.45, blending: T3.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const lg = new T3.CylinderGeometry(0.006, 0.006, 1, 5); lg.rotateZ(-Math.PI / 2); lg.translate(0.5, 0, 0);
+  const laser = new T3.Mesh(lg, laserMat); laser.position.set(0.2, 0.15, 0.08); laser.castShadow = false; laser.frustumCulled = false; inclina.add(laser);
+  g.userData.naoMesclar = true;
+  return { g, cabeca, inclina, led, ledMat, laser, laserMat, ponta: new T3.Vector3(0.82, 0, 0) };
+};
 })();

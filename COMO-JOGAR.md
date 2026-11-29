@@ -71,6 +71,13 @@ Passe o mouse em cima da arma na mochila para ver dano, pente e alcance.
 
 **Itens**: bandagem, kit médico, **colete, capacete e mochila nível 1, 2 e 3** (a mochila dá +4/+8/+12 espaços), **placa de proteção** (conserta o colete), **adrenalina** (corre 25% mais e cura aos poucos), granada, **granada de fumaça** (ninguém enxerga através, nem a mira gruda), C4, material, kit de reparo e galão.
 
+### Torreta remota
+Compra na loja da base ($1.000, nível 3) ou vem às vezes no pacote aéreo. Com ela na mão, o **holograma** mostra onde vai ficar (verde pode, vermelho não); clique monta no chão à sua frente. Não dá para montar em cofre, porta/portão, escada, baú/loja, cela ou em cima de alguém. Limite: 1 por jogador e 2 por time. Ela some em **90 s**, com **150 balas** gastas ou com **250 de vida** perdidos (bala e explosão inimiga).
+
+- **Sozinha (vigia):** cuida de um cone de 110° à frente, até 28 m. Ao ver um inimigo dá um **bip duplo**, trava 0,6 s e começa a atirar. Fumaça e parede escondem você dela.
+- **Pelo tablet (T):** a câmera vai para o topo da torreta e você gira 360°, até 48 m, atirando mais rápido e mais preciso (botão direito aproxima). **Seu corpo fica parado e exposto**: se ele levar um tiro, o controle cai na hora e a tela pisca em vermelho.
+- **Engenheiro:** segure **E** perto da torreta do seu time para consertá-la.
+
 ## Render e prisão
 Inimigo com vida zerada fica **caído**. Segure **E** nele para **render**: você pega metade da mochila e do dinheiro, e ele fica algemado. Leve até a **cela da sua base** (dá para pôr no carro) e ele fica preso pelo tempo escolhido no mundo. Os amigos dele podem tirar as algemas ou invadir e **abrir a grade** (segurando E).
 
@@ -98,6 +105,7 @@ Inimigo com vida zerada fica **caído**. Segure **E** nele para **render**: voc�
 | F · G | entrar/sair do carro · buzina |
 | B · Q | construir · trocar parede/porta/mureta |
 | V | 1ª / 3ª pessoa |
+| T | controlar a sua torreta pelo tablet (T de novo sai) |
 | Tab · L · M · X | mochila · loja (e melhorias da base) · mapa · placar |
 | P | qualidade dos gráficos |
 

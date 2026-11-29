@@ -147,7 +147,7 @@ class Sala {
     p.inv = S.novoInv(p.eq);
     let k = 0;
     for (const id of Object.keys(S.ARMAS)) { const a = S.novaArma(id, S.ARMAS[id].rarFixa != null ? S.ARMAS[id].rarFixa : 4); p.inv[k++] = a; }
-    for (const [id, q] of [['granada', 4], ['fumaca', 4], ['c4', 3], ['kit', 3], ['bandagem', 8], ['adrenalina', 3], ['material', 300], ['reparo', 3], ['galao', 2]]) S.guardar(p.inv, id, q);
+    for (const [id, q] of [['granada', 4], ['fumaca', 4], ['c4', 3], ['kit', 3], ['bandagem', 8], ['adrenalina', 3], ['material', 300], ['reparo', 3], ['galao', 2], ['torreta', 1]]) S.guardar(p.inv, id, q);
     for (const id of new Set(Object.values(S.ARMAS).map(a => a.mun))) S.guardar(p.inv, id, S.ITENS[id].pilha);
     p.cash = 99999; p.sel = 0; p.invSujo = true;
   }

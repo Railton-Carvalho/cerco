@@ -64,6 +64,7 @@ const TIRO = {
   rifle: [2100, 0.18, 1.1, 140, 0.1], sniper: [900, 0.7, 1.5, 70, 0.4], dourada: [2400, 0.16, 1.05, 300, 0.08],
   revolver: [1500, 0.3, 1.35, 110, 0.18], pistolaAuto: [2900, 0.11, 0.9, 200, 0.05], smgTatica: [2900, 0.1, 0.85, 150, 0.05], escopetaAuto: [1200, 0.36, 1.35, 95, 0.16],
   fuzilTatico: [1900, 0.2, 1.15, 130, 0.12], sniperPesada: [700, 0.85, 1.7, 55, 0.5], metralhadora: [1700, 0.2, 1.2, 100, 0.1],
+  torreta: [3000, 0.08, 0.8, 210, 0.05],
 };
 function tocar(nome, vol, pos, extra) {
   if (!ac || vol <= 0.01) return;
@@ -123,6 +124,13 @@ function tocar(nome, vol, pos, extra) {
     case 'curado': tom(880, 0.12, V * 0.4, s('interface'), 'sine'); tom(1320, 0.18, V * 0.35, s('interface'), 'sine', 0, 0.1); break;
     case 'granada': tom(1500, 0.04, V * 0.5, s('efeitos'), 'square'); ruido(1200, 0.12, V * 0.3, s('efeitos')); break;
     case 'c4bip': tom(2000, 0.06, V * 0.5, s('efeitos'), 'square'); break;
+    // torreta remota
+    case 'montaTorreta': { const o = s('efeitos'); for (let i = 0; i < 3; i++) depois(i * 130, () => { ruido(1600, 0.07, V * 0.7, saidaEm('efeitos', pos), 'bandpass', 4); tom(220 + i * 60, 0.05, V * 0.4, saidaEm('efeitos', pos), 'square'); }); depois(450, () => tom(880, 0.12, V * 0.5, saidaEm('efeitos', pos), 'triangle', 1320)); break; }
+    case 'travaBip': { const o = s('efeitos'); tom(1760, 0.07, V * 0.8, o, 'square'); tom(1760, 0.07, V * 0.8, o, 'square', 0, 0.12); break; } // bip duplo: travou em alguém
+    case 'giroTorreta': ruido(900, 0.12, V * 0.35, s('efeitos'), 'bandpass', 6, 0.01, 1400); tom(95, 0.1, V * 0.25, s('efeitos'), 'sawtooth', 110); break;
+    case 'torretaQuebra': { const o = s('efeitos'); ruido(2600, 0.5, V * 0.9, o, 'highpass'); for (let i = 0; i < 5; i++) tom(1800 + Math.random() * 2500, 0.08, V * 0.3, o, 'square', 0, i * 0.05); ruido(300, 0.7, V * 1.2, o); tom(70, 0.5, V, o, 'sine', 35); break; }
+    case 'torretaDesliga': tom(660, 0.25, V * 0.5, s('efeitos'), 'triangle', 220); break;
+    case 'tablet': { const o = s('interface'); tom(1200, 0.05, V * 0.5, o, 'sine'); tom(1600, 0.08, V * 0.5, o, 'sine', 0, 0.06); ruido(5000, 0.15, V * 0.12, o, 'highpass'); break; }
   }
 }
 AU.som = (nome, vol = 1, extra) => tocar(nome, vol, null, extra);

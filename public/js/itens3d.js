@@ -142,6 +142,13 @@ M3.criarItemMao = function (id) {
     g.add2(cil('grTopo', 0.014, 0.016, 0.02), m.cinza, 0, 0.065, 0);
     g.add2(new T3.BoxGeometry(0.012, 0.075, 0.006), m.cinza, 0.022, 0.035, 0.0, 0, 0, -0.25);
     g.add2(new T3.TorusGeometry(0.014, 0.0025, 6, 18), m.cinza, -0.025, 0.07, 0, 0, Math.PI / 2);
+  } else if (id === 'torreta') {
+    // tablet de controle da torreta: corpo emborrachado, tela verde com a mira e antena
+    const tela = new T3.MeshBasicMaterial({ toneMapped: false, map: tex(tela2d(192, 128, (gg, w, h) => { gg.fillStyle = '#04140c'; gg.fillRect(0, 0, w, h); gg.strokeStyle = '#34d399'; gg.lineWidth = 3; gg.beginPath(); gg.arc(w / 2, h / 2, 26, 0, 7); gg.moveTo(w / 2 - 44, h / 2); gg.lineTo(w / 2 + 44, h / 2); gg.moveTo(w / 2, h / 2 - 40); gg.lineTo(w / 2, h / 2 + 40); gg.stroke(); gg.fillStyle = '#34d399'; gg.font = '700 16px monospace'; gg.fillText('TORRETA', 8, 20); gg.fillRect(8, h - 16, 90, 6); }), 1, 1) });
+    g.add2(new T3.BoxGeometry(0.22, 0.015, 0.15), m.escuro, 0, 0, 0);
+    g.add2(new T3.BoxGeometry(0.19, 0.004, 0.12), [m.escuro, m.escuro, tela, m.escuro, m.escuro, m.escuro], 0, 0.009, 0);
+    for (const s of [-1, 1]) g.add2(new T3.BoxGeometry(0.03, 0.03, 0.17), m.pol, s * 0.115, 0, 0);
+    g.add2(cil('antTab', 0.004, 0.004, 0.09), m.cinza, 0.09, 0.05, -0.06);
   } else if (id === 'c4') {
     for (let i = 0; i < 3; i++) g.add2(perfil('c4tij', [[-0.1, -0.02], [0.1, -0.02], [0.1, 0.02], [-0.1, 0.02]], 0.05, 0.006), m.massa, (i - 1) * 0.052, 0, 0);
     for (const z of [-0.06, 0.06]) g.add2(new T3.BoxGeometry(0.165, 0.045, 0.018), m.fita, 0, 0, z);

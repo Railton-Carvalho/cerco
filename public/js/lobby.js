@@ -181,7 +181,7 @@ const LINHAS = {
 };
 const ACOES = [['frente', 'Andar para frente'], ['tras', 'Andar para trás'], ['esq', 'Andar para a esquerda'], ['dir', 'Andar para a direita'], ['correr', 'Correr'], ['agachar', 'Agachar (segurar)'], ['agacharAlt', 'Agachar (apertar)'], ['pular', 'Pular / freio de mão'],
   ['recarregar', 'Recarregar'], ['curar', 'Curar'], ['usarE', 'Abrir / interagir'], ['carro', 'Entrar e sair do carro'], ['buzina', 'Buzina'], ['construir', 'Modo construção'], ['trocaObra', 'Trocar parede/porta/mureta'],
-  ['camera', '1ª / 3ª pessoa'], ['mochila', 'Mochila'], ['loja', 'Loja'], ['mapa', 'Mapa grande'], ['placar', 'Placar (segurar)'], ['graficos', 'Qualidade dos gráficos']];
+  ['camera', '1ª / 3ª pessoa'], ['torreta', 'Controlar a torreta (tablet)'], ['mochila', 'Mochila'], ['loja', 'Loja'], ['mapa', 'Mapa grande'], ['placar', 'Placar (segurar)'], ['graficos', 'Qualidade dos gráficos']];
 const nomeK = k => ({ ' ': 'Espaço', control: 'Ctrl', shift: 'Shift', alt: 'Alt', tab: 'Tab', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: 'Enter', capslock: 'Caps Lock' }[k] || (k.length === 1 ? k.toUpperCase() : k));
 let esperandoTecla = null;
 addEventListener('keydown', ev => {
