@@ -361,6 +361,7 @@ const PESADOS = ['modelos/real/carro_conceito/CarConcept.glb', 'modelos/personag
 function aquecerCache() { for (const a of PESADOS) lerArq(path.join(PUB, a), () => {}); }
 const servidor = http.createServer((req, res) => {
   let u; try { u = decodeURIComponent((req.url || '/').split('?')[0]); } catch (e) { res.writeHead(400); res.end(); return; }
+  if (u === '/saude') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(respostaSaude()); return; }
   if (u === '/') u = '/index.html';
   const f = path.normalize(path.join(PUB, u));
   if (!f.startsWith(PUB)) { res.writeHead(403); res.end(); return; }
@@ -384,12 +385,34 @@ servidor.on('error', e => {
 });
 
 setInterval(() => { for (const c of [...online]) if (c.ping) c.ping(); }, 10000);
+// ---------------- saúde do servidor (GET /saude) ----------------
+// mede engasgos: quanto o relógio do servidor atrasou (CPU estrangulada, coleta de lixo, disco) e quanto CPU
+// os ticks gastam por segundo. No Render os engasgos também aparecem no log ("servidor engasgou").
+const saude = { desde: new Date().toISOString(), engasgos: 0, piorMs: 0, ultimos: [], cpuTicksMsPorSeg: 0 };
+{
+  let esperado = performance.now() + 100;
+  setInterval(() => {
+    const ag = performance.now(), atraso = ag - esperado; esperado = ag + 100;
+    if (atraso > saude.piorMs) saude.piorMs = Math.round(atraso);
+    if (atraso > 100) {
+      saude.engasgos++; saude.ultimos.push([new Date().toISOString().slice(11, 19), Math.round(atraso)]); if (saude.ultimos.length > 30) saude.ultimos.shift();
+      if (atraso > 250) console.log(`  ⚠ servidor engasgou ${Math.round(atraso)} ms`);
+    }
+  }, 100);
+}
+let cpuTicks = 0, cpuDesde = Date.now();
 let ultimo = process.hrtime.bigint(), acum = 0;
 setInterval(() => {
   const agora = process.hrtime.bigint(); acum += Number(agora - ultimo) / 1e9; ultimo = agora;
   if (acum > S.DT * 4) acum = S.DT * 4;
   while (acum >= S.DT) { acum -= S.DT; for (const s of salas.values()) { try { s.tick(); } catch (e) { console.log('Erro no jogo:', e.stack); } } }
+  cpuTicks += Number(process.hrtime.bigint() - agora) / 1e6;
+  if (Date.now() - cpuDesde >= 5000) { saude.cpuTicksMsPorSeg = Math.round(cpuTicks / ((Date.now() - cpuDesde) / 1000)); cpuTicks = 0; cpuDesde = Date.now(); }
 }, 1000 / S.TICK / 2);
+function respostaSaude() {
+  const m = process.memoryUsage(), jog = [...salas.values()].reduce((n, s) => n + s.naPartida().filter(p => !p.bot).length, 0);
+  return JSON.stringify(Object.assign({ online: online.size, salas: salas.size, jogandoAgora: jog, memoriaMB: Math.round(m.rss / 1048576) }, saude), null, 1);
+}
 
 // espera a física 3D carregar (~0,2 s) antes de abrir as portas: nenhuma partida começa sem ela
 fisicaPronta.then(() => servidor.listen(PORTA, '0.0.0.0', () => {
