@@ -89,10 +89,10 @@ S.ITENS = {
   mun_mg:    { nome: 'Munição de metralhadora', tipo: 'mun', pilha: 300, desc: 'Metralhadora.' },
   bandagem:  { nome: 'Bandagem', tipo: 'cura', pilha: 8, cura: 25, tempo: 2.0, desc: '+25 de vida (2 s).' },
   kit:       { nome: 'Kit médico', tipo: 'cura', pilha: 3, cura: 80, tempo: 4.0, desc: '+80 de vida (4 s).' },
-  colete:    { nome: 'Colete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: segura 40/55/70% do dano no corpo. Vestir: clique direito.' },
-  capacete:  { nome: 'Capacete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: o tiro na cabeça dói bem menos. Vestir: clique direito.' },
+  colete:    { nome: 'Colete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: tiro no corpo tira 15/22/30% menos vida. Não quebra. Vestir: clique direito.' },
+  capacete:  { nome: 'Capacete', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: tiro na cabeça dá 1,75/1,6/1,45x em vez de 2x. Não quebra. Vestir: clique direito.' },
   mochila:   { nome: 'Mochila', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: +4/+8/+12 espaços para carregar. Vestir: clique direito.' },
-  placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Conserta o colete que você está vestindo (+70).' },
+  placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Não é mais usada (o colete não quebra). Pode largar.' },
   adrenalina:{ nome: 'Adrenalina', tipo: 'adrenalina', pilha: 3, desc: 'Corre 25% mais rápido por 12 s e cura +20 aos poucos.' },
   granada:   { nome: 'Granada', tipo: 'arremesso', pilha: 4, desc: 'Clique para jogar. Quica e explode em 3 s.' },
   fumaca:    { nome: 'Granada de fumaça', tipo: 'arremesso', pilha: 4, desc: 'Cortina de fumaça por 15 s. Ninguém enxerga através dela.' },
@@ -105,17 +105,18 @@ S.LOJA = [
   ['pistolaAuto', 1, 380, 1], ['smg', 1, 450, 1], ['revolver', 1, 420, 2], ['escopeta', 1, 600, 3], ['smgTatica', 1, 700, 4], ['rifle', 1, 950, 5],
   ['escopetaAuto', 1, 900, 6], ['fuzilTatico', 1, 1100, 6], ['sniper', 1, 1250, 7], ['metralhadora', 1, 1500, 8], ['sniperPesada', 1, 1700, 9],
   ['leve', 60, 60, 1], ['mun_smg', 60, 60, 1], ['cartucho', 16, 70, 1], ['pesada', 45, 100, 1], ['mun_sniper', 10, 100, 1], ['mun_mg', 100, 150, 1],
-  ['bandagem', 3, 80, 1], ['kit', 1, 160, 1], ['placa', 2, 150, 2], ['adrenalina', 1, 200, 3],
+  ['bandagem', 3, 80, 1], ['kit', 1, 160, 1], ['adrenalina', 1, 200, 3],
   ['colete', 1, 320, 2, 1], ['colete', 1, 650, 6, 2], ['capacete', 1, 220, 2, 1], ['capacete', 1, 480, 6, 2], ['mochila', 1, 300, 2, 1], ['mochila', 1, 700, 5, 2],
   ['granada', 1, 220, 3], ['fumaca', 1, 150, 2], ['c4', 1, 420, 4], ['material', 50, 120, 1], ['reparo', 1, 180, 1], ['galao', 1, 140, 1],
 ]; // [item, quantidade, preço, nível, raridade/nível do item]
 // proteção: o nível vem no campo r do item (1, 2 ou 3; item antigo sem r = nível 2)
 S.ARMADURA = {
-  // colete: ab = parte do dano no corpo que ele segura; d = quanto dano aguenta antes de acabar.
-  // capacete: mult = multiplicador do tiro na cabeça (sem capacete 2x, sniper 2,5x); d = quanto aguenta.
-  // Mais resistentes que antes (colete 80/100/130 e capacete 60/80/110 quebravam em poucos tiros)
-  colete:   [null, { ab: 0.45, d: 130 }, { ab: 0.58, d: 180 }, { ab: 0.70, d: 240 }],
-  capacete: [null, { mult: 1.45, d: 110 }, { mult: 1.25, d: 160 }, { mult: 1.1, d: 220 }],
+  // Só reduzem o dano das armas (não viram vida extra e não quebram). Antes seguravam 45-70% do dano até
+  // gastar 130-240 pontos, o que deixava quem tinha colete quase imortal.
+  // colete: red = quanto do dano de bala no corpo ele tira. capacete: mult = multiplicador do tiro na cabeça
+  // (sem capacete 2x; sniper 2,5x). d só serve para a barra/ícone (fica sempre cheio)
+  colete:   [null, { red: 0.15, d: 100 }, { red: 0.22, d: 100 }, { red: 0.30, d: 100 }],
+  capacete: [null, { mult: 1.75, d: 100 }, { mult: 1.6, d: 100 }, { mult: 1.45, d: 100 }],
 };
 S.nivelEq = s => Math.max(1, Math.min(3, s && s.r ? s.r : 2));
 S.capInv = eq => S.INV + (eq && eq.mochila ? 4 * S.nivelEq(eq.mochila) : 0);
