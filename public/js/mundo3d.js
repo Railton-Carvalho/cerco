@@ -20,7 +20,7 @@ W3.qualidade = () => qualidade;
 const renderer = new T3.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = T3.SRGBColorSpace;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFSoftShadowMap; // borda da sombra suave
 $('#palco').appendChild(renderer.domElement);
 const scene = new T3.Scene();
 const camera = new T3.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 900);
@@ -429,8 +429,8 @@ function detalharChao(m) {
   m.normalScale = new T3.Vector2(0.28, 0.28); m.bumpMap = null;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tGrama: { value: T.grama.map }, tAsf: { value: T.asf.map }, tConc: { value: T.conc.map }, tTerra: { value: T.terra.map }, tNorG: { value: T.grama.normalMap } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; uniform sampler2D tGrama, tAsf, tConc, tTerra, tNorG;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNorW;').replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvNorW = normalize(mat3(modelMatrix) * objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNorW; uniform sampler2D tGrama, tAsf, tConc, tTerra, tNorG;')
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)); float sat = mx > 0.001 ? (mx - mn) / mx : 0.0; float lum = dot(c, vec3(0.299, 0.587, 0.114));
@@ -454,6 +454,14 @@ function detalharChao(m) {
         tom *= mix(vec3(1.0), vec3(1.08, 1.03, 0.86), clamp(mancha, 0.0, 1.0) * wG * 0.6);
         tom *= mix(1.0, 0.78, wG) * mix(1.0, 0.85, wT); // grama e terra mais fechadas (nada de verde-limão)
         diffuseColor.rgb *= clamp(tom, 0.3, 2.0);
+        // encostas: terra onde a grama começa a subir e rocha acinzentada onde fica íngreme (morro grande sem grama esticada)
+        float inc = 1.0 - clamp(normalize(vNorW).y, 0.0, 1.0);
+        float wE = smoothstep(0.06, 0.16, inc) * (1.0 - smoothstep(0.2, 0.32, inc)) * (wG + wT);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 0.83, 0.62), wE * 0.55);
+        vec3 rocha = texture2D(tTerra, u / 5.0).rgb / vec3(0.20, 0.16, 0.12);
+        rocha = mix(vec3(dot(rocha, vec3(0.3, 0.59, 0.11))), rocha, 0.3) * vec3(0.31, 0.3, 0.29);
+        float wR = smoothstep(0.18, 0.36, inc + (texture2D(tGrama, u / 9.0).g - 0.12) * 0.6) * (wG + wT);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rocha, clamp(wR, 0.0, 1.0) * 0.9);
       }`);
   };
   m.roughness = 0.95;
@@ -1097,12 +1105,14 @@ W3.tetoTunel = function (x, z) {
   const u = Math.min(1, Math.abs(z - (TU.y0 + 2) * TM) / (2 * TM));
   return TU.fundo + 3.2 + 1.4 * Math.sqrt(1 - u * u);
 };
+// inclinação do terreno no quadrado (0 = plano, 1 = 45°): capim não nasce na encosta de rocha
+function inclinacao(x, y) { const a = (xx, yy) => S.alturaEm(base(), xx * 40, yy * 40) * S.ESC; const dx = a(x + 1, y) - a(x - 1, y), dy = a(x, y + 1) - a(x, y - 1); return Math.hypot(dx, dy) / (2 * TM); }
 function construirGrama() {
   const pos = [];
   // capim alto de campo: densidade cai no mapa grande p/ o 1º load não travar
   const porTile = qualidade === 'alta' ? (W * H > 18000 ? 3 : 6) : (W * H > 18000 ? 2 : 4);
   const passo = W * H > 18000 ? 3 : 2; // salta tiles no campo aberto
-  for (let y = 1; y < H - 1; y += passo) for (let x = 1; x < W - 1; x += passo) if (F(x, y) === 0 && SB(x, y) === 0) for (let k = 0; k < porTile; k++) pos.push([(x + R() * passo) * TM, (y + R() * passo) * TM]);
+  for (let y = 1; y < H - 1; y += passo) for (let x = 1; x < W - 1; x += passo) if (F(x, y) === 0 && SB(x, y) === 0 && inclinacao(x, y) < 0.34) for (let k = 0; k < porTile; k++) pos.push([(x + R() * passo) * TM, (y + R() * passo) * TM]);
   const tg = new T3.CanvasTexture(tela2d(128, 128, (g) => {
     for (let i = 0; i < 70; i++) {
       const x = 4 + R() * 120, alto = 50 + R() * 76, grad = g.createLinearGradient(0, 128, 0, 128 - alto);

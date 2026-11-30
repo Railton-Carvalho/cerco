@@ -624,7 +624,7 @@ S.amostrarCurva = function (cv) {
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
 S.lagoForma = (x, y) => { const dx = (x - 100) / 16, dy = (y - 18) / 5, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
 // morros: [x, y, raio, altura em m] — bordas N/S e flancos (snipers); espelhados
-S.MORROS = (() => { const l = [[24, 24, 18, 13], [30, 92, 18, 12.5], [48, 9, 14, 8.5], [34, 112, 12, 8], [8, 36, 12, 9], [9, 86, 12, 8.5], [14, 60, 9, 5.5], [38, 76, 12, 6.5]]; /* maiores e mais largos */ return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
+S.MORROS = (() => { const l = [[34, 21, 14, 10.5], [52, 19, 10, 7.5], [34, 47, 11, 8], [43, 71, 11, 8.5], [20, 97, 14, 10.5], [51, 97, 11, 8], [76, 16, 9, 6.5], [9, 86, 10, 6]]; /* nos maiores campos abertos (longe de estrada, base e casa) */ return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // morrinhos baixos na praça e faixas verdes em volta da cidade
 S.MORROS_BAIXOS = (() => { const l = [[86, 50, 4, 2.1], [86, 68, 4, 2.1], [92, 48, 3, 1.6], [92, 70, 3, 1.6], [48, 24, 5, 2.6], [72, 94, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // túnel no vale sul
@@ -655,7 +655,7 @@ S.calcularAlturas = function (mapa) {
     for (const [mx, my, r, a] of S.MORROS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) h += a * (0.5 + 0.5 * Math.cos(Math.PI * d)) ** 1.05; } // perfil mais largo (encosta longa)
     const dCid = Math.max(S.OX - 2 - cx, cx - (S.OX + S.TW + 2), S.OY - 2 - cy, cy - (S.OY + S.TH + 2), 0);
     h *= sm(0, 6, dCid) * sm(1, 5, Math.min(cx, cy, W - cx, H - cy));
-    if (ruaLonge) h *= sm(1, 7, pertoDe(ruaLonge, cx, cy)); // o morro desce até o nível antes de chegar na rua
+    if (ruaLonge) h *= sm(1, 5, pertoDe(ruaLonge, cx, cy)); // o morro desce até o nível antes de chegar na rua
     // morrinhos baixos perto do centro: só na grama, longe de rua, casa e calçada
     if (gramaLonge) { let hb = 0; for (const [mx, my, r, a] of S.MORROS_BAIXOS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) hb += a * (0.5 + 0.5 * Math.cos(Math.PI * d)); } if (hb) { let g = 99; for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) g = Math.min(g, gramaLonge[y * W + x]); } h += hb * sm(0.5, 2.5, g); } }
     // bases e casebres em chão plano (com borda suave)

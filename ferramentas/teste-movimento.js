@@ -42,7 +42,7 @@ const DT = 1 / 30;
     ok(p.z < 3, `desceu a escada: ${(p.z * S.ESC).toFixed(2)} m`); }
 
   // 5) sacos de areia (baixo): bloqueia andando, passa pulando
-  { let sx = null; for (let i = 0; i < m.solid.length && !sx; i++) { const tx = i % S.W, ty = (i / S.W) | 0; if (tx > 10 && tx < S.W - 10 && ty > 10 && ty < S.H - 10 && m.solid[i] === 4 && livre(tx - 1, ty) && livre(tx - 2, ty) && livre(tx + 1, ty) && livre(tx + 2, ty) && livre(tx - 1, ty - 1) && livre(tx - 1, ty + 1) && livre(tx + 1, ty - 1) && livre(tx + 1, ty + 1) && Math.abs(S.alturaEm(m, (tx - 2) * T, ty * T) - S.alturaEm(m, (tx + 2) * T, ty * T)) < 3) sx = [tx, ty]; }
+  { let sx = null; for (let i = 0; i < m.solid.length && !sx; i++) { const tx = i % S.W, ty = (i / S.W) | 0; if (tx > 10 && tx < S.W - 10 && ty > 10 && ty < S.H - 10 && m.solid[i] === 4 && livre(tx - 1, ty) && livre(tx - 2, ty) && livre(tx + 1, ty) && livre(tx + 2, ty) && livre(tx - 1, ty - 1) && livre(tx - 1, ty + 1) && livre(tx + 1, ty - 1) && livre(tx + 1, ty + 1) && (() => { const hs = [-2, -1, 0, 1, 2].map(d => S.alturaEm(m, (tx + d) * T + 20, ty * T + 20)); return Math.max(...hs) - Math.min(...hs) < 3; })()) sx = [tx, ty]; } // chão plano de verdade (morro grande perto não serve)
     if (!sx) ok(false, 'sem saco de areia isolado para testar');
     else {
       const p = jog((sx[0] - 2) * T + 20, sx[1] * T + 20); andar(p, { mx: 1 }, 1.2);

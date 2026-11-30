@@ -71,6 +71,8 @@ Passe o mouse em cima da arma na mochila para ver dano, pente e alcance.
 
 **Itens**: bandagem, kit médico, **colete, capacete e mochila nível 1, 2 e 3** (a mochila dá +4/+8/+12 espaços), **placa de proteção** (conserta o colete), **adrenalina** (corre 25% mais e cura aos poucos), granada, **granada de fumaça** (ninguém enxerga através, nem a mira gruda), C4, material, kit de reparo e galão.
 
+**Pegar loot**: na bolsa, no baú ou na caixa, é só **clicar no item** que ele vai para a mochila (arrastar continua servindo para organizar).
+
 ### Torreta remota
 Compra na loja da base ($1.000, nível 3) ou vem às vezes no pacote aéreo. Com ela na mão, o **holograma** mostra onde vai ficar (verde pode, vermelho não); clique monta no chão à sua frente. Não dá para montar em cofre, porta/portão, escada, baú/loja, cela ou em cima de alguém. Limite: 1 por jogador e 2 por time. Ela some em **90 s**, com **150 balas** gastas ou com **250 de vida** perdidos (bala e explosão inimiga).
 
@@ -96,7 +98,7 @@ Inimigo com vida zerada fica **caído**. Segure **E** nele para **render**: voc�
 |---|---|
 | W A S D | andar |
 | Shift | correr |
-| Ctrl (segurar) / C | agachar |
+| Ctrl (segurar) / C | agachar (correndo: **desliza**, e dá para pular do carrinho) |
 | Espaço | pular (no carro: freio de mão) |
 | Clique / botão direito | atirar ou usar o item / mirar |
 | 1 a 6 ou rodinha | trocar item |
