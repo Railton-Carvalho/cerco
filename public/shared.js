@@ -19,7 +19,7 @@ S.PREP = 45;          // segundos de preparação no começo de cada sessão (ba
 S.NOMES_TIMES = ['Tubarões', 'Escorpiões'];
 // tipos de sólido: 0 livre, 1 parede do mapa, 2 parede construída, 3 porta construída, 4 baixo (sacos, bomba de gasolina: dá para pular), 5 janela
 // alturas em px (1 px = 3 cm)
-S.ALT = { 1: 120, 2: 83, 3: 83, 4: 30, 5: 120, 6: 110, 7: 0 };  // 6 árvore, 7 água
+S.ALT = { 1: 140, 2: 83, 3: 83, 4: 30, 5: 140, 6: 110, 7: 0 };  // paredes de 4,2 m (pé-direito mais alto)  // 6 árvore, 7 água
 S.JANELA = [30, 78];  // a bala passa pela janela entre 0,9 m e 2,34 m (dá para atirar em pé e agachado)
 // ~40% das janelas ficam abertas (sem vidro): sorteio fixo pelo quadrado, igual no servidor e no navegador
 S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 2;
@@ -263,6 +263,7 @@ S.criarMapa = function () {
   ret(Pr.x0, Pr.y1 + 1, Pr.x1, Pr.y1 + 1, S.CHAO.CALCADA);
   ret(Pr.x0, 28, Pr.x1, 34, S.CHAO.RUA);
   ret(Pr.x0, 35, Pr.x1, 35, S.CHAO.CALCADA);
+  ret(44, 29, 51, 33, S.CHAO.CALCADA); // ilha da rotatória (calçada em volta do monumento)
   for (let y = 30; y <= 32; y++) for (let x = 45; x <= 50; x++) setS(x, y, 1);
   // ---- bases nos extremos (portão dos fundos liga no anel) ----
   const BX = S.BX - OX;
@@ -369,13 +370,54 @@ S.criarMapa = function () {
   for (let y = 0; y < H; y++) { gS(0, y, 1); gS(W - 1, y, 1); }
   const mapa = { W, H, solid, floor, curva };
   S.marcarSobrados(mapa);
+  S.mobiliar(mapa);
   mapa.alt = S.calcularAlturas(mapa);
   return mapa;
+};
+// ---------------- móveis dentro das casas ----------------
+// mapa.movel[i]: 1 sofá, 2 mesa com cadeiras, 3 cama, 4 caixotes, 5 armário baixo. Viram obstáculo baixo (tipo 4: bloqueia
+// a passagem e segura bala até 0,9 m = cobertura agachado). Só encostados em parede, longe de porta e escada, e nunca
+// fecham o caminho: depois de pôr cada móvel, toda a casa continua alcançável a partir das portas.
+S.mobiliar = function (mapa) {
+  const W = S.W, H = S.H, sol = mapa.solid, fl = mapa.floor, an = mapa.andar, movel = new Uint8Array(W * H);
+  mapa.movel = movel;
+  let sem = 91; const rnd = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
+  const I = (x, y) => y * W + x, D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const parede = i => sol[i] === 1 || sol[i] === 5;
+  const visto = new Uint8Array(W * H);
+  for (let y0 = 1; y0 < H - 1; y0++) for (let x0 = 1; x0 < W / 2; x0++) {
+    const i0 = I(x0, y0); if (visto[i0] || fl[i0] !== S.CHAO.CASA || sol[i0]) continue;
+    // um cômodo: quadrados de casa livres ligados entre si
+    const quarto = [], fila = [i0]; visto[i0] = 1;
+    while (fila.length) { const c = fila.pop(); quarto.push(c); const x = c % W, y = (c / W) | 0; for (const [dx, dy] of D4) { const n = I(x + dx, y + dy); if (!visto[n] && fl[n] === S.CHAO.CASA && !sol[n]) { visto[n] = 1; fila.push(n); } } }
+    if (quarto.length < 8) continue;
+    // portas: quadrados livres do cômodo encostados em chão de fora
+    const portas = quarto.filter(c => D4.some(([dx, dy]) => { const n = c + dx + dy * W; return fl[n] !== S.CHAO.CASA && !sol[n]; }));
+    const alcancavel = () => { const v = new Set(), f2 = [...portas.filter(c => !sol[c])]; for (const c of f2) v.add(c); while (f2.length) { const c = f2.pop(); for (const [dx, dy] of D4) { const n = c + dx + dy * W; if (!v.has(n) && fl[n] === S.CHAO.CASA && !sol[n]) { v.add(n); f2.push(n); } } } return quarto.filter(c => !sol[c]).every(c => v.has(c)); };
+    const tipos = [1, 2, 3, 4, 5]; let postos = 0;
+    for (const c of quarto) {
+      if (postos >= Math.max(1, Math.floor(quarto.length / 6))) break;
+      const x = c % W, y = (c / W) | 0;
+      if (an && an[c]) { if (an[c] === 2) continue; }
+      // longe de escada (2 quadrados) e de porta (1 quadrado)
+      let perto = false; for (let dy = -2; dy <= 2 && !perto; dy++) for (let dx = -2; dx <= 2; dx++) { const n = I(x + dx, y + dy), d = Math.max(Math.abs(dx), Math.abs(dy)); if ((an && an[n] === 2) || (d <= 1 && (portas.includes(n) || movel[n]))) { perto = true; break; } }
+      if (perto) continue;
+      const lados = D4.filter(([dx, dy]) => parede(I(x + dx, y + dy)));
+      if (lados.length !== 1 || rnd() > 0.6) continue;
+      // espelho também precisa estar livre (o mapa é simétrico)
+      const e = I(S.espelho(x), y);
+      if (sol[e] || fl[e] !== S.CHAO.CASA) continue;
+      sol[c] = 4; sol[e] = 4;
+      if (!alcancavel()) { sol[c] = 0; sol[e] = 0; continue; }
+      const tp = tipos[Math.floor(rnd() * tipos.length)];
+      movel[c] = tp; movel[e] = tp; postos++;
+    }
+  }
 };
 // ---------------- sobrados: prédios de 2 andares com escada ----------------
 // andar[i]: 1 = laje do 2º andar (piso de cima), 2 = escada, 3 = porta (no andar de cima vira parede), 4 = parede/janela alta (2 andares),
 //          5 = parede de casa com terraço (dá para andar por cima), 6 = porta de casa com terraço (laje por cima)
-S.LAJE = 120; // altura do piso de cima (px) = altura de um andar (3,6 m)
+S.LAJE = 140; // altura do piso de cima (px) = altura de um andar (4,2 m)
 // [prédio x0, y0, x1, y1] e [escada x0, y0, x1, y1, sobe para: 'x+','x-','y+','y-'] em coordenadas da cidade (o lado direito é o espelho)
 S.SOBRADOS = [
   { r: [2, 19, 15, 26], e: [4, 20, 9, 21, 'x+'] },   // armazém
@@ -582,7 +624,7 @@ S.amostrarCurva = function (cv) {
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
 S.lagoForma = (x, y) => { const dx = (x - 100) / 16, dy = (y - 18) / 5, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
 // morros: [x, y, raio, altura em m] — bordas N/S e flancos (snipers); espelhados
-S.MORROS = (() => { const l = [[24, 24, 12, 9.5], [30, 92, 12, 9], [48, 9, 10, 6.5], [34, 112, 9, 6], [8, 36, 8, 6.5], [9, 86, 8, 6], [14, 60, 7, 4.5], [38, 76, 7, 4]]; return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
+S.MORROS = (() => { const l = [[24, 24, 18, 13], [30, 92, 18, 12.5], [48, 9, 14, 8.5], [34, 112, 12, 8], [8, 36, 12, 9], [9, 86, 12, 8.5], [14, 60, 9, 5.5], [38, 76, 12, 6.5]]; /* maiores e mais largos */ return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // morrinhos baixos na praça e faixas verdes em volta da cidade
 S.MORROS_BAIXOS = (() => { const l = [[86, 50, 4, 2.1], [86, 68, 4, 2.1], [92, 48, 3, 1.6], [92, 70, 3, 1.6], [48, 24, 5, 2.6], [72, 94, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // túnel no vale sul
@@ -610,7 +652,7 @@ S.calcularAlturas = function (mapa) {
   const pertoDe = (arr, cx, cy) => { let g = 99; for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) g = Math.min(g, arr[y * W + x]); } return g; };
   for (let cy = 0; cy <= H; cy++) for (let cx = 0; cx <= W; cx++) {
     let h = 0;
-    for (const [mx, my, r, a] of S.MORROS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) h += a * (0.5 + 0.5 * Math.cos(Math.PI * d)) ** 1.3; }
+    for (const [mx, my, r, a] of S.MORROS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) h += a * (0.5 + 0.5 * Math.cos(Math.PI * d)) ** 1.05; } // perfil mais largo (encosta longa)
     const dCid = Math.max(S.OX - 2 - cx, cx - (S.OX + S.TW + 2), S.OY - 2 - cy, cy - (S.OY + S.TH + 2), 0);
     h *= sm(0, 6, dCid) * sm(1, 5, Math.min(cx, cy, W - cx, H - cy));
     if (ruaLonge) h *= sm(1, 7, pertoDe(ruaLonge, cx, cy)); // o morro desce até o nível antes de chegar na rua
@@ -723,7 +765,7 @@ S.bloqueado = function (mapa, px, py, team, z, r = S.R) {
   return false;
 };
 // tronco das árvores: círculo pequeno no meio do quadrado; quem encosta escorrega em volta (não gruda)
-S.TRONCO = 9;
+S.TRONCO = 16; // raio do tronco (px): 0,48 m → tronco de ~1 m, dá para se esconder atrás
 S.empurrarArvores = function (mapa, p, r = S.R) {
   const T = S.TILE, x0 = Math.floor((p.x - r - S.TRONCO) / T), x1 = Math.floor((p.x + r + S.TRONCO) / T), y0 = Math.floor((p.y - r - S.TRONCO) / T), y1 = Math.floor((p.y + r + S.TRONCO) / T);
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
@@ -753,24 +795,47 @@ S.PULO = { v: 245, g: 780, queda: 450 };
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;
 S.alturaCorpo = agach => agach ? 42 : 60;
 // p: {x,y,z,vx,vy,vz,chao,est(stamina),agach,team,mult}; inp: {mx,my,corre,agacha,pula,ads}
-S.passoJogador = function (mapa, p, inp, dt) {
+// Movimento (referência: Free Fire / Combat Master): arranca e para rápido, dá para corrigir no ar e, correndo,
+// apertar agachar faz DESLIZAR (carrinho rápido e baixo, bom para sair da mira e entrar na cobertura).
+S.MOV = { acc: 4200, freio: 5600, ar: 950, desliza: { vel: 1.45, dur: 0.7, espera: 0.85, min: 240, atrito: 420, mira: 700 } };
+// velocidade horizontal do passo (usada pela física antiga, pela física 3D e pela previsão da tela). Devolve se está correndo.
+S.velJogador = function (mapa, p, inp, dt) {
   let mx = inp.mx || 0, my = inp.my || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
-  p.agach = !!inp.agacha && p.chao !== false;
+  const D = S.MOV.desliza, querAgachar = !!inp.agacha, v = Math.hypot(p.vx, p.vy);
+  p.esperaDesliza = Math.max(0, (p.esperaDesliza || 0) - dt);
+  if (p.desliza > 0) { p.desliza -= dt; if (p.desliza <= 0 || !querAgachar || !p.chao) p.desliza = 0; }
+  else if (querAgachar && !p.agachAnt && p.correndo && p.chao && v > D.min && !p.esperaDesliza && !p.naAgua) {
+    // começa o carrinho: impulso na direção em que já estava correndo
+    p.desliza = D.dur; p.esperaDesliza = D.dur + D.espera;
+    const nv = Math.max(v, S.VEL.corre * (p.mult || 1) * D.vel); p.vx = p.vx / v * nv; p.vy = p.vy / v * nv;
+  }
+  p.agachAnt = querAgachar;
+  p.agach = querAgachar && p.chao !== false;
+  p.naAgua = S.naAgua(mapa, p.x, p.y);
+  if (p.desliza > 0) {
+    // deslizando: perde velocidade aos poucos e só dá para virar um pouco
+    const vv = Math.hypot(p.vx, p.vy), nv = Math.max(S.VEL.agachado, vv - D.atrito * dt), k = vv > 0 ? nv / vv : 0;
+    p.vx *= k; p.vy *= k;
+    if (ml > 0.1) { const pass = D.mira * dt; p.vx += mx * pass * 0.5; p.vy += my * pass * 0.5; const v2 = Math.hypot(p.vx, p.vy); if (v2 > nv) { p.vx = p.vx / v2 * nv; p.vy = p.vy / v2 * nv; } }
+    return false;
+  }
   const movendo = ml > 0.1;
   const corre = !!inp.corre && movendo && !p.agach && !inp.ads; // sem fôlego: corre quanto quiser
   let alvo = p.agach ? S.VEL.agachado : corre ? S.VEL.corre : inp.ads ? S.VEL.mira : S.VEL.anda;
-  p.naAgua = S.naAgua(mapa, p.x, p.y); if (p.naAgua) alvo = S.VEL.agachado * 0.9;
+  if (p.naAgua) alvo = S.VEL.agachado * 0.9;
   alvo *= (p.mult || 1);
-  const tx = mx * alvo, ty = my * alvo;
-  const acc = p.chao ? (movendo ? 2600 : 3000) : 480;
-  let dx = tx - p.vx, dy = ty - p.vy; const dl = Math.hypot(dx, dy), mxc = acc * dt;
+  const acc = p.chao ? (movendo ? S.MOV.acc : S.MOV.freio) : S.MOV.ar;
+  let dx = mx * alvo - p.vx, dy = my * alvo - p.vy; const dl = Math.hypot(dx, dy), mxc = acc * dt;
   if (dl > mxc) { dx = dx / dl * mxc; dy = dy / dl * mxc; }
   p.vx += dx; p.vy += dy;
-  // fôlego
+  return corre;
+};
+S.passoJogador = function (mapa, p, inp, dt) {
+  const corre = S.velJogador(mapa, p, inp, dt);
   p.est = 100;
-  // pulo e gravidade
+  // pulo e gravidade (pular deslizando: sai do carrinho e leva o embalo)
   let pousou = 0;
-  if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
+  if (p.chao && inp.pula && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
   p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
   let piso = S.pisoEm(mapa, p.x, p.y, p.z);
   if (p.chao && p.z > piso && p.z - piso < 14 && p.vz <= 0) p.z = piso; // degrau para baixo: acompanha

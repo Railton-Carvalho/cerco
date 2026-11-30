@@ -83,7 +83,7 @@ const corredorEO = (mapa, n = 28) => {
 {
   const [s, a, b] = nova(); const m = s.mapa;
   let t = null; for (let i = 0; i < S.W * S.H && !t; i++) if (m.solid[i] === 6) { const x = i % S.W, y = (i / S.W) | 0; if (!m.solid[i - 1] && !m.solid[i + 1] && !m.solid[i - S.W] && !m.solid[i + S.W] && !m.solid[i - 2] && !m.solid[i + 2] && x > 5 && x < S.W - 6) t = [x, y]; }
-  const cy = t[1] * 40 + 20 + 15; // passa 15 px ao lado do centro do tronco (antes batia no quadrado invisível)
+  const cy = t[1] * 40 + 20 + S.TRONCO + 8; // passa logo ao lado do tronco (antes batia no quadrado invisível)
   a.x = t[0] * 40 + 20 - 120; a.y = cy; b.x = t[0] * 40 + 20 + 120; b.y = cy; a.ang = 0; a.pitch = 0; b.hp = 10000; b.eq = { colete: null, capacete: null };
   a.inv[0] = S.novaArma('sniper', 0); a.sel = 0; a.proxTiro = 0; a.ultTiroT = -9;
   const hp0 = b.hp; s.atirar(a); for (let i = 0; i < 10; i++) s.atualizarBalas();

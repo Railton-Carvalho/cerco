@@ -183,19 +183,10 @@ F.criar = function (RAPIER, S, mapa) {
   const desejo = { x: 0, y: 0, z: 0 }, posC = { x: 0, y: 0, z: 0 };
   fis.passoJogador = function (p, inp, dt) {
     // ---- velocidade (igual à antiga) ----
-    let mx = inp.mx || 0, my = inp.my || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
-    p.agach = !!inp.agacha && p.chao !== false;
-    const movendo = ml > 0.1, corre = !!inp.corre && movendo && !p.agach && !inp.ads;
-    let alvo = p.agach ? S.VEL.agachado : corre ? S.VEL.corre : inp.ads ? S.VEL.mira : S.VEL.anda;
-    p.naAgua = S.naAgua(mapa, p.x, p.y); if (p.naAgua) alvo = S.VEL.agachado * 0.9;
-    alvo *= (p.mult || 1);
-    const acc = p.chao ? (movendo ? 2600 : 3000) : 480;
-    let ax = mx * alvo - p.vx, ay = my * alvo - p.vy; const al = Math.hypot(ax, ay), mxc = acc * dt;
-    if (al > mxc) { ax = ax / al * mxc; ay = ay / al * mxc; }
-    p.vx += ax; p.vy += ay; p.est = 100;
+    const corre = S.velJogador(mapa, p, inp, dt); p.est = 100; // mesma conta da física antiga (arrancada, freio, ar, deslizar)
     // ---- pulo e gravidade ----
     let pousou = 0; const noAr = !p.chao;
-    if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
+    if (p.chao && inp.pula && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
     p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
     p.vz = (p.vz || 0) - S.PULO.g * dt;
     // ---- move a cápsula ----
