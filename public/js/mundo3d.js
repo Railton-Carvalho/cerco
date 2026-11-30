@@ -10,7 +10,7 @@ const POC = { x: ox + S.POSTO_L.cx, y: oy + S.POSTO_L.cy }, DEC = { x: ox + S.DE
 const PRC = { x: ox + S.PRACA_L.cx, y: oy + S.PRACA_L.cy }, BNC = { x: ox + S.BANCO_L.cx, y: oy + S.BANCO_L.cy };
 const TM = S.TILE * S.ESC, W = S.W, H = S.H, AX = W * TM, AZ = H * TM, CX = AX / 2, CZ = AZ / 2;
 Object.assign(W3, { TM, AX, AZ });
-W3.ALT = { casa: 3.6, banco: 4.0, base: 3.6, borda: 4.6, galpao: 4.2, construida: 2.5, baixa: 0.95 };
+W3.ALT = { casa: 4.2, banco: 4.6, base: 4.2, borda: 5.2, galpao: 4.8, construida: 2.5, baixa: 0.95 }; // pé-direito alto
 const LAJE_M = () => S.LAJE * S.ESC; // piso do 2º andar (m)
 const alto2 = (x, y) => { const a = base().andar ? base().andar[y * W + x] : 0; return a === 3 || a === 4; };
 let qualidade = (J.cfg && J.cfg.qualidade) || 'media';
@@ -20,7 +20,7 @@ W3.qualidade = () => qualidade;
 const renderer = new T3.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = T3.SRGBColorSpace;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFSoftShadowMap; // borda da sombra suave
 $('#palco').appendChild(renderer.domElement);
 const scene = new T3.Scene();
 const camera = new T3.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 900);
@@ -429,8 +429,8 @@ function detalharChao(m) {
   m.normalScale = new T3.Vector2(0.28, 0.28); m.bumpMap = null;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tGrama: { value: T.grama.map }, tAsf: { value: T.asf.map }, tConc: { value: T.conc.map }, tTerra: { value: T.terra.map }, tNorG: { value: T.grama.normalMap } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; uniform sampler2D tGrama, tAsf, tConc, tTerra, tNorG;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNorW;').replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvNorW = normalize(mat3(modelMatrix) * objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNorW; uniform sampler2D tGrama, tAsf, tConc, tTerra, tNorG;')
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)); float sat = mx > 0.001 ? (mx - mn) / mx : 0.0; float lum = dot(c, vec3(0.299, 0.587, 0.114));
@@ -454,6 +454,14 @@ function detalharChao(m) {
         tom *= mix(vec3(1.0), vec3(1.08, 1.03, 0.86), clamp(mancha, 0.0, 1.0) * wG * 0.6);
         tom *= mix(1.0, 0.78, wG) * mix(1.0, 0.85, wT); // grama e terra mais fechadas (nada de verde-limão)
         diffuseColor.rgb *= clamp(tom, 0.3, 2.0);
+        // encostas: terra onde a grama começa a subir e rocha acinzentada onde fica íngreme (morro grande sem grama esticada)
+        float inc = 1.0 - clamp(normalize(vNorW).y, 0.0, 1.0);
+        float wE = smoothstep(0.06, 0.16, inc) * (1.0 - smoothstep(0.2, 0.32, inc)) * (wG + wT);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 0.83, 0.62), wE * 0.55);
+        vec3 rocha = texture2D(tTerra, u / 5.0).rgb / vec3(0.20, 0.16, 0.12);
+        rocha = mix(vec3(dot(rocha, vec3(0.3, 0.59, 0.11))), rocha, 0.3) * vec3(0.31, 0.3, 0.29);
+        float wR = smoothstep(0.18, 0.36, inc + (texture2D(tGrama, u / 9.0).g - 0.12) * 0.6) * (wG + wT);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rocha, clamp(wR, 0.0, 1.0) * 0.9);
       }`);
   };
   m.roughness = 0.95;
@@ -509,12 +517,12 @@ async function pintarChao() {
   {
     // faixas das ruas
     g.fillStyle = '#d9b545';
-    for (let x = 1; x < W - 1; x++) if (x % 3 === 0) for (const y of [oy + 7, oy + 56]) g.fillRect(x * P + 6, y * P + P / 2 - 3, P * 1.6, 5);
+    for (let x = 1; x < W - 1; x++) if (x % 3 === 0) for (const y of [oy + 6, oy + 57]) g.fillRect(x * P + 6, y * P + P / 2 - 3, P * 1.6, 5);
     for (const x0 of [ox + 24, ox + 71]) for (let y = 1; y < H - 1; y++) if (y % 3 === 0 && F(x0, y) === 1) g.fillRect(x0 * P + P / 2 - 3, y * P, 5, P * 1.6);
     // faixa central da rota praça/banco
     for (let x = 1; x < W - 1; x++) if (x % 3 === 0 && F(x, oy + 31) === 1) g.fillRect(x * P + 6, (oy + 31) * P + P / 2 - 3, P * 1.6, 5);
     g.fillStyle = 'rgba(240,240,235,.85)';
-    for (const x0 of [ox + 22, ox + 69]) for (const y0 of [oy + 10, oy + 53]) for (let k = 0; k < 5; k++) g.fillRect((x0 + k) * P + 6, y0 * P + 4, P - 12, P - 8);
+    for (const x0 of [ox + 21, ox + 68]) for (const y0 of [oy + 10, oy + 53]) for (let k = 0; k < 7; k++) g.fillRect((x0 + k) * P + 6, y0 * P + 4, P - 12, P - 8);
     // meio-fio
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (F(x, y) !== 6) continue;
@@ -728,17 +736,18 @@ function construirTelhados() {
   // laje da sala do cofre, galpão do desmanche e cobertura do posto
   for (const t of [0, 1]) { const x0 = t ? S.espelho(bx + 8) : bx + 3; telhadoPlano((x0 + 3) * TM, (oy + 32) * TM, 6 * TM, 8 * TM, W3.ALT.casa, 1, 0x6f6c66); }
   const galpao = new T3.MeshStandardMaterial({ map: tex(texMetal(), 4, 1), roughness: 0.45, metalness: 0.55, side: T3.DoubleSide });
-  telhadoDuasAguas(DEC.x * TM, DEC.y * TM, 10 * TM, 6 * TM, W3.ALT.galpao, galpao, 'galpao', 0.25);
+  { const D = S.DESM_L, zc = (oy + (D.y0 + 1 + D.y1 + 1) / 2) * TM, prof = (D.y1 - D.y0) * TM;
+    for (const xc of [ox + 40.5, ox + 55.5]) telhadoDuasAguas(xc * TM, zc, 5 * TM, prof, W3.ALT.galpao, galpao, 'galpao', 0.25); }
   // cobertura do posto (sobre as bombas)
   const g = new T3.Group();
   const mCob = mat('coberturaPosto', { color: 0xf2f2f2, roughness: 0.4 }), mFaixa = new T3.MeshStandardMaterial({ color: 0xd61f1f, emissive: 0xd61f1f, emissiveIntensity: 0 });
   mFaixa.userData.max = 1.2; noturnos.push(mFaixa);
-  const cob = new T3.Mesh(new T3.BoxGeometry(14 * TM, 0.45, 4.6 * TM), mCob); cob.position.y = 4.6; cob.castShadow = cob.receiveShadow = true; g.add(cob);
-  const fx = new T3.Mesh(new T3.BoxGeometry(14 * TM + 0.04, 0.22, 4.6 * TM + 0.04), mFaixa); fx.position.y = 4.55; g.add(fx);
+  const cob = new T3.Mesh(new T3.BoxGeometry(14 * TM, 0.45, 4.2 * TM), mCob); cob.position.y = 4.6; cob.castShadow = cob.receiveShadow = true; g.add(cob);
+  const fx = new T3.Mesh(new T3.BoxGeometry(14 * TM + 0.04, 0.22, 4.2 * TM + 0.04), mFaixa); fx.position.y = 4.55; g.add(fx);
   const luzes = new T3.Mesh(new T3.PlaneGeometry(13 * TM, 4 * TM), new T3.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e0, emissiveIntensity: 0 })); luzes.material.userData.max = 2; noturnos.push(luzes.material);
   luzes.rotation.x = Math.PI / 2; luzes.position.y = 4.36; g.add(luzes);
-  for (const [dx, dz] of [[-3.5, -1.5], [3.5, -1.5]]) { const pil = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, 4.4, 14), mat('pilar', { color: 0xd8d8d8, roughness: 0.5 })); pil.position.set(dx * TM, 2.2, dz * TM); pil.castShadow = true; g.add(pil); }
-  g.position.set(POC.x * TM, 0, POC.y * TM); scene.add(g);
+  for (const [dx, dz] of [[-3.5, 0], [3.5, 0]]) { const pil = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, 4.4, 14), mat('pilar', { color: 0xd8d8d8, roughness: 0.5 })); pil.position.set(dx * TM, 2.2, dz * TM); pil.castShadow = true; g.add(pil); }
+  g.position.set(POC.x * TM, 0, (oy + S.POSTO_L.y0 + 3) * TM); scene.add(g);
   lampadas.push({ pos: new T3.Vector3(POC.x * TM, 4, POC.y * TM), alc: 26, bulbo: luzes.material });
   const placa = (txt, c1, c2, x, z, ry, larg = 4.2, alt = 3.9) => {
     const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2)), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0 });
@@ -748,7 +757,7 @@ function construirTelhados() {
   placa('BANCO CENTRAL', '#8a6d1f', '#4a3a10', BNC.x * TM, (oy + S.BANCO_L.y0) * TM - 0.08, Math.PI, 6, 4.1);
   placa('BANCO CENTRAL', '#8a6d1f', '#4a3a10', BNC.x * TM, (oy + S.BANCO_L.y1) * TM + 0.08, 0, 6, 4.1);
   placa('⛽ POSTO', '#c81e1e', '#7a0d0d', POC.x * TM, (POC.y + 2.2) * TM, 0, 4, 5.3);
-  placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (DEC.y - 3) * TM - 0.1, Math.PI, 4.6, 4.2);
+  placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (oy + S.DESM_L.y0 + 0.5) * TM, 0, 4.6, 4.2);
   placa('🦈 TUBARÕES', '#1d4ed8', '#0b1f55', (bx + 18) * TM + 0.08, (oy + 27) * TM, Math.PI / 2, 4.2, 3.6);
   placa('ESCORPIÕES 🦂', '#b91c1c', '#4c0909', (W - 18 - bx) * TM - 0.08, (oy + 27) * TM, -Math.PI / 2, 4.2, 3.6);
   // fonte/monumento da Praça Central
@@ -806,15 +815,50 @@ function telhadoDuasAguas(cx, cz, w, d, alt, mTelha, kParede, incl = 0.68) { // 
 }
 
 // cofres, baús, loja, bombas, carcaças, balcão do banco e sacos de areia do mapa
-const especiais = { bombas: [], pneus: [], balcao: [], sacos: [] };
+const especiais = { bombas: [], pneus: [], balcao: [], sacos: [], moveis: [] };
+// móveis das casas (procedurais): encostados na parede, virados para dentro do cômodo
+function montarMoveis(lista) {
+  if (!lista.length) return;
+  const M = {
+    tecido: [mat('mvTec0', { color: 0x5b6b7a, roughness: 0.95 }), mat('mvTec1', { color: 0x7a5b4a, roughness: 0.95 }), mat('mvTec2', { color: 0x4f6b52, roughness: 0.95 })],
+    madeira: W3.realista() ? matPbr('wood_planks_grey', { color: 0xa0825f }) : mat('mvMad', { color: 0x7a5a3a, roughness: 0.8 }),
+    escura: mat('mvEsc', { color: 0x3a2c20, roughness: 0.7 }), lencol: mat('mvLenc', { color: 0xe8e4dc, roughness: 0.9 }), metal: mat('mvMet', { color: 0x55595e, roughness: 0.5, metalness: 0.6 }),
+  };
+  const box = (g, w, h, d, m, x, y, z) => { const o = new T3.Mesh(new T3.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  for (const [tx, ty, tp] of lista) {
+    // de que lado está a parede: o móvel encosta nela e "olha" para o cômodo
+    const lados = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => parede(tx + dx, ty + dy));
+    const [dx, dy] = lados[0] || [0, 1], g = new T3.Group();
+    g.position.set((tx + 0.5) * TM, 0, (ty + 0.5) * TM); g.rotation.y = Math.atan2(-dx, -dy); // +z do móvel aponta para longe da parede
+    const tec = M.tecido[(tx * 7 + ty * 3) % 3], fundo = -TM / 2 + 0.12; // encostado
+    if (tp === 1) { // sofá
+      box(g, 1.1, 0.42, 0.75, tec, 0, 0.21, fundo + 0.38); box(g, 1.1, 0.5, 0.18, tec, 0, 0.55, fundo + 0.09);
+      for (const s of [-1, 1]) box(g, 0.14, 0.6, 0.75, tec, s * 0.55, 0.3, fundo + 0.38);
+    } else if (tp === 2) { // mesa com cadeiras
+      box(g, 0.95, 0.06, 0.7, M.madeira, 0, 0.74, 0.0); for (const [a, b] of [[-0.42, -0.3], [0.42, -0.3], [-0.42, 0.3], [0.42, 0.3]]) box(g, 0.06, 0.72, 0.06, M.escura, a, 0.36, b);
+      for (const s of [-1, 1]) { box(g, 0.4, 0.05, 0.4, M.madeira, s * 0.32, 0.45, 0.48); box(g, 0.4, 0.45, 0.05, M.madeira, s * 0.32, 0.68, 0.66); }
+    } else if (tp === 3) { // cama
+      box(g, 1.0, 0.32, 1.15, M.escura, 0, 0.16, fundo + 0.58); box(g, 0.94, 0.16, 1.08, M.lencol, 0, 0.4, fundo + 0.6); box(g, 0.7, 0.1, 0.28, M.lencol, 0, 0.53, fundo + 0.22);
+      box(g, 1.04, 0.7, 0.08, M.escura, 0, 0.35, fundo + 0.02);
+    } else if (tp === 4) { // pilha de caixotes
+      box(g, 0.6, 0.6, 0.6, M.madeira, -0.22, 0.3, fundo + 0.32); box(g, 0.55, 0.55, 0.55, M.madeira, 0.33, 0.275, fundo + 0.3); box(g, 0.5, 0.45, 0.5, M.madeira, -0.12, 0.83, fundo + 0.3);
+    } else { // armário baixo (aparador)
+      box(g, 1.1, 0.85, 0.45, M.madeira, 0, 0.425, fundo + 0.24); for (const s of [-1, 1]) box(g, 0.5, 0.7, 0.02, M.escura, s * 0.27, 0.43, fundo + 0.47); box(g, 0.3, 0.25, 0.2, M.metal, 0.25, 0.98, fundo + 0.2);
+    }
+    scene.add(g);
+  }
+}
 function construirEspeciais() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (SB(x, y) !== 4) continue;
     const cx = (x + 0.5) * TM, cz = (y + 0.5) * TM, f = F(x, y);
     const ehBau = S.BAUS.some(b => Math.abs(b.x * S.ESC - cx) < 0.7 && Math.abs(b.y * S.ESC - cz) < 0.7), ehLoja = S.LOJAS.some(b => Math.abs(b.x * S.ESC - cx) < 0.7 && Math.abs(b.y * S.ESC - cz) < 0.7);
     if (ehBau || ehLoja) continue;
+    const mv = base().movel && base().movel[y * W + x];
+    if (mv) { especiais.moveis.push([x, y, mv]); continue; }
     if (f === 7) especiais.bombas.push([cx, cz]); else if (f === 8) especiais.pneus.push([cx, cz]); else if (f === 5) especiais.balcao.push([cx, cz]); else especiais.sacos.push([cx, cz, parede(x - 1, y) || SB(x - 1, y) === 4 || SB(x + 1, y) === 4]);
   }
+  montarMoveis(especiais.moveis);
   // sacos de areia (forma orgânica)
   const saco = M3.geo('sacoAreia', () => { const g = new T3.CapsuleGeometry(0.16, 0.3, 2, 6); g.rotateZ(Math.PI / 2); g.scale(1, 0.62, 0.95); return g; });
   const mSaco = new T3.MeshStandardMaterial({ map: tex(tela2d(64, 64, (g, w, h) => { g.fillStyle = '#a8956a'; g.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 3) { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(i, 0, 1, h); g.fillRect(0, i, w, 1); } grao(g, w, h, 20); }), 2, 2), roughness: 0.95 });
@@ -1061,12 +1105,14 @@ W3.tetoTunel = function (x, z) {
   const u = Math.min(1, Math.abs(z - (TU.y0 + 2) * TM) / (2 * TM));
   return TU.fundo + 3.2 + 1.4 * Math.sqrt(1 - u * u);
 };
+// inclinação do terreno no quadrado (0 = plano, 1 = 45°): capim não nasce na encosta de rocha
+function inclinacao(x, y) { const a = (xx, yy) => S.alturaEm(base(), xx * 40, yy * 40) * S.ESC; const dx = a(x + 1, y) - a(x - 1, y), dy = a(x, y + 1) - a(x, y - 1); return Math.hypot(dx, dy) / (2 * TM); }
 function construirGrama() {
   const pos = [];
   // capim alto de campo: densidade cai no mapa grande p/ o 1º load não travar
   const porTile = qualidade === 'alta' ? (W * H > 18000 ? 3 : 6) : (W * H > 18000 ? 2 : 4);
   const passo = W * H > 18000 ? 3 : 2; // salta tiles no campo aberto
-  for (let y = 1; y < H - 1; y += passo) for (let x = 1; x < W - 1; x += passo) if (F(x, y) === 0 && SB(x, y) === 0) for (let k = 0; k < porTile; k++) pos.push([(x + R() * passo) * TM, (y + R() * passo) * TM]);
+  for (let y = 1; y < H - 1; y += passo) for (let x = 1; x < W - 1; x += passo) if (F(x, y) === 0 && SB(x, y) === 0 && inclinacao(x, y) < 0.34) for (let k = 0; k < porTile; k++) pos.push([(x + R() * passo) * TM, (y + R() * passo) * TM]);
   const tg = new T3.CanvasTexture(tela2d(128, 128, (g) => {
     for (let i = 0; i < 70; i++) {
       const x = 4 + R() * 120, alto = 50 + R() * 76, grad = g.createLinearGradient(0, 128, 0, 128 - alto);
@@ -1148,7 +1194,11 @@ function carregarModelos() {
   // objetos de foto (Poly Haven, CC0) leves o bastante para repetir pela cidade
   if (W3.realista()) for (const [n, id] of [['bancoPraca', 'painted_wooden_bench'], ['barril', 'barrel_03'], ['carroCoberto', 'covered_car']])
     prom.push(loader.loadAsync(`modelos/real/${id}/${id}.gltf`).then(g => { modelos[n] = g.scene; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }).catch(() => {}));
-  return Promise.all(prom).then(() => { if (W3.realista()) { modelos['tree-large'] = arvoreReal(1); modelos['tree-small'] = arvoreReal(0); modelos['tree-large2'] = arvoreReal(1); modelos['tree-small2'] = arvoreReal(0); } montarCidade(); });
+  return Promise.all(prom).then(() => {
+    for (const tp of TIPOS_ARV) for (let v = 0; v < 2; v++) { const a = arvoreTipo(tp); a.userData.alt = new T3.Box3().setFromObject(a).getSize(new T3.Vector3()).y; modelos['arv_' + tp + v] = a; }
+    modelos['tree-large'] = modelos.arv_carvalho0; modelos['tree-small'] = modelos.arv_mangueira0;
+    montarCidade();
+  });
 }
 // árvore de verdade: tronco com casca de foto, galhos e copa feita de "cartões" de folhas desenhadas
 let texFolhas = null;
@@ -1180,6 +1230,72 @@ function cachoFolhas(cx, cy, cz, tam, centro) {
     geos.push(p);
   }
   return geos;
+}
+// ---------- árvores de vários tipos, todas com tronco grosso (o mesmo raio da colisão: S.TRONCO) ----------
+const TIPOS_ARV = ['carvalho', 'pinheiro', 'ipe', 'mangueira'];
+const texFolhasP = {};
+function folhasPaleta(chave, cores) {
+  if (texFolhasP[chave]) return texFolhasP[chave];
+  const c = tela2d(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const a = R() * Math.PI * 2, rr = Math.pow(R(), 0.7) * 120, x = w / 2 + Math.cos(a) * rr, y = h / 2 + Math.sin(a) * rr * 0.92;
+      const tom = 0.6 + R() * 0.5 - (1 - rr / 120) * 0.25, cor = cores[i % cores.length];
+      g.save(); g.translate(x, y); g.rotate(a + (R() - 0.5) * 1.6); g.fillStyle = `rgb(${cor[0] * tom | 0},${cor[1] * tom | 0},${cor[2] * tom | 0})`;
+      g.beginPath(); g.ellipse(0, 0, 5 + R() * 5, 2.5 + R() * 2.4, 0, 0, 7); g.fill(); g.restore();
+    }
+  });
+  const tx = new T3.CanvasTexture(c); tx.colorSpace = T3.SRGBColorSpace; tx.anisotropy = 4; return (texFolhasP[chave] = tx);
+}
+function arvoreTipo(tipo) {
+  const g = new T3.Group(), E = S.ESC;
+  const casca = matCopa.casca || (matCopa.casca = W3.realista() ? matPbr('bark_willow_02', { color: 0x8a7a68 }) : new T3.MeshStandardMaterial({ color: 0x5e4a38, roughness: 0.95 }));
+  const PAL = {
+    carvalho: [[52, 74, 34], [66, 86, 38], [44, 64, 30], [78, 92, 46]],
+    mangueira: [[34, 62, 28], [42, 72, 32], [28, 52, 24], [50, 80, 36]],
+    ipe: [[214, 92, 160], [232, 120, 182], [190, 70, 140], [240, 170, 205], [70, 90, 46]],
+  };
+  const folha = k => matCopa['f' + k] || (matCopa['f' + k] = new T3.MeshStandardMaterial({ map: folhasPaleta(k, PAL[k]), alphaTest: 0.5, side: T3.DoubleSide, roughness: 0.82 }));
+  const rT = S.TRONCO * E * 1.05; // raio do tronco na base = o da colisão
+  const H = { carvalho: 8.8, pinheiro: 12, ipe: 7.5, mangueira: 6.5 }[tipo];
+  const altT = tipo === 'pinheiro' ? H * 0.85 : tipo === 'mangueira' ? H * 0.5 : H * 0.62;
+  // tronco grosso, um pouco torto, com a base alargada (raízes)
+  const tronco = new T3.CylinderGeometry(rT * 0.55, rT, altT, 10, 5); tronco.translate(0, altT / 2, 0);
+  { const ps = tronco.attributes.position, d = R() * 6; for (let i = 0; i < ps.count; i++) { const y = ps.getY(i), k = y / altT; ps.setX(i, ps.getX(i) + Math.sin(y * 0.5 + d) * 0.14 * k); ps.setZ(i, ps.getZ(i) + Math.cos(y * 0.45 + d) * 0.12 * k); } tronco.computeVertexNormals(); }
+  const raiz = new T3.CylinderGeometry(rT * 1.0, rT * 1.55, 0.55, 10, 1); raiz.translate(0, 0.27, 0);
+  const pecas = [tronco, raiz];
+  if (tipo !== 'pinheiro') {
+    const nG = tipo === 'mangueira' ? 6 : 4;
+    for (let k = 0; k < nG; k++) {
+      const a = k / nG * Math.PI * 2 + R() * 0.6, comp = (tipo === 'mangueira' ? 2.4 : 2.0) * (0.8 + R() * 0.4), y0 = altT * (0.8 + R() * 0.15);
+      const gal = new T3.CylinderGeometry(rT * 0.2, rT * 0.42, comp, 6, 1); gal.translate(0, comp / 2, 0); gal.rotateZ(-0.8 - R() * 0.35); gal.rotateY(a); gal.translate(0, y0, 0); pecas.push(gal);
+    }
+  }
+  const mt = new T3.Mesh(T3.BufferGeometryUtils.mergeGeometries(pecas.map(p => p.index ? p.toNonIndexed() : p)), casca); g.add(mt);
+  mt.castShadow = mt.receiveShadow = true;
+  if (tipo === 'pinheiro') {
+    // camadas de cone verde-escuro, cada uma com a borda irregular
+    const mP = matCopa.pinho || (matCopa.pinho = new T3.MeshStandardMaterial({ color: 0x2c4627, roughness: 0.9 }));
+    const cones = [];
+    for (let k = 0; k < 6; k++) {
+      const y = 2.6 + k * 1.55, r = 2.9 - k * 0.42, h = 2.6;
+      let c = new T3.ConeGeometry(r, h, 11, 2, true); c.translate(0, y + h / 2, 0);
+      const ps = c.attributes.position; for (let i = 0; i < ps.count; i++) { const x = ps.getX(i), z = ps.getZ(i), yy = ps.getY(i), j = 1 + (Math.sin(x * 5 + k) * Math.cos(z * 4.3)) * 0.12; ps.setXYZ(i, x * j, yy - (Math.hypot(x, z) > r * 0.8 ? R() * 0.35 : 0), z * j); }
+      c = c.toNonIndexed(); c.computeVertexNormals(); cones.push(c);
+    }
+    const mf = new T3.Mesh(T3.BufferGeometryUtils.mergeGeometries(cones), mP); mf.material.side = T3.DoubleSide; g.add(mf); mf.castShadow = false;
+    return g;
+  }
+  // copa de cachos de folhas
+  const raio = { carvalho: 3.0, ipe: 2.4, mangueira: 3.7 }[tipo], cy = altT + raio * (tipo === 'mangueira' ? 0.45 : 0.55), centro = new T3.Vector3(0, cy, 0), folhas = [];
+  const n = { carvalho: 16, ipe: 12, mangueira: 24 }[tipo];
+  for (let k = 0; k < n; k++) {
+    const u = R(), v = R(), th = u * Math.PI * 2, ph = Math.acos(2 * v - 1) * 0.85, rr = raio * (0.45 + Math.pow(R(), 0.5) * 0.6);
+    const x = Math.sin(ph) * Math.cos(th) * rr, z = Math.sin(ph) * Math.sin(th) * rr, y = Math.cos(ph) * rr * (tipo === 'mangueira' ? 0.6 : 0.78) + raio * 0.1;
+    folhas.push(...cachoFolhas(x, cy + y, z, 2.3 * (0.8 + R() * 0.45), centro));
+  }
+  const mf = new T3.Mesh(T3.BufferGeometryUtils.mergeGeometries(folhas), folha(tipo)); g.add(mf); mf.castShadow = false;
+  return g;
 }
 function arvoreReal(grande) {
   const g = new T3.Group();
@@ -1293,8 +1409,9 @@ function montarCidade2() {
   }
   // dentro do mapa: postes nas calçadas, árvores na grama, cones, caçambas…
   const luzesRua = [];
-  for (let x = 4; x < W - 4; x += 9) for (const y of [oy + 4, oy + 10, oy + 53, oy + 59]) if (F(x, y) === 6 && SB(x, y) === 0) luzesRua.push([x, y, y === oy + 4 || y === oy + 53 ? 0 : Math.PI]);
-  for (let y = oy + 13; y < oy + 52; y += 9) for (const x of [ox + 21, ox + 27, ox + 68, ox + 74]) if (F(x, y) === 6 && SB(x, y) === 0) luzesRua.push([x, y, x === ox + 21 || x === ox + 68 ? Math.PI / 2 : -Math.PI / 2]);
+  // poucos postes (antes um a cada 9 quadrados dos dois lados: poluía a rua e atrapalhava o carro)
+  for (let x = 6; x < W - 4; x += 18) for (const y of [oy + 2, oy + 61]) if (F(x, y) === 6 && SB(x, y) === 0) luzesRua.push([x, y, y === oy + 2 ? 0 : Math.PI]);
+  for (let y = oy + 18; y < oy + 52; y += 18) for (const x of [ox + 20, ox + 75]) if (F(x, y) === 6 && SB(x, y) === 0) luzesRua.push([x, y, x === ox + 20 ? Math.PI / 2 : -Math.PI / 2]);
   const mBulboPoste = mat('bulboPoste', { color: 0xfff4d6, emissive: 0xffe2b0, emissiveIntensity: 0.1 });
   for (const [x, y, ry] of luzesRua) {
     instanciar('light-curved', (x + 0.5) * TM, (y + 0.5) * TM, ry, 6.5, true);
@@ -1312,18 +1429,29 @@ function montarCidade2() {
   if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
   // objetos pequenos não precisam projetar sombra (é a parte mais cara da sombra e quase não aparece)
   if (modelos.barril) for (const [dx, dz] of [[-4.2, -2.4], [-3.6, -2.9], [4.1, 2.2], [4.6, 2.8], [3.9, -2.6]]) semSombra(instanciar('barril', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.62));
-  if (modelos.carroCoberto) for (const [x, y, ry] of [[DEC.x - 2, DEC.y - 1, 0.2], [DEC.x + 2.5, DEC.y - 0.5, -0.15]]) semSombra(instanciar('carroCoberto', x * TM, y * TM, ry, 4.4));
+  if (modelos.carroCoberto) for (const [x, y, ry] of [[ox + 40.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2], [ox + 55.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2]]) semSombra(instanciar('carroCoberto', x * TM, y * TM, ry, 4.4));
   for (const [x, y] of [[40, S.DESM_L.y0], [55, S.DESM_L.y0], [42, S.DESM_L.cy | 0], [53, S.DESM_L.cy | 0], [39, S.DESM_L.y1 - 1], [56, S.DESM_L.y1 - 1]]) instanciar('construction-cone', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, Rr() * 6, 0.7, true);
   for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46], [ox + 36, oy + S.PRACA_L.y0], [ox + 59, oy + S.BANCO_L.y1]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
-  for (const [x, z] of [[21, 10], [27, 10], [68, 10], [74, 10], [21, 53], [27, 53], [68, 53], [74, 53]].map(([a, b]) => [a + ox, b + oy])) instanciar('traffic-light', x * TM, z * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
+  for (const [x, z] of [[20, 10], [28, 10], [67, 10], [75, 10], [20, 53], [28, 53], [67, 53], [75, 53]].map(([a, b]) => [a + ox, b + oy])) instanciar('traffic-light', x * TM, z * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
   for (const [x, y] of [[41, S.PRACA_L.y0], [54, S.PRACA_L.y0], [41, S.PRACA_L.y1], [54, S.PRACA_L.y1]]) instanciar('planter', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, 0, 1.3);
   for (let x = 4; x < W - 4; x += 7) for (const y of [2.4, H - 2.4]) instanciar('electricity-pole', x * TM, y * TM, 0, 7, true);
   // árvores de verdade nos bosques (cada uma ocupa o seu quadrado no mapa)
-  const arvs = W3.realista() ? ['tree-large', 'tree-small', 'tree-large2', 'tree-small2'] : ['tree-large', 'tree-small'];
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 6) instanciar(arvs[(x * 7 + y * 3) % arvs.length], (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 6 + Rr() * 4, true);
+  const tipoArv = (x, y) => {
+    const h = ((x * 73856093) ^ (y * 19349663)) >>> 0, p = h % 100, alto = S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC;
+    const cidade = x >= ox - 2 && x <= ox + S.TW + 1 && y >= oy - 2 && y <= oy + S.TH + 1;
+    if (p < 9) return 'ipe';
+    if (cidade) return p < 55 ? 'mangueira' : 'carvalho';
+    if (alto > 2.5) return p < 70 ? 'pinheiro' : 'carvalho';
+    return p < 35 ? 'pinheiro' : p < 50 ? 'mangueira' : 'carvalho';
+  };
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 6) {
+    const nome = 'arv_' + tipoArv(x, y) + ((x + y) & 1), m0 = modelos[nome];
+    // tamanho do próprio modelo (±8%): o tronco fica do tamanho da colisão
+    if (m0) instanciar(nome, (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, m0.userData.alt * (0.92 + Rr() * 0.16), true);
+  }
   // fardos de feno no campo
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
-  instanciar('detail-awning', (POC.x - 0.1) * TM, (POC.y - 1.6) * TM, 0, 3.2);
+  instanciar('detail-awning', (POC.x - 0.1) * TM, (oy + S.POSTO_L.y1 - 2.4) * TM, Math.PI, 3.2);
 }
 W3.pronto = () => pronto;
 // foto de satélite: a cidade vista de cima, usada no minimapa e no mapa grande

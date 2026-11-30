@@ -11,15 +11,15 @@ S.MAPA_VER = 7;
 S.BX = 8;
 // POIs no eixo central (mesma distância das duas bases). Coordenadas locais da cidade (somar OX/OY).
 // cx = (x0+x1)/2 = 47.5 → absoluto OX+47.5 = 99.5 = eixo do espelho (W-1)/2
-S.POSTO_L = { x0: 38, y0: 8, x1: 57, y1: 17, cx: 47.5, cy: 12.5 };   // rota norte
-S.PRACA_L = { x0: 38, y0: 19, x1: 57, y1: 29, cx: 47.5, cy: 24 };     // praça central (drops)
-S.BANCO_L = { x0: 38, y0: 30, x1: 57, y1: 41, cx: 47.5, cy: 35.5 };   // setor urbano, adjacente à praça
-S.DESM_L = { x0: 38, y0: 47, x1: 57, y1: 56, cx: 47.5, cy: 51.5 };    // rota sul
+S.POSTO_L = { x0: 38, y0: 11, x1: 57, y1: 18, cx: 47.5, cy: 14.5 };  // de frente para a avenida norte (entra direto da rua)   // rota norte
+S.PRACA_L = { x0: 38, y0: 19, x1: 57, y1: 26, cx: 47.5, cy: 22.5 };     // praça central (drops)
+S.BANCO_L = { x0: 38, y0: 36, x1: 57, y1: 45, cx: 47.5, cy: 40.5 };   // logo abaixo da rotatória   // setor urbano, adjacente à praça
+S.DESM_L = { x0: 38, y0: 46, x1: 57, y1: 52, cx: 47.5, cy: 49 };     // pátio aberto para a avenida sul    // rota sul
 S.PREP = 45;          // segundos de preparação no começo de cada sessão (bases fechadas)
 S.NOMES_TIMES = ['Tubarões', 'Escorpiões'];
 // tipos de sólido: 0 livre, 1 parede do mapa, 2 parede construída, 3 porta construída, 4 baixo (sacos, bomba de gasolina: dá para pular), 5 janela
 // alturas em px (1 px = 3 cm)
-S.ALT = { 1: 120, 2: 83, 3: 83, 4: 30, 5: 120, 6: 110, 7: 0 };  // 6 árvore, 7 água
+S.ALT = { 1: 140, 2: 83, 3: 83, 4: 30, 5: 140, 6: 110, 7: 0 };  // paredes de 4,2 m (pé-direito mais alto)  // 6 árvore, 7 água
 S.JANELA = [30, 78];  // a bala passa pela janela entre 0,9 m e 2,34 m (dá para atirar em pé e agachado)
 // ~40% das janelas ficam abertas (sem vidro): sorteio fixo pelo quadrado, igual no servidor e no navegador
 S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 2;
@@ -197,8 +197,9 @@ S.criarMapa = function () {
   // ---- campo aberto em volta ----
   gRet(0, 0, W - 1, H - 1, S.CHAO.GRAMA);
   // avenidas E–O da cidade continuam até o anel (rota norte e rota sul)
-  gRet(8, OY + 4, W - 9, OY + 10, S.CHAO.CALCADA); gRet(8, OY + 5, W - 9, OY + 9, S.CHAO.RUA);
-  gRet(8, OY + 53, W - 9, OY + 59, S.CHAO.CALCADA); gRet(8, OY + 54, W - 9, OY + 58, S.CHAO.RUA);
+  // 7 faixas (8,4 m): dá para dirigir e ultrapassar sem raspar no meio-fio
+  gRet(8, OY + 2, W - 9, OY + 10, S.CHAO.CALCADA); gRet(8, OY + 3, W - 9, OY + 9, S.CHAO.RUA);
+  gRet(8, OY + 53, W - 9, OY + 61, S.CHAO.CALCADA); gRet(8, OY + 54, W - 9, OY + 60, S.CHAO.RUA);
   // estradas curvas: anel, ligações norte (lago/posto) e sul (túnel/desmanche)
   const curva = new Uint8Array(W * H);
   for (const cv of S.CURVAS) for (const [x, y] of S.amostrarCurva(cv)) {
@@ -219,7 +220,8 @@ S.criarMapa = function () {
   const tY = S.TUNEL.y0;
   for (let x = S.TUNEL.x0 + 4; x <= S.TUNEL.x1 - 4; x++) {
     for (let dy = 0; dy < 4; dy++) gF(x, tY + dy, S.CHAO.TUNEL);
-    gS(x, tY - 1, 1); gS(x, tY + 4, 1);
+    // paredes só no trecho coberto (antes cruzavam a estrada que entra no túnel)
+    if (x >= S.TUNEL.c0 && x <= S.TUNEL.c1) { gS(x, tY - 1, 1); gS(x, tY + 4, 1); }
   }
   // ---- cidade no meio ----
   const setS = (x, y, v) => gS(x + OX, y + OY, v), setF = (x, y, v) => gF(x + OX, y + OY, v);
@@ -241,21 +243,28 @@ S.criarMapa = function () {
   };
   const P = sym(predio), R = sym((x0, y0, x1, y1, f) => ret(x0, y0, x1, y1, f));
   const parede = (x, y, v = 1) => { setS(x, y, v); setS(esp(x), y, v); };
-  R(21, 10, 27, 53, S.CHAO.CALCADA); R(22, 10, 26, 53, S.CHAO.RUA);                // ruas laterais N–S
+  R(20, 10, 28, 53, S.CHAO.CALCADA); R(21, 10, 27, 53, S.CHAO.RUA);                // ruas laterais N–S (7 faixas)
   R(-2, 29, 37, 34, S.CHAO.CALCADA); R(-2, 30, 37, 33, S.CHAO.RUA);               // rota centro: bases → praça/banco
   // ---- Praça Central (aberta, cobertura média, sem prédios fechando o céu) ----
   const Pr = S.PRACA_L;
   ret(Pr.x0, Pr.y0, Pr.x1, Pr.y1, S.CHAO.GRAMA);
-  ret(46, Pr.y0, 49, Pr.y1, S.CHAO.CALCADA); ret(Pr.x0, 23, Pr.x1, 25, S.CHAO.CALCADA);
+  const pc0 = Pr.y0 + 3, pc1 = Pr.y0 + 5; // faixa de calçada que corta a praça
+  ret(46, Pr.y0, 49, Pr.y1, S.CHAO.CALCADA); ret(Pr.x0, pc0, Pr.x1, pc1, S.CHAO.CALCADA);
   for (let x = Pr.x0; x <= Pr.x1; x++) for (const y of [Pr.y0, Pr.y1]) {
     if (x >= 46 && x <= 49) continue;
     setS(x, y, 4);
   }
   for (let y = Pr.y0 + 1; y < Pr.y1; y++) for (const x of [Pr.x0, Pr.x1]) {
-    if (y >= 23 && y <= 25) continue;
+    if (y >= pc0 && y <= pc1) continue;
     setS(x, y, 4);
   }
-  for (const [x, y] of [[47, 23], [48, 23], [47, 24], [48, 24], [46, 24], [49, 24]]) setS(x, y, 4);
+  for (const [x, y] of [[47, pc0], [48, pc0], [47, pc0 + 1], [48, pc0 + 1], [46, pc0 + 1], [49, pc0 + 1]]) setS(x, y, 4);
+  // rotatória no centro: a estrada das bases atravessa a cidade contornando um monumento (que ainda tapa a visão base→base)
+  ret(Pr.x0, Pr.y1 + 1, Pr.x1, Pr.y1 + 1, S.CHAO.CALCADA);
+  ret(Pr.x0, 28, Pr.x1, 34, S.CHAO.RUA);
+  ret(Pr.x0, 35, Pr.x1, 35, S.CHAO.CALCADA);
+  ret(44, 29, 51, 33, S.CHAO.CALCADA); // ilha da rotatória (calçada em volta do monumento)
+  for (let y = 30; y <= 32; y++) for (let x = 45; x <= 50; x++) setS(x, y, 1);
   // ---- bases nos extremos (portão dos fundos liga no anel) ----
   const BX = S.BX - OX;
   const PB = (x0, y0, x1, y1, fl, portas, jan) => {
@@ -289,13 +298,14 @@ S.criarMapa = function () {
   // ---- Posto (rota norte) ----
   const Po = S.POSTO_L;
   ret(Po.x0, Po.y0, Po.x1, Po.y1, S.CHAO.POSTO);
-  for (const [x, y] of [[44, 11], [44, 12], [51, 11], [51, 12]]) setS(x, y, 4);
-  predio(46, Po.y0, 49, Po.y0 + 2, S.CHAO.CASA, [[47, Po.y0 + 2], [48, Po.y0 + 2]], true, false);
+  for (const [x, y] of [[44, Po.y0 + 2], [44, Po.y0 + 3], [51, Po.y0 + 2], [51, Po.y0 + 3]]) setS(x, y, 4);
+  predio(46, Po.y1 - 2, 49, Po.y1, S.CHAO.CASA, [[47, Po.y1 - 2], [48, Po.y1 - 2]], true, false); // lojinha no fundo, porta para as bombas
   // ---- Desmanche (rota sul) ----
   const Ds = S.DESM_L;
   ret(Ds.x0, Ds.y0, Ds.x1, Ds.y1, S.CHAO.DESMANCHE);
-  predio(43, Ds.y0 + 2, 52, Ds.y1, S.CHAO.DESMANCHE, [[46, Ds.y0 + 2], [47, Ds.y0 + 2], [48, Ds.y0 + 2], [49, Ds.y0 + 2]], false, false);
-  for (const [x, y] of [[40, Ds.y0], [41, Ds.y0], [54, Ds.y0], [55, Ds.y0], [40, Ds.y1 - 1], [55, Ds.y1 - 1]]) setS(x, y, 4);
+  predio(38, Ds.y0 + 1, 42, Ds.y1, S.CHAO.DESMANCHE, [[42, Ds.y0 + 3], [42, Ds.y0 + 4]], false, false);
+  predio(53, Ds.y0 + 1, 57, Ds.y1, S.CHAO.DESMANCHE, [[53, Ds.y0 + 3], [53, Ds.y0 + 4]], false, false);
+  for (const [x, y] of [[44, Ds.y0], [51, Ds.y0]]) setS(x, y, 4); // pneus nos cantos do fundo (fora do caminho)
   // ---- bairros de transição (espelhados) + bloqueio de visão entre bases ----
   P(2, 19, 15, 26, S.CHAO.CASA, [[8, 26], [9, 26], [15, 22], [2, 23]], true);
   P(2, 37, 15, 44, S.CHAO.CASA, [[8, 37], [9, 37], [15, 40], [2, 41]], true);
@@ -303,19 +313,18 @@ S.criarMapa = function () {
   P(12, 11, 19, 16, S.CHAO.CASA, [[15, 16], [16, 16], [19, 13]], true);
   P(3, 47, 10, 52, S.CHAO.CASA, [[6, 47], [7, 47]], true);
   P(12, 47, 19, 52, S.CHAO.CASA, [[15, 47], [16, 47], [19, 50]], true);
-  P(29, 9, 35, 16, S.CHAO.CASA, [[32, 16], [33, 16], [29, 14]], true);
-  parede(33, 14); parede(34, 14); // divisória fora do vão da escada (oeste)
-  P(29, 48, 35, 55, S.CHAO.CASA, [[32, 48], [33, 48], [29, 53]], true);
-  parede(33, 53); parede(34, 53); // divisória fora do vão da escada (oeste)
-  P(28, 19, 31, 22, S.CHAO.CASA, [[31, 20]], false);
-  P(28, 42, 31, 46, S.CHAO.CASA, [[31, 44]], false);
-  for (const [x, y] of [[20, 24], [20, 39]]) parede(x, y, 4);
+  P(29, 12, 35, 19, S.CHAO.CASA, [[32, 19], [33, 19], [29, 13]], true); // porta lateral no pé da escada (antes dava no topo)
+  parede(33, 17); parede(34, 17); // divisória fora do vão da escada (oeste)
+  P(29, 45, 35, 52, S.CHAO.CASA, [[32, 45], [33, 45], [29, 46]], true); // porta lateral no pé da escada
+  parede(33, 50); parede(34, 50); // divisória fora do vão da escada (oeste)
+  P(29, 21, 32, 24, S.CHAO.CASA, [[32, 22]], false);
+  P(29, 38, 32, 42, S.CHAO.CASA, [[32, 40]], false);
+  for (const [x, y] of [[18, 24], [18, 39]]) parede(x, y, 4); // sacos de areia na calçada (fora da rua)
   // Banco Central (adjacente à praça; no eixo E–O tapa visão entre portões)
   const Ba = S.BANCO_L;
-  predio(Ba.x0, Ba.y0, Ba.x1, Ba.y1, S.CHAO.BANCO, [[47, Ba.y0], [48, Ba.y0], [47, Ba.y1], [48, Ba.y1], [Ba.x0, 35], [Ba.x0, 36], [Ba.x1, 35], [Ba.x1, 36]], true, false);
-  for (const [x, y] of [[43, 33], [52, 33], [43, 38], [52, 38]]) setS(x, y, 1);
-  for (let x = 45; x <= 50; x++) setS(x, 37, 4);
-  for (const [x, y] of [[24, 15], [24, 49]]) parede(x, y, 4);
+  predio(Ba.x0, Ba.y0, Ba.x1, Ba.y1, S.CHAO.BANCO, [[47, Ba.y0], [48, Ba.y0], [47, Ba.y1], [48, Ba.y1], [Ba.x0, Ba.y0 + 5], [Ba.x0, Ba.y0 + 6], [Ba.x1, Ba.y0 + 5], [Ba.x1, Ba.y0 + 6]], true, false);
+  for (const [x, y] of [[43, Ba.y0 + 3], [52, Ba.y0 + 3], [43, Ba.y0 + 8], [52, Ba.y0 + 8]]) setS(x, y, 1);
+  for (let x = 45; x <= 50; x++) setS(x, Ba.y0 + 7, 4);
   // casebres no campo
   for (const [x, y] of S.CASEBRES) for (const e of [false, true]) {
     for (let yy = y; yy <= y + 4; yy++) for (let xx = x; xx <= x + 5; xx++) {
@@ -361,20 +370,61 @@ S.criarMapa = function () {
   for (let y = 0; y < H; y++) { gS(0, y, 1); gS(W - 1, y, 1); }
   const mapa = { W, H, solid, floor, curva };
   S.marcarSobrados(mapa);
+  S.mobiliar(mapa);
   mapa.alt = S.calcularAlturas(mapa);
   return mapa;
+};
+// ---------------- móveis dentro das casas ----------------
+// mapa.movel[i]: 1 sofá, 2 mesa com cadeiras, 3 cama, 4 caixotes, 5 armário baixo. Viram obstáculo baixo (tipo 4: bloqueia
+// a passagem e segura bala até 0,9 m = cobertura agachado). Só encostados em parede, longe de porta e escada, e nunca
+// fecham o caminho: depois de pôr cada móvel, toda a casa continua alcançável a partir das portas.
+S.mobiliar = function (mapa) {
+  const W = S.W, H = S.H, sol = mapa.solid, fl = mapa.floor, an = mapa.andar, movel = new Uint8Array(W * H);
+  mapa.movel = movel;
+  let sem = 91; const rnd = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
+  const I = (x, y) => y * W + x, D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const parede = i => sol[i] === 1 || sol[i] === 5;
+  const visto = new Uint8Array(W * H);
+  for (let y0 = 1; y0 < H - 1; y0++) for (let x0 = 1; x0 < W / 2; x0++) {
+    const i0 = I(x0, y0); if (visto[i0] || fl[i0] !== S.CHAO.CASA || sol[i0]) continue;
+    // um cômodo: quadrados de casa livres ligados entre si
+    const quarto = [], fila = [i0]; visto[i0] = 1;
+    while (fila.length) { const c = fila.pop(); quarto.push(c); const x = c % W, y = (c / W) | 0; for (const [dx, dy] of D4) { const n = I(x + dx, y + dy); if (!visto[n] && fl[n] === S.CHAO.CASA && !sol[n]) { visto[n] = 1; fila.push(n); } } }
+    if (quarto.length < 8) continue;
+    // portas: quadrados livres do cômodo encostados em chão de fora
+    const portas = quarto.filter(c => D4.some(([dx, dy]) => { const n = c + dx + dy * W; return fl[n] !== S.CHAO.CASA && !sol[n]; }));
+    const alcancavel = () => { const v = new Set(), f2 = [...portas.filter(c => !sol[c])]; for (const c of f2) v.add(c); while (f2.length) { const c = f2.pop(); for (const [dx, dy] of D4) { const n = c + dx + dy * W; if (!v.has(n) && fl[n] === S.CHAO.CASA && !sol[n]) { v.add(n); f2.push(n); } } } return quarto.filter(c => !sol[c]).every(c => v.has(c)); };
+    const tipos = [1, 2, 3, 4, 5]; let postos = 0;
+    for (const c of quarto) {
+      if (postos >= Math.max(1, Math.floor(quarto.length / 6))) break;
+      const x = c % W, y = (c / W) | 0;
+      if (an && an[c]) { if (an[c] === 2) continue; }
+      // longe de escada (2 quadrados) e de porta (1 quadrado)
+      let perto = false; for (let dy = -2; dy <= 2 && !perto; dy++) for (let dx = -2; dx <= 2; dx++) { const n = I(x + dx, y + dy), d = Math.max(Math.abs(dx), Math.abs(dy)); if ((an && an[n] === 2) || (d <= 1 && (portas.includes(n) || movel[n]))) { perto = true; break; } }
+      if (perto) continue;
+      const lados = D4.filter(([dx, dy]) => parede(I(x + dx, y + dy)));
+      if (lados.length !== 1 || rnd() > 0.6) continue;
+      // espelho também precisa estar livre (o mapa é simétrico)
+      const e = I(S.espelho(x), y);
+      if (sol[e] || fl[e] !== S.CHAO.CASA) continue;
+      sol[c] = 4; sol[e] = 4;
+      if (!alcancavel()) { sol[c] = 0; sol[e] = 0; continue; }
+      const tp = tipos[Math.floor(rnd() * tipos.length)];
+      movel[c] = tp; movel[e] = tp; postos++;
+    }
+  }
 };
 // ---------------- sobrados: prédios de 2 andares com escada ----------------
 // andar[i]: 1 = laje do 2º andar (piso de cima), 2 = escada, 3 = porta (no andar de cima vira parede), 4 = parede/janela alta (2 andares),
 //          5 = parede de casa com terraço (dá para andar por cima), 6 = porta de casa com terraço (laje por cima)
-S.LAJE = 120; // altura do piso de cima (px) = altura de um andar (3,6 m)
+S.LAJE = 140; // altura do piso de cima (px) = altura de um andar (4,2 m)
 // [prédio x0, y0, x1, y1] e [escada x0, y0, x1, y1, sobe para: 'x+','x-','y+','y-'] em coordenadas da cidade (o lado direito é o espelho)
 S.SOBRADOS = [
   { r: [2, 19, 15, 26], e: [4, 20, 9, 21, 'x+'] },   // armazém
   { r: [2, 37, 15, 44], e: [4, 42, 9, 43, 'x+'] },   // galpão
   // escada no oeste: 1 tile de aproximação no pé + 4 de corrida + laje no topo (não cola na parede)
-  { r: [29, 9, 35, 16], e: [30, 11, 31, 14, 'y+'] },  // junto ao posto
-  { r: [29, 48, 35, 55], e: [30, 50, 31, 53, 'y+'] }, // junto ao desmanche
+  { r: [29, 12, 35, 19], e: [30, 14, 31, 17, 'y+'] },  // junto ao posto
+  { r: [29, 45, 35, 52], e: [30, 47, 31, 50, 'y+'] }, // junto ao desmanche
   // casas: aproximação + corrida + desembarque (interior com 6 tiles de largura)
   { r: [3, 11, 10, 16], e: [5, 12, 8, 13, 'x+'] },
   { r: [12, 11, 19, 16], e: [14, 14, 17, 15, 'x+'] },
@@ -383,8 +433,8 @@ S.SOBRADOS = [
 ];
 // casas térreas com terraço: telhado plano onde dá para subir por uma escada de fora (bom para sniper)
 S.TERRACOS = [
-  { r: [28, 19, 31, 22], e: [32, 21, 35, 22, 'x-'] },
-  { r: [28, 42, 31, 46], e: [32, 45, 35, 46, 'x-'] },
+  { r: [29, 21, 32, 24], e: [33, 23, 36, 24, 'x-'] },
+  { r: [29, 38, 32, 42], e: [33, 41, 36, 42, 'x-'] },
 ];
 S.marcarSobrados = function (mapa) {
   const W = S.W, andar = new Uint8Array(W * S.H), esc = [], T = S.TILE;
@@ -457,7 +507,8 @@ S.TERRITORIOS = [
   Object.assign(C(S.DESM_L.cx, S.DESM_L.cy), { nome: 'Desmanche', icone: '🔧', r: 190, desc: '+$60 no cofre a cada 30 s e +20 de material' }),
 ];
 // casebres no campo (tiles absolutos no oeste; o leste é espelho)
-S.CASEBRES = [[18, 10], [30, 98], [4, 70], [5, 6], [40, 14], [14, 96], [22, 106]];
+// (4 deles ficavam em cima da estrada do anel; agora todos com 3 quadrados de folga de qualquer estrada)
+S.CASEBRES = [[20, 18], [30, 98], [29, 70], [5, 6], [40, 14], [5, 110], [40, 99]];
 S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- farm ----------------
 const Tp = (x, y) => ({ x: x * S.TILE + 20, y: y * S.TILE + 20 }); // tile absoluto
@@ -547,11 +598,11 @@ S.SPAWNS = (mapa) => {
 const espX = p => p.map(([x, y]) => [S.W - x, y]);
 S.CURVAS = (() => {
   // anel perimetral do mapa 200×120 + ramais norte (posto/lago) e sul (túnel)
-  const anel = { fechada: true, larg: 5, pts: [[28, 7], [50, 9.5], [72, 6], [100, 8], [128, 6], [150, 9.5], [172, 7], [186, 16], [190, 35], [187, 60], [190, 85], [186, 104], [172, 112], [150, 109], [128, 113], [100, 111], [72, 113], [50, 109], [28, 112], [14, 104], [10, 85], [13, 60], [10, 35], [14, 16]] };
+  const anel = { fechada: true, larg: 6, pts: [[28, 7], [50, 9.5], [72, 6], [100, 6], [128, 6], [150, 9.5], [172, 7], [186, 16], [194, 35], [195, 60], [194, 85], [186, 104], [172, 112], [150, 109], [128, 113], [100, 111], [72, 113], [50, 109], [28, 112], [14, 104], [6, 85], [5, 60], [6, 35], [14, 16]] };
   const lado = [
-    { larg: 5, pts: [[72, 34], [70, 26], [66, 18], [68, 11], [72, 7]] },          // liga cidade → anel norte
-    { larg: 4, pts: [[66, 90], [62, 96], [66, 104], [72, 104]] },                 // liga → túnel
-    { larg: 4, pts: [[66, 104], [62, 108], [68, 112]] },
+    { larg: 6, pts: [[72, 34], [70, 26], [66, 18], [68, 11], [72, 7]] },          // liga cidade → anel norte
+    { larg: 5, pts: [[66, 90], [62, 96], [66, 104], [72, 104]] },                 // liga → túnel
+    { larg: 5, pts: [[66, 104], [62, 108], [68, 112]] },
   ];
   return [anel, ...lado, ...lado.map(c => ({ larg: c.larg, pts: espX(c.pts) }))];
 })();
@@ -573,7 +624,7 @@ S.amostrarCurva = function (cv) {
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
 S.lagoForma = (x, y) => { const dx = (x - 100) / 16, dy = (y - 18) / 5, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
 // morros: [x, y, raio, altura em m] — bordas N/S e flancos (snipers); espelhados
-S.MORROS = (() => { const l = [[24, 24, 12, 9.5], [30, 92, 12, 9], [48, 9, 10, 6.5], [34, 112, 9, 6], [8, 36, 8, 6.5], [9, 86, 8, 6], [14, 60, 7, 4.5], [38, 76, 7, 4]]; return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
+S.MORROS = (() => { const l = [[34, 21, 14, 10.5], [52, 19, 10, 7.5], [34, 47, 11, 8], [43, 71, 11, 8.5], [20, 97, 14, 10.5], [51, 97, 11, 8], [76, 16, 9, 6.5], [9, 86, 10, 6]]; /* nos maiores campos abertos (longe de estrada, base e casa) */ return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // morrinhos baixos na praça e faixas verdes em volta da cidade
 S.MORROS_BAIXOS = (() => { const l = [[86, 50, 4, 2.1], [86, 68, 4, 2.1], [92, 48, 3, 1.6], [92, 70, 3, 1.6], [48, 24, 5, 2.6], [72, 94, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // túnel no vale sul
@@ -601,10 +652,10 @@ S.calcularAlturas = function (mapa) {
   const pertoDe = (arr, cx, cy) => { let g = 99; for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) g = Math.min(g, arr[y * W + x]); } return g; };
   for (let cy = 0; cy <= H; cy++) for (let cx = 0; cx <= W; cx++) {
     let h = 0;
-    for (const [mx, my, r, a] of S.MORROS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) h += a * (0.5 + 0.5 * Math.cos(Math.PI * d)) ** 1.3; }
+    for (const [mx, my, r, a] of S.MORROS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) h += a * (0.5 + 0.5 * Math.cos(Math.PI * d)) ** 1.05; } // perfil mais largo (encosta longa)
     const dCid = Math.max(S.OX - 2 - cx, cx - (S.OX + S.TW + 2), S.OY - 2 - cy, cy - (S.OY + S.TH + 2), 0);
     h *= sm(0, 6, dCid) * sm(1, 5, Math.min(cx, cy, W - cx, H - cy));
-    if (ruaLonge) h *= sm(1, 7, pertoDe(ruaLonge, cx, cy)); // o morro desce até o nível antes de chegar na rua
+    if (ruaLonge) h *= sm(1, 5, pertoDe(ruaLonge, cx, cy)); // o morro desce até o nível antes de chegar na rua
     // morrinhos baixos perto do centro: só na grama, longe de rua, casa e calçada
     if (gramaLonge) { let hb = 0; for (const [mx, my, r, a] of S.MORROS_BAIXOS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) hb += a * (0.5 + 0.5 * Math.cos(Math.PI * d)); } if (hb) { let g = 99; for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) g = Math.min(g, gramaLonge[y * W + x]); } h += hb * sm(0.5, 2.5, g); } }
     // bases e casebres em chão plano (com borda suave)
@@ -714,7 +765,7 @@ S.bloqueado = function (mapa, px, py, team, z, r = S.R) {
   return false;
 };
 // tronco das árvores: círculo pequeno no meio do quadrado; quem encosta escorrega em volta (não gruda)
-S.TRONCO = 9;
+S.TRONCO = 16; // raio do tronco (px): 0,48 m → tronco de ~1 m, dá para se esconder atrás
 S.empurrarArvores = function (mapa, p, r = S.R) {
   const T = S.TILE, x0 = Math.floor((p.x - r - S.TRONCO) / T), x1 = Math.floor((p.x + r + S.TRONCO) / T), y0 = Math.floor((p.y - r - S.TRONCO) / T), y1 = Math.floor((p.y + r + S.TRONCO) / T);
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
@@ -744,24 +795,47 @@ S.PULO = { v: 245, g: 780, queda: 450 };
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;
 S.alturaCorpo = agach => agach ? 42 : 60;
 // p: {x,y,z,vx,vy,vz,chao,est(stamina),agach,team,mult}; inp: {mx,my,corre,agacha,pula,ads}
-S.passoJogador = function (mapa, p, inp, dt) {
+// Movimento (referência: Free Fire / Combat Master): arranca e para rápido, dá para corrigir no ar e, correndo,
+// apertar agachar faz DESLIZAR (carrinho rápido e baixo, bom para sair da mira e entrar na cobertura).
+S.MOV = { acc: 4200, freio: 5600, ar: 950, desliza: { vel: 1.45, dur: 0.7, espera: 0.85, min: 240, atrito: 420, mira: 700 } };
+// velocidade horizontal do passo (usada pela física antiga, pela física 3D e pela previsão da tela). Devolve se está correndo.
+S.velJogador = function (mapa, p, inp, dt) {
   let mx = inp.mx || 0, my = inp.my || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
-  p.agach = !!inp.agacha && p.chao !== false;
+  const D = S.MOV.desliza, querAgachar = !!inp.agacha, v = Math.hypot(p.vx, p.vy);
+  p.esperaDesliza = Math.max(0, (p.esperaDesliza || 0) - dt);
+  if (p.desliza > 0) { p.desliza -= dt; if (p.desliza <= 0 || !querAgachar || !p.chao) p.desliza = 0; }
+  else if (querAgachar && !p.agachAnt && p.correndo && p.chao && v > D.min && !p.esperaDesliza && !p.naAgua) {
+    // começa o carrinho: impulso na direção em que já estava correndo
+    p.desliza = D.dur; p.esperaDesliza = D.dur + D.espera;
+    const nv = Math.max(v, S.VEL.corre * (p.mult || 1) * D.vel); p.vx = p.vx / v * nv; p.vy = p.vy / v * nv;
+  }
+  p.agachAnt = querAgachar;
+  p.agach = querAgachar && p.chao !== false;
+  p.naAgua = S.naAgua(mapa, p.x, p.y);
+  if (p.desliza > 0) {
+    // deslizando: perde velocidade aos poucos e só dá para virar um pouco
+    const vv = Math.hypot(p.vx, p.vy), nv = Math.max(S.VEL.agachado, vv - D.atrito * dt), k = vv > 0 ? nv / vv : 0;
+    p.vx *= k; p.vy *= k;
+    if (ml > 0.1) { const pass = D.mira * dt; p.vx += mx * pass * 0.5; p.vy += my * pass * 0.5; const v2 = Math.hypot(p.vx, p.vy); if (v2 > nv) { p.vx = p.vx / v2 * nv; p.vy = p.vy / v2 * nv; } }
+    return false;
+  }
   const movendo = ml > 0.1;
   const corre = !!inp.corre && movendo && !p.agach && !inp.ads; // sem fôlego: corre quanto quiser
   let alvo = p.agach ? S.VEL.agachado : corre ? S.VEL.corre : inp.ads ? S.VEL.mira : S.VEL.anda;
-  p.naAgua = S.naAgua(mapa, p.x, p.y); if (p.naAgua) alvo = S.VEL.agachado * 0.9;
+  if (p.naAgua) alvo = S.VEL.agachado * 0.9;
   alvo *= (p.mult || 1);
-  const tx = mx * alvo, ty = my * alvo;
-  const acc = p.chao ? (movendo ? 2600 : 3000) : 480;
-  let dx = tx - p.vx, dy = ty - p.vy; const dl = Math.hypot(dx, dy), mxc = acc * dt;
+  const acc = p.chao ? (movendo ? S.MOV.acc : S.MOV.freio) : S.MOV.ar;
+  let dx = mx * alvo - p.vx, dy = my * alvo - p.vy; const dl = Math.hypot(dx, dy), mxc = acc * dt;
   if (dl > mxc) { dx = dx / dl * mxc; dy = dy / dl * mxc; }
   p.vx += dx; p.vy += dy;
-  // fôlego
+  return corre;
+};
+S.passoJogador = function (mapa, p, inp, dt) {
+  const corre = S.velJogador(mapa, p, inp, dt);
   p.est = 100;
-  // pulo e gravidade
+  // pulo e gravidade (pular deslizando: sai do carrinho e leva o embalo)
   let pousou = 0;
-  if (p.chao && inp.pula && !p.agach && !p.naAgua && !(p.esperaPulo > 0)) { p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
+  if (p.chao && inp.pula && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
   p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
   let piso = S.pisoEm(mapa, p.x, p.y, p.z);
   if (p.chao && p.z > piso && p.z - piso < 14 && p.vz <= 0) p.z = piso; // degrau para baixo: acompanha
