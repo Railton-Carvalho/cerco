@@ -247,11 +247,12 @@ S.CLASSES = {
   assaltante: { nome: 'Assaltante', nivel: 4, icone: '💰', desc: 'Rouba 2x mais rápido, carrega mais dinheiro e corre mais' },
 };
 S.CARROS = {
-  sedan:  { nome: 'Sedã',     max: 620, vel: 800, acel: 470, assentos: 4, tanque: 60, consumo: 1 },
-  suv:    { nome: 'SUV',      max: 900, vel: 700, acel: 400, assentos: 4, tanque: 70, consumo: 1.3 },
-  police: { nome: 'Viatura',  max: 750, vel: 860, acel: 500, assentos: 4, tanque: 55, consumo: 1.15 },
-  esportivo: { nome: 'Esportivo (2 portas)', max: 520, vel: 960, acel: 580, assentos: 2, tanque: 50, consumo: 1.25 },
-  van:    { nome: 'Van',      max: 1100, vel: 620, acel: 340, assentos: 4, tanque: 80, consumo: 1.4 },
+  // velocidades balanceadas (~30% menores): quem está a pé consegue mirar e reagir a uma fuga de carro
+  sedan:  { nome: 'Sedã',     max: 620, vel: 560, acel: 415, assentos: 4, tanque: 60, consumo: 1 },
+  suv:    { nome: 'SUV',      max: 900, vel: 500, acel: 355, assentos: 4, tanque: 70, consumo: 1.3 },
+  police: { nome: 'Viatura',  max: 750, vel: 600, acel: 440, assentos: 4, tanque: 55, consumo: 1.15 },
+  esportivo: { nome: 'Esportivo (2 portas)', max: 520, vel: 680, acel: 510, assentos: 2, tanque: 50, consumo: 1.25 },
+  van:    { nome: 'Van',      max: 1100, vel: 450, acel: 300, assentos: 4, tanque: 80, consumo: 1.4 },
 };
 S.INV = 24; S.HOTBAR = 6; S.BAU = 30;
 S.META = [5000, 10000, 20000];
