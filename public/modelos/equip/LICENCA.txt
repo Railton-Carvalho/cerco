@@ -1,0 +1,5 @@
+﻿Equipamentos 3D (CC0):
+- armadura_metal.glb / armadura_a.glb / armadura_ouro.glb: Quaternius Armor, CC0
+- plate_carrier.glb: 3DAssets.dev "Plate Carrier with Pouches" (FPS Survival Forest Outpost), CC0 1.0
+- armour_vest.glb: 3DAssets.dev "Armour Vest" (Arena Shooter Map Kit), CC0 1.0
+Personagens extra: Kenney Blocky Characters (CC0), Grab3D soldier-light (CC0) em personagens/extra/

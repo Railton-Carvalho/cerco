@@ -1,2 +1,5 @@
 Modelos: Poly Haven (polyhaven.com), licença CC0 (domínio público).
+Usados no jogo: painted_wooden_bench, barrel_03, covered_car, fire_hydrant,
+shrub_02, shrub_04, wooden_crate_01, metal_jerrycan, medical_box, modular_street_seating.
+No disco (reserva): boulder_01, grass_medium_01, shrub_01, stick_grenade, street_lamp_01.
 carro_conceito/CarConcept.glb: "Car Concept" (Khronos glTF Sample Assets), CC BY 4.0, © 2024 Darmstadt Graphics Group GmbH, modelo e texturas de Eric Chadwick, baseado em modelo de domínio público de Unity Fan.

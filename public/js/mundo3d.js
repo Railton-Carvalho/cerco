@@ -153,7 +153,7 @@ W3.aplicarPreset = function (nome) {
   scene.fog.color.setHex(preset.nevoa); scene.fog.near = preset.nPerto; scene.fog.far = preset.nLonge * (W3.distVista || 1);
   renderer.toneMappingExposure = preset.exp; W3.expBase = preset.exp; scene.environmentIntensity = nome === 'noite' ? 0.12 : 0.38;
   for (const l of lampadas) l.bulbo.emissiveIntensity = preset.noite > 0 ? 3 : 0.1;
-  for (const m of noturnos) m.emissiveIntensity = (m.userData.max || 1.4) * preset.noite;
+  for (const m of noturnos) m.emissiveIntensity = Math.max(m.userData.min || 0, (m.userData.max || 1.4) * preset.noite);
 };
 // a sombra acompanha a câmera (o mapa é grande)
 // postes: bulbos emissivos ficam acesos à noite em todos; PointLights reais só nos N mais perto (performance).
@@ -179,7 +179,12 @@ W3.tempoVento = { value: 0 };
 W3.tempoCeu = t => { ceuMat.uniforms.tempo.value = t; aguaU.tempo.value = t; W3.tempoVento.value = t; };
 
 // ---------------- texturas ----------------
-const REBOCOS = ['#c9bfae', '#b5bab8', '#c4ae9f', '#b1b8a2', '#cbbf98', '#a9aeb6', '#bca184', '#d6d2c8'];
+// cores bem distintas entre casas vizinhas (reboco / pintura de fachada)
+const REBOCOS = [
+  '#d4c4a8', '#c9bfae', '#b8c4c8', '#c4ae9f', '#a8b89a', '#cbbf98',
+  '#b9a890', '#d6cfc0', '#9eaea8', '#c9a88a', '#aeb4c0', '#d2b7a5',
+  '#b5bab8', '#c8b89a', '#a9b6a2', '#d0b8b0',
+];
 function texReboco(cor, i) {
   return tela2d(256, 640, (g, w, h) => {
     g.fillStyle = cor; g.fillRect(0, 0, w, h);
@@ -260,14 +265,97 @@ function texTabuas(corBase) {
 }
 const texBola = new T3.CanvasTexture(tela2d(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }));
 W3.texBola = texBola;
-function texPlaca(txt, c1, c2, w = 512, h = 128) {
+function texPlaca(txt, c1, c2, w = 512, h = 128, corTxt = '#fff', corBorda = 'rgba(255,255,255,.7)') {
   return tela2d(w, h, (g) => {
     const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10);
-    g.fillStyle = '#fff'; g.font = `900 ${h * 0.5}px Segoe UI, Arial Black`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillText(txt, w / 2, h / 2 + 4);
+    g.strokeStyle = corBorda; g.lineWidth = Math.max(6, h * 0.05); g.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
+    let fs = h * 0.5; g.font = `900 ${fs}px Segoe UI, Arial Black`; while (g.measureText(txt).width > w * 0.9 && fs > 10) { fs -= 2; g.font = `900 ${fs}px Segoe UI, Arial Black`; }
+    g.fillStyle = corTxt; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillText(txt, w / 2, h / 2 + 4);
   });
 }
 W3.texPlaca = texPlaca;
+function carregarImg(src) {
+  return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.crossOrigin = 'anonymous'; i.src = src; });
+}
+function texOutdoorSoftlar(logo) {
+  return tela2d(2048, 1024, (g, w, h) => {
+    const fundo = g.createLinearGradient(0, 0, 0, h);
+    fundo.addColorStop(0, '#0c4a8c'); fundo.addColorStop(0.55, '#0a3a72'); fundo.addColorStop(1, '#072a54');
+    g.fillStyle = fundo; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 10; g.strokeRect(28, 28, w - 56, h - 56);
+    if (logo) {
+      const s = Math.min(h * 0.72, w * 0.34); g.drawImage(logo, w * 0.07, (h - s) / 2, s, s);
+    } else {
+      g.beginPath(); g.arc(w * 0.24, h * 0.5, h * 0.28, 0, Math.PI * 2); g.fillStyle = '#1259a8'; g.fill();
+      g.fillStyle = '#fff'; g.font = '900 64px Segoe UI, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🏠', w * 0.24, h * 0.5);
+    }
+    const tx = logo ? w * 0.62 : w * 0.68;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14;
+    g.font = `900 ${Math.floor(h * 0.22)}px Segoe UI, Arial Black, sans-serif`;
+    const soft = 'soft', lar = 'lar', fs = Math.floor(h * 0.22);
+    g.font = `900 ${fs}px Segoe UI, Arial Black, sans-serif`;
+    const twSoft = g.measureText(soft).width, twLar = g.measureText(lar).width, total = twSoft + twLar;
+    g.fillStyle = '#4db0ff'; g.fillText(soft, tx - total / 2 + twSoft / 2, h * 0.38);
+    g.fillStyle = '#ffffff'; g.fillText(lar, tx - total / 2 + twSoft + twLar / 2, h * 0.38);
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(255,255,255,.95)'; g.font = `600 ${Math.floor(h * 0.07)}px Segoe UI, Arial`; g.letterSpacing = '8px';
+    g.fillText('móveis on-line', tx, h * 0.55);
+    g.fillStyle = 'rgba(180,220,255,.9)'; g.font = `700 ${Math.floor(h * 0.055)}px Segoe UI, Arial`;
+    g.fillText('Sua casa completa. Entrega rápida.', tx, h * 0.72);
+    g.fillStyle = '#ffd24a'; g.font = `800 ${Math.floor(h * 0.048)}px Segoe UI, Arial`;
+    g.fillText('www.softlar.com.br', tx, h * 0.84);
+  });
+}
+function texOutdoorMilton(foto) {
+  return tela2d(2048, 1024, (g, w, h) => {
+    const fundo = g.createLinearGradient(0, 0, w, h);
+    fundo.addColorStop(0, '#0a3d8c'); fundo.addColorStop(0.5, '#0c5bb8'); fundo.addColorStop(1, '#08306e');
+    g.fillStyle = fundo; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd200'; g.fillRect(0, 0, w, 48); g.fillRect(0, h - 48, w, 48);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 48, w, 10); g.fillRect(0, h - 58, w, 10);
+    // foto do prefeito (esquerda) — reserva a faixa; textos ficam à direita dela
+    const fx = w * 0.035, fy = h * 0.14, fw = w * 0.26, fh = h * 0.72;
+    g.fillStyle = '#ffd200'; g.fillRect(fx - 8, fy - 8, fw + 16, fh + 16);
+    g.fillStyle = '#ffffff'; g.fillRect(fx - 3, fy - 3, fw + 6, fh + 6);
+    if (foto) {
+      const s = Math.max(fw / foto.width, fh / foto.height);
+      const sw = fw / s, sh = fh / s, sx = (foto.width - sw) / 2, sy = Math.max(0, (foto.height - sh) * 0.12);
+      g.drawImage(foto, sx, sy, sw, sh, fx, fy, fw, fh);
+    } else {
+      g.fillStyle = '#1e5fad'; g.fillRect(fx, fy, fw, fh);
+      g.fillStyle = '#fff'; g.font = `900 ${Math.floor(h * 0.12)}px Segoe UI`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('👤', fx + fw / 2, fy + fh / 2);
+    }
+    // textos só na área livre (entre foto e número)
+    const x0 = fx + fw + w * 0.04, x1 = w * 0.76, tx = (x0 + x1) / 2, maxW = x1 - x0;
+    const caber = (txt, tamanho, familia) => {
+      let t = tamanho;
+      do { g.font = `900 ${t}px ${familia}`; if (g.measureText(txt).width <= maxW) return t; t -= 4; } while (t > 28);
+      return t;
+    };
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 12;
+    g.fillStyle = '#ffffff';
+    g.font = `900 ${caber('VOTE CERTO', Math.floor(h * 0.11), 'Segoe UI, Arial Black, sans-serif')}px Segoe UI, Arial Black, sans-serif`;
+    g.fillText('VOTE CERTO', tx, h * 0.22);
+    g.fillStyle = '#ffd200';
+    g.font = `900 ${caber('DR MILTON GONÇALVES', Math.floor(h * 0.09), 'Segoe UI, Arial Black, sans-serif')}px Segoe UI, Arial Black, sans-serif`;
+    g.fillText('DR MILTON GONÇALVES', tx, h * 0.40);
+    g.fillStyle = '#ffffff';
+    g.font = `800 ${caber('PREFEITO DE SANTA RITA', Math.floor(h * 0.065), 'Segoe UI, Arial Black, sans-serif')}px Segoe UI, Arial Black, sans-serif`;
+    g.fillText('PREFEITO DE SANTA RITA', tx, h * 0.56);
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(255,255,255,.96)';
+    g.font = `800 ${caber('VAMOS EM FRENTE', Math.floor(h * 0.055), 'Segoe UI, Arial')}px Segoe UI, Arial`;
+    g.fillText('VAMOS EM FRENTE', tx, h * 0.72);
+    // 33: anel branco, miolo azul, número branco
+    const cx = w * 0.88, cy = h * 0.5, r = h * 0.22;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+    g.beginPath(); g.arc(cx, cy, r * 0.82, 0, Math.PI * 2); g.fillStyle = '#0a3d8c'; g.fill();
+    g.fillStyle = '#ffffff'; g.font = `900 ${Math.floor(h * 0.22)}px Segoe UI, Arial Black, sans-serif`;
+    g.fillText('33', cx, cy + 6);
+  });
+}
 
 // ---------------- mundo ----------------
 const solidos = [], telhados = [];
@@ -321,6 +409,7 @@ W3.construir = function () {
       null,
       ['Levantando as paredes…', construirParedes],
       ['Colocando os telhados…', construirTelhados],
+      ['Levantando outdoors…', construirOutdoors],
       ['Montando os sobrados…', construirSobrados],
       ['Posto, banco e lojas…', construirEspeciais],
       ['Plantando a grama…', construirGrama],
@@ -387,7 +476,11 @@ function estiloParede(x, y) {
   if (f === 5) return 'banco';
   if (f === 3) return 'base0'; if (f === 4) return 'base1';
   if (f === 8) return 'galpao';
-  if (f === 2) { const r = rotulo[y * W + x]; const e = (r * 5 + 3) % 10; return e < 2 ? 'tijolo' : 'reboco' + (e % REBOCOS.length); }
+  if (f === 2) {
+    const r = Math.max(0, rotulo[y * W + x]);
+    const e = (r * 7 + 3) % (REBOCOS.length + 3);
+    return e < 2 ? 'tijolo' : 'reboco' + ((r * 3 + e) % REBOCOS.length);
+  }
   return 'muro' + ((x * 7 + y * 3) % 6);
 }
 // ---------- texturas de foto (Poly Haven, CC0): cor + relevo + aspereza ----------
@@ -414,9 +507,11 @@ function materialDe(k) {
     if (k.startsWith('reboco')) return (matParede[k] = matPbr('painted_plaster_wall', { color: new T3.Color(REBOCOS[+k.slice(6)]).multiplyScalar(1.05) }));
     if (k === 'borda' || k.startsWith('muro')) return (matParede[k] = matPbr('concrete_wall_008', { color: k === 'borda' ? 0xb8b3aa : [0xc2bcb0, 0xb5ae9f, 0xadb1b3, 0xbcb09c, 0xb3b3ad, 0xa8a195][+k.slice(4) || 0] }));
     if (k === 'base0' || k === 'base1') return (matParede[k] = matPbr('concrete_wall_008', { color: k === 'base0' ? 0x8e9aab : 0xab9189 }));
+    if (k === 'galpao') return (matParede[k] = matPbr('metal_plate', { metalness: 0.55, roughness: 0.42, color: 0xc8cdd2 }));
+    if (k === 'banco') return (matParede[k] = matPbr('painted_plaster_wall', { color: 0xffd21f })); // amarelo do Banco do Brasil
   }
   let c;
-  if (k === 'borda') c = texConcreto(); else if (k === 'banco') c = texPedra(); else if (k === 'base0') c = texConcreto('#2a62c9'); else if (k === 'base1') c = texConcreto('#c02f2f');
+  if (k === 'borda') c = texConcreto(); else if (k === 'banco') c = texReboco('#f6c800', 0); else if (k === 'base0') c = texConcreto('#2a62c9'); else if (k === 'base1') c = texConcreto('#c02f2f');
   else if (k === 'galpao') c = texMetal(); else if (k === 'tijolo') c = texTijolo(); else if (k.startsWith('reboco')) c = texReboco(REBOCOS[+k.slice(6)], +k.slice(6)); else c = texMuro(+k.slice(4));
   return (matParede[k] = new T3.MeshStandardMaterial({ map: tex(c), roughness: k === 'galpao' ? 0.5 : 0.88, metalness: k === 'galpao' ? 0.5 : 0 }));
 }
@@ -424,7 +519,7 @@ function materialDe(k) {
 // chão com foto de verdade: a cor do mapa diz o que é (grama, asfalto, calçada, terra) e a textura de foto
 // repetida por cima dá o detalhe de perto; o relevo vem do mapa normal do asfalto/grama
 function detalharChao(m) {
-  const T = { grama: pbr('aerial_grass_rock'), asf: pbr('asphalt_02'), conc: pbr('concrete_wall_008'), terra: pbr('sandy_gravel_02') };
+  const T = { grama: pbr('aerial_grass_rock'), asf: pbr('asphalt_02'), conc: pbr('concrete_pavement'), terra: pbr('brown_mud_leaves_01') };
   // relevo mais baixo: mapa normal forte no chão “nada” na textura enquanto a câmera anda
   m.normalScale = new T3.Vector2(0.28, 0.28); m.bumpMap = null;
   m.onBeforeCompile = sh => {
@@ -729,13 +824,23 @@ function construirTelhados() {
     while (fila.length) { const c = fila.pop(), a = c % W, b = (c / W) | 0; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = a + dx, ny = b + dy, j = ny * W + nx; if (F(nx, ny) === f && !visto[j]) { visto[j] = 1; fila.push(j); } } }
     const w = (x1 - x0 + 1) * TM, d = (y1 - y0 + 1) * TM, cx = (x0 + x1 + 1) / 2 * TM, cz = (y0 + y1 + 1) / 2 * TM;
-    if (f === 5) telhadoPlano(cx, cz, w, d, W3.ALT.banco, 3, 0x77736c);
+    if (f === 5) telhadoPlano(cx, cz, w, d, W3.ALT.banco, 3, 0x2a4fa8); // laje azul do banco
     else if (base().andar && base().andar[y0 * W + x0] === 5) terraco(x0, y0, x1, y1); // casa com terraço: telhado plano
     else telhadoDuasAguas(cx, cz, w, d, W3.ALT.casa * (alto2(x0, y0) || alto2(x1, y1) ? 2 : 1), mTelha, estiloParede(x0, y0));
   }
+  // escadas de mão para subir no telhado (mesma lista da física: mapa.escT)
+  const mEsc = mat('escadaMao', { color: 0x6b7078, roughness: 0.45, metalness: 0.7 });
+  for (const e of (base().escT || [])) {
+    const g = new T3.Group(), alto = e.topo * S.ESC + 0.95, tx = -e.ny, tz = e.nx; // tx/tz: ao longo da parede
+    for (const s of [-1, 1]) { const r = new T3.Mesh(geo('escMaoTrilho' + alto.toFixed(2), () => new T3.BoxGeometry(0.06, alto, 0.06)), mEsc); r.position.set(tx * s * 0.25, alto / 2, tz * s * 0.25); r.castShadow = true; g.add(r); }
+    for (let y = 0.3; y < alto - 0.1; y += 0.3) { const d = new T3.Mesh(geo('escMaoDegrau', () => new T3.CylinderGeometry(0.02, 0.02, 0.5, 6)), mEsc); d.rotation.set(0, 0, Math.PI / 2); d.rotation.y = Math.atan2(tz, tx) * -1; d.position.set(0, y, 0); g.add(d); }
+    g.position.set(e.x * S.ESC + e.nx * 0.05, J.altM ? J.altM(e.x, e.y) : 0, e.y * S.ESC + e.ny * 0.05); scene.add(g);
+  }
   // laje da sala do cofre, galpão do desmanche e cobertura do posto
   for (const t of [0, 1]) { const x0 = t ? S.espelho(bx + 8) : bx + 3; telhadoPlano((x0 + 3) * TM, (oy + 32) * TM, 6 * TM, 8 * TM, W3.ALT.casa, 1, 0x6f6c66); }
-  const galpao = new T3.MeshStandardMaterial({ map: tex(texMetal(), 4, 1), roughness: 0.45, metalness: 0.55, side: T3.DoubleSide });
+  const galpao = W3.realista()
+    ? matPbr('corrugated_iron', { side: T3.DoubleSide, metalness: 0.62, roughness: 0.38, color: 0xb8bec4 })
+    : new T3.MeshStandardMaterial({ map: tex(texMetal(), 4, 1), roughness: 0.45, metalness: 0.55, side: T3.DoubleSide });
   { const D = S.DESM_L, zc = (oy + (D.y0 + 1 + D.y1 + 1) / 2) * TM, prof = (D.y1 - D.y0) * TM;
     for (const xc of [ox + 40.5, ox + 55.5]) telhadoDuasAguas(xc * TM, zc, 5 * TM, prof, W3.ALT.galpao, galpao, 'galpao', 0.25); }
   // cobertura do posto (sobre as bombas)
@@ -749,14 +854,33 @@ function construirTelhados() {
   for (const [dx, dz] of [[-3.5, 0], [3.5, 0]]) { const pil = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, 4.4, 14), mat('pilar', { color: 0xd8d8d8, roughness: 0.5 })); pil.position.set(dx * TM, 2.2, dz * TM); pil.castShadow = true; g.add(pil); }
   g.position.set(POC.x * TM, 0, (oy + S.POSTO_L.y0 + 3) * TM); scene.add(g);
   lampadas.push({ pos: new T3.Vector3(POC.x * TM, 4, POC.y * TM), alc: 26, bulbo: luzes.material });
-  const placa = (txt, c1, c2, x, z, ry, larg = 4.2, alt = 3.9) => {
-    const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2)), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0 });
-    m.emissiveMap = m.map; m.userData.max = 0.9; noturnos.push(m);
-    const p = new T3.Mesh(new T3.BoxGeometry(larg, larg / 4, 0.08), m); p.position.set(x, alt, z); p.rotation.y = ry; p.castShadow = true; scene.add(p);
+  const placa = (txt, c1, c2, x, z, ry, larg = 4.2, alt = 3.9, corTxt, corBorda) => {
+    larg *= 1.35; alt += 0.45; // maiores e mais altas: dá para ler de longe
+    const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2, 1024, 256, corTxt, corBorda)), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.5 });
+    m.map.anisotropy = 8; m.emissiveMap = m.map; m.userData.max = 0.95; m.userData.min = 0.5; noturnos.push(m);
+    const p = new T3.Mesh(new T3.BoxGeometry(larg, larg / 4, 0.1), m); p.position.set(x, alt, z); p.rotation.y = ry; p.castShadow = true; scene.add(p);
   };
-  placa('BANCO CENTRAL', '#8a6d1f', '#4a3a10', BNC.x * TM, (oy + S.BANCO_L.y0) * TM - 0.08, Math.PI, 6, 4.1);
-  placa('BANCO CENTRAL', '#8a6d1f', '#4a3a10', BNC.x * TM, (oy + S.BANCO_L.y1) * TM + 0.08, 0, 6, 4.1);
-  placa('⛽ POSTO', '#c81e1e', '#7a0d0d', POC.x * TM, (POC.y + 2.2) * TM, 0, 4, 5.3);
+  placa('BANCO DO BRASIL', '#ffd21f', '#f2b705', BNC.x * TM, (oy + S.BANCO_L.y0) * TM - 0.08, Math.PI, 6.4, 4.4, '#1d3f99', '#1d3f99');
+  placa('BANCO DO BRASIL', '#ffd21f', '#f2b705', BNC.x * TM, (oy + S.BANCO_L.y1) * TM + 0.08, 0, 6.4, 4.4, '#1d3f99', '#1d3f99');
+  // placa de madeira no rio: Ilha dos Caranguejos - MA
+  {
+    const tx = 100, ty = 24.2, x0 = (tx + 0.5) * TM, z0 = ty * TM, y0 = J.altM ? J.altM((tx + 0.5) * S.TILE, ty * S.TILE) : 0, g = new T3.Group();
+    const cv = tela2d(1024, 384, (c, w, h) => {
+      for (let k = 0; k < 4; k++) { const t = 0.85 + Math.random() * 0.25; c.fillStyle = `rgb(${126 * t | 0},${86 * t | 0},${50 * t | 0})`; c.fillRect(0, k * h / 4, w, h / 4); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, k * h / 4, w, 4);
+        for (let i = 0; i < 40; i++) { c.strokeStyle = 'rgba(60,35,15,.25)'; c.lineWidth = 1.5; c.beginPath(); const yy = k * h / 4 + Math.random() * h / 4; c.moveTo(0, yy); c.bezierCurveTo(w * 0.3, yy + 6, w * 0.6, yy - 6, w, yy + 2); c.stroke(); } }
+      c.strokeStyle = '#3b2412'; c.lineWidth = 14; c.strokeRect(7, 7, w - 14, h - 14);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#f5e6c8'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 6;
+      c.font = '900 92px Georgia, serif'; c.fillText('Ilha dos Caranguejos', w / 2, h * 0.4);
+      c.font = '900 84px Georgia, serif'; c.fillText('— MA —', w / 2, h * 0.75);
+    });
+    const tMad = tex(cv); tMad.anisotropy = 8;
+    const mTab = new T3.MeshStandardMaterial({ map: tMad, roughness: 0.85, emissive: 0xffffff, emissiveMap: tMad, emissiveIntensity: 0.25 }); mTab.userData.max = 0.7; mTab.userData.min = 0.25; noturnos.push(mTab);
+    const mPau = mat('pauPlaca', { color: 0x5a3a1e, roughness: 0.9 });
+    const tab = new T3.Mesh(new T3.BoxGeometry(3.2, 1.2, 0.12), mTab); tab.position.y = 2.1; tab.castShadow = true; g.add(tab);
+    for (const s of [-1, 1]) { const pau = new T3.Mesh(new T3.CylinderGeometry(0.09, 0.11, 2.8, 8), mPau); pau.position.set(s * 1.3, 1.4, -0.1); pau.castShadow = true; g.add(pau); }
+    g.position.set(x0, y0, z0); g.rotation.y = 0.12; scene.add(g);
+  }
+  placa('⛽ POSTO GUILHON', '#c81e1e', '#7a0d0d', POC.x * TM, (POC.y + 2.2) * TM, 0, 7.2, 5.3);
   placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (oy + S.DESM_L.y0 + 0.5) * TM, 0, 4.6, 4.2);
   placa('🦈 TUBARÕES', '#1d4ed8', '#0b1f55', (bx + 18) * TM + 0.08, (oy + 27) * TM, Math.PI / 2, 4.2, 3.6);
   placa('ESCORPIÕES 🦂', '#b91c1c', '#4c0909', (W - 18 - bx) * TM - 0.08, (oy + 27) * TM, -Math.PI / 2, 4.2, 3.6);
@@ -772,6 +896,40 @@ function construirTelhados() {
     fonte.position.set(PRC.x * TM, 0, PRC.y * TM); scene.add(fonte);
   }
 }
+// outdoors grandes às margens das avenidas (propaganda Softlar + campanha Dr Milton)
+async function construirOutdoors() {
+  const logo = await carregarImg('texturas/softlar.png');
+  const fotoPrefeito = await carregarImg('img/prefeito.png');
+  const mAco = mat('outdoorAco', { color: 0x3a3f46, roughness: 0.45, metalness: 0.75 });
+  const mBase = mat('outdoorBase', { color: 0x555960, roughness: 0.7, metalness: 0.35 });
+  const colocar = (canvas, tx, tz, ry, larg = 16, altPainel = 7.2) => {
+    const g = new T3.Group();
+    const chao = S.alturaEm(base(), tx / S.ESC, tz / S.ESC) * S.ESC;
+    const peAlt = 4.2, painelY = peAlt + altPainel / 2;
+    for (const sx of [-larg * 0.38, larg * 0.38]) {
+      const pe = new T3.Mesh(new T3.CylinderGeometry(0.22, 0.28, peAlt + altPainel * 0.15, 10), mAco);
+      pe.position.set(sx, peAlt * 0.5, 0); pe.castShadow = true; g.add(pe);
+      const sapata = new T3.Mesh(new T3.BoxGeometry(0.9, 0.35, 0.9), mBase);
+      sapata.position.set(sx, 0.18, 0); sapata.castShadow = sapata.receiveShadow = true; g.add(sapata);
+    }
+    const travessa = new T3.Mesh(new T3.BoxGeometry(larg * 0.82, 0.18, 0.18), mAco);
+    travessa.position.set(0, peAlt - 0.2, 0); travessa.castShadow = true; g.add(travessa);
+    const map = tex(canvas); map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const mFace = new T3.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0.05, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 });
+    mFace.userData.max = 0.35; noturnos.push(mFace);
+    const face = new T3.Mesh(new T3.BoxGeometry(larg, altPainel, 0.22), mFace);
+    face.position.set(0, painelY, 0); face.castShadow = true; face.receiveShadow = true; g.add(face);
+    const moldura = new T3.Mesh(new T3.BoxGeometry(larg + 0.35, altPainel + 0.35, 0.12), mAco);
+    moldura.position.set(0, painelY, -0.08); moldura.castShadow = true; g.add(moldura);
+    const passarela = new T3.Mesh(new T3.BoxGeometry(larg * 0.92, 0.08, 0.55), mAco);
+    passarela.position.set(0, peAlt - 0.05, 0.35); g.add(passarela);
+    g.position.set(tx, chao, tz); g.rotation.y = ry; scene.add(g);
+  };
+  // Softlar: avenida norte (oeste do posto), de frente para a pista
+  colocar(texOutdoorSoftlar(logo), (ox + 28) * TM, (oy + 1.2) * TM, 0, 16.5, 7.4);
+  // Dr Milton 33: avenida sul (leste do desmanche), de frente para quem sobe a cidade
+  colocar(texOutdoorMilton(fotoPrefeito), (ox + 68) * TM, (oy + 62.2) * TM, Math.PI, 16.5, 7.4);
+}
 function telhadoPlano(cx, cz, w, d, alt, nAc, cor) {
   const grupo = new T3.Group(), mm = new T3.MeshStandardMaterial({ color: cor, roughness: 0.9, transparent: true });
   const laje = new T3.Mesh(new T3.BoxGeometry(w + 0.3, 0.22, d + 0.3), mm); laje.position.y = alt + 0.11; laje.castShadow = laje.receiveShadow = true; grupo.add(laje);
@@ -779,7 +937,7 @@ function telhadoPlano(cx, cz, w, d, alt, nAc, cor) {
   const mAr = new T3.MeshStandardMaterial({ color: 0xbfc3c7, roughness: 0.45, metalness: 0.6, transparent: true });
   for (let k = 0; k < nAc; k++) { const ac = new T3.Mesh(new T3.BoxGeometry(1.0, 0.7, 0.8), mAr); ac.position.set((R() - 0.5) * (w - 2), alt + 0.57, (R() - 0.5) * (d - 2)); ac.castShadow = true; grupo.add(ac); }
   grupo.position.set(cx, 0, cz); scene.add(grupo);
-  telhados.push({ grupo, mats: [mm, mAr], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1 });
+  telhados.push({ grupo, mats: [mm, mAr], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1, base: alt });
 }
 // terraço: laje de cobertura (o piso fica com a laje dos sobrados), pingadeira em volta e caixa d'água num canto
 function terraco(x0, y0, x1, y1) {
@@ -788,6 +946,21 @@ function terraco(x0, y0, x1, y1) {
   const topo = new T3.Mesh(new T3.BoxGeometry(w, 0.04, d), mat('laje', { color: 0xa8a39a, roughness: 0.9 })); topo.position.set(cx, L + 0.02, cz); topo.receiveShadow = true; g.add(topo);
   for (const [px, pz, sx, sz] of [[cx, cz - d / 2, w + 0.2, 0.18], [cx, cz + d / 2, w + 0.2, 0.18], [cx - w / 2, cz, 0.18, d], [cx + w / 2, cz, 0.18, d]]) { const p = new T3.Mesh(new T3.BoxGeometry(sx, 0.16, sz), mPing); p.position.set(px, L + 0.1, pz); p.castShadow = true; g.add(p); }
   const cxa = new T3.Mesh(new T3.CylinderGeometry(0.42, 0.38, 0.75, 14), mat('caixaDagua', { color: 0x2f6fb0, roughness: 0.5 })); cxa.position.set(x0 * TM + 0.6, L + 0.45, y0 * TM + 0.6); cxa.castShadow = true; g.add(cxa);
+  // batente da porta do terraço (vão na mureta)
+  const mBat = mat('portaTerraco', { color: 0x5a3a20, roughness: 0.65 });
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const borda = x === x0 || x === x1 || y === y0 || y === y1;
+    if (!borda || SB(x, y) || (base().andar && base().andar[y * W + x] !== 1)) continue;
+    const horiz = y === y0 || y === y1;
+    const px = (x + 0.5) * TM, pz = (y + 0.5) * TM;
+    for (const s of [-1, 1]) {
+      const bat = new T3.Mesh(geo('batV', () => new T3.BoxGeometry(0.1, 1.1, 0.1)), mBat);
+      bat.position.set(px + (horiz ? s * 0.45 : 0), L + 0.55, pz + (horiz ? 0 : s * 0.45));
+      bat.castShadow = true; g.add(bat);
+    }
+    const verga = new T3.Mesh(new T3.BoxGeometry(horiz ? 1.1 : 0.14, 0.12, horiz ? 0.14 : 1.1), mBat);
+    verga.position.set(px, L + 1.15, pz); verga.castShadow = true; g.add(verga);
+  }
   scene.add(g);
 }
 function telhadoDuasAguas(cx, cz, w, d, alt, mTelha, kParede, incl = 0.68) { // caimento de telhado de casa de verdade (~34°)
@@ -811,7 +984,7 @@ function telhadoDuasAguas(cx, cz, w, d, alt, mTelha, kParede, incl = 0.68) { // 
   corpoT.position.y = alt + 0.02; grupo.add(corpoT);
   // forro (por baixo, visto de dentro)
   grupo.position.set(cx, 0, cz); scene.add(grupo);
-  telhados.push({ grupo, mats: [mm, mo], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1 });
+  telhados.push({ grupo, mats: [mm, mo], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1, base: alt });
 }
 
 // cofres, baús, loja, bombas, carcaças, balcão do banco e sacos de areia do mapa
@@ -915,7 +1088,17 @@ function construirEspeciais() {
   S.LOJAS.forEach((l, t) => {
     const g = new T3.Group();
     const bal = new T3.Mesh(new T3.BoxGeometry(1.2, 1.0, 0.8), mat('balcaoLoja', { color: 0x30343b, roughness: 0.6 })); bal.position.y = 0.5; g.add(bal);
-    const tela = new T3.Mesh(new T3.BoxGeometry(0.5, 0.36, 0.04), new T3.MeshStandardMaterial({ color: 0x0b1220, emissive: 0x38bdf8, emissiveIntensity: 0.9 })); tela.position.set(0, 1.3, 0); tela.rotation.x = -0.2; g.add(tela);
+    // monitor grande com "LOJA" acesa (antes uma telinha azul que não chamava atenção)
+    const tTela = tex(tela2d(256, 160, (c, w, h) => { c.fillStyle = '#04140a'; c.fillRect(0, 0, w, h); c.fillStyle = '#22c55e'; c.font = '900 64px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛒', w / 2, h * 0.36); c.font = '900 40px Segoe UI'; c.fillText('LOJA', w / 2, h * 0.78); }));
+    const pe = new T3.Mesh(new T3.BoxGeometry(0.08, 0.35, 0.08), mat('peMonitor', { color: 0x1f2328, roughness: 0.5 })); pe.position.set(0, 1.17, 0); g.add(pe);
+    const tela = new T3.Mesh(new T3.BoxGeometry(0.95, 0.62, 0.05), [mat('moldMonitor', { color: 0x15171a, roughness: 0.4 }), mat('moldMonitor', { color: 0x15171a }), mat('moldMonitor', { color: 0x15171a }), mat('moldMonitor', { color: 0x15171a }), new T3.MeshStandardMaterial({ map: tTela, emissive: 0xffffff, emissiveMap: tTela, emissiveIntensity: 1.1 }), new T3.MeshStandardMaterial({ map: tTela, emissive: 0xffffff, emissiveMap: tTela, emissiveIntensity: 1.1 })]);
+    tela.position.set(0, 1.62, 0); tela.rotation.x = -0.12; g.add(tela);
+    // letreiro que flutua em cima (sempre de frente para a câmera) e anel aceso no chão na cor do time
+    const corT = t ? '#ef4444' : '#3b82f6';
+    const sp = new T3.Sprite(new T3.SpriteMaterial({ map: tex(tela2d(512, 128, (c, w, h) => { c.fillStyle = 'rgba(8,12,20,.82)'; c.beginPath(); c.roundRect(6, 10, w - 12, h - 20, 26); c.fill(); c.strokeStyle = corT; c.lineWidth = 8; c.stroke(); c.fillStyle = '#fff'; c.font = '900 64px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛒 LOJA (L)', w / 2, h / 2 + 3); })), depthWrite: false }));
+    sp.scale.set(2.4, 0.6, 1); sp.position.set(0, 2.85, 0); g.add(sp);
+    const anel = new T3.Mesh(new T3.RingGeometry(1.15, 1.35, 40), new T3.MeshBasicMaterial({ color: t ? 0xef4444 : 0x3b82f6, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); anel.rotation.x = -Math.PI / 2; anel.position.y = 0.04; g.add(anel);
+    g.userData.naoMesclar = true;
     const arm = new T3.Mesh(new T3.BoxGeometry(1.2, 2.0, 0.3), mat('armario', { color: 0x3f3f46, roughness: 0.6 })); arm.position.set(0, 1.0, 0.7 * (l.y > 1280 ? 1 : -1)); g.add(arm);
     g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; solidos.push(o); } });
     g.position.set(l.x * S.ESC, 0, l.y * S.ESC); scene.add(g);
@@ -1165,11 +1348,13 @@ function construirEntorno() {
   const faixa = (x0, z0, x1, z1) => { const w = x1 - x0, d = z1 - z0, m = mCalc.clone(); m.map = mCalc.map.clone(); m.map.repeat.set(w / 2, d / 2); m.map.needsUpdate = true; const b = new T3.Mesh(new T3.BoxGeometry(w, 0.15, d), m); b.position.set(x0 + w / 2, 0.045, z0 + d / 2); b.receiveShadow = true; scene.add(b); };
   faixa(-3, -3, AX + 3, 0); faixa(-3, AZ, AX + 3, AZ + 3); faixa(-3, 0, 0, AZ); faixa(AX, 0, AX + 3, AZ);
   faixa(-16, -16, AX + 16, -13); faixa(-16, AZ + 13, AX + 16, AZ + 16); faixa(-16, -13, -13, AZ + 13); faixa(AX + 13, -13, AX + 16, AZ + 13);
-  // holofotes no alto do muro
+  // holofotes do muro: só cantos + meio de cada lado (antes enchia o perímetro)
   const mPoste = mat('poste', { color: 0x2a2d31, roughness: 0.5, metalness: 0.7 });
-  const pts = [];
-  for (let k = 1; k < 6; k++) { pts.push([AX * k / 6, 0.7, 0]); pts.push([AX * k / 6, AZ - 0.7, 1]); }
-  for (let k = 1; k < 4; k++) { pts.push([0.7, AZ * k / 4, 2]); pts.push([AX - 0.7, AZ * k / 4, 3]); }
+  const pts = [
+    [AX * 0.25, 0.7, 0], [AX * 0.75, 0.7, 0],
+    [AX * 0.25, AZ - 0.7, 1], [AX * 0.75, AZ - 0.7, 1],
+    [0.7, AZ * 0.5, 2], [AX - 0.7, AZ * 0.5, 3],
+  ];
   for (const [x, z, lado] of pts) {
     const g = new T3.Group();
     const haste = new T3.Mesh(new T3.CylinderGeometry(0.06, 0.08, 2.2, 8), mPoste); haste.position.y = W3.ALT.borda + 1.1; g.add(haste);
@@ -1192,7 +1377,12 @@ function carregarModelos() {
   const loader = new T3.GLTFLoader(), prom = [];
   for (const [pac, nomes] of Object.entries(lista)) for (const n of nomes) prom.push(loader.loadAsync(`modelos/${pac}/${n}.glb`).then(g => { modelos[n] = g.scene; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }).catch(() => {}));
   // objetos de foto (Poly Haven, CC0) leves o bastante para repetir pela cidade
-  if (W3.realista()) for (const [n, id] of [['bancoPraca', 'painted_wooden_bench'], ['barril', 'barrel_03'], ['carroCoberto', 'covered_car']])
+  if (W3.realista()) for (const [n, id] of [
+    ['bancoPraca', 'painted_wooden_bench'], ['barril', 'barrel_03'], ['carroCoberto', 'covered_car'],
+    ['hidrante', 'fire_hydrant'], ['arbustoA', 'shrub_02'], ['arbustoB', 'shrub_04'],
+    ['caixaMadeira', 'wooden_crate_01'], ['galao', 'metal_jerrycan'], ['caixaMedica', 'medical_box'],
+    ['bancoMod', 'modular_street_seating'],
+  ])
     prom.push(loader.loadAsync(`modelos/real/${id}/${id}.gltf`).then(g => { modelos[n] = g.scene; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }).catch(() => {}));
   return Promise.all(prom).then(() => {
     for (const tp of TIPOS_ARV) for (let v = 0; v < 2; v++) { const a = arvoreTipo(tp); a.userData.alt = new T3.Box3().setFromObject(a).getSize(new T3.Vector3()).y; modelos['arv_' + tp + v] = a; }
@@ -1402,21 +1592,31 @@ function montarCidade2() {
     const comp = Math.hypot(L.b[0] - L.a[0], L.b[1] - L.a[1]), ux = (L.b[0] - L.a[0]) / comp, uz = (L.b[1] - L.a[1]) / comp;
     for (let s = 6; s < comp - 4; s += 22) {
       const x = L.a[0] + ux * s, z = L.a[1] + uz * s;
-      if (Rr() < 0.35) instanciar(Rr() < 0.5 ? 'tree-large' : 'tree-small', x + L.n[0] * (Rr() * 8), z + L.n[1] * (Rr() * 8), Rr() * 6, 6 + Rr() * 4, true);
+      if (Rr() < 0.12) instanciar(Rr() < 0.5 ? 'tree-large' : 'tree-small', x + L.n[0] * (Rr() * 8), z + L.n[1] * (Rr() * 8), Rr() * 6, 6 + Rr() * 4, true);
     }
     for (let s = 3; s < comp - 2; s += 7 + Rr() * 9) { const x = L.a[0] + ux * s, z = L.a[1] + uz * s; }
-    for (let s = 4; s < comp; s += 18) { const x = L.a[0] + ux * s, z = L.a[1] + uz * s; instanciar(Rr() < 0.5 ? 'tree-large' : 'tree-small', x - L.n[0] * 7.5, z - L.n[1] * 7.5, Rr() * 6, 5 + Rr() * 3, true); }
+    for (let s = 8; s < comp; s += 36) { const x = L.a[0] + ux * s, z = L.a[1] + uz * s; instanciar(Rr() < 0.5 ? 'tree-large' : 'tree-small', x - L.n[0] * 7.5, z - L.n[1] * 7.5, Rr() * 6, 5 + Rr() * 3, true); }
   }
-  // dentro do mapa: postes nas calçadas, árvores na grama, cones, caçambas…
-  const luzesRua = [];
-  // poucos postes (antes um a cada 9 quadrados dos dois lados: poluía a rua e atrapalhava o carro)
-  for (let x = 6; x < W - 4; x += 18) for (const y of [oy + 2, oy + 61]) if (F(x, y) === 6 && SB(x, y) === 0) luzesRua.push([x, y, y === oy + 2 ? 0 : Math.PI]);
-  for (let y = oy + 18; y < oy + 52; y += 18) for (const x of [ox + 20, ox + 75]) if (F(x, y) === 6 && SB(x, y) === 0) luzesRua.push([x, y, x === ox + 20 ? Math.PI / 2 : -Math.PI / 2]);
+  // postes só em pontos estratégicos (cruzamentos, POIs, saídas das bases) — coords locais da cidade
+  // [x, y, ry] — ry aponta a lâmpada para a rua
+  const luzesRua = [
+    // avenida norte × ruas laterais
+    [20, 2, 0], [28, 2, 0], [67, 2, 0], [75, 2, 0],
+    // avenida sul × ruas laterais
+    [20, 61, Math.PI], [28, 61, Math.PI], [67, 61, Math.PI], [75, 61, Math.PI],
+    // rota centro (bases ↔ praça)
+    [20, 29, Math.PI / 2], [75, 29, -Math.PI / 2], [37, 29, 0], [58, 29, 0],
+    // posto / praça / desmanche
+    [47, 10, 0], [38, 22, Math.PI / 2], [57, 22, -Math.PI / 2], [47, 53, Math.PI],
+    // saídas das bases (lado Tubarão e Escorpião)
+    [18, 30, Math.PI / 2], [S.TW - 19, 30, -Math.PI / 2],
+  ].map(([x, y, ry]) => [ox + x, oy + y, ry]);
   const mBulboPoste = mat('bulboPoste', { color: 0xfff4d6, emissive: 0xffe2b0, emissiveIntensity: 0.1 });
   for (const [x, y, ry] of luzesRua) {
+    if (F(x, y) !== 6 && F(x, y) !== 1) continue; // só calçada/rua
+    if (SB(x, y) !== 0) continue;
     instanciar('light-curved', (x + 0.5) * TM, (y + 0.5) * TM, ry, 6.5, true);
     const bx = (x + 0.5) * TM + Math.sin(ry) * 1.4, bz = (y + 0.5) * TM + Math.cos(ry) * 1.4;
-    // bulbo visível: fica aceso à noite mesmo de longe (a PointLight de verdade vem do pool)
     const bulbo = mBulboPoste.clone();
     const esfera = new T3.Mesh(geo('bulboPoste', () => new T3.SphereGeometry(0.28, 8, 6)), bulbo);
     esfera.position.set(bx, 5.85, bz); esfera.castShadow = false; scene.add(esfera);
@@ -1430,11 +1630,31 @@ function montarCidade2() {
   // objetos pequenos não precisam projetar sombra (é a parte mais cara da sombra e quase não aparece)
   if (modelos.barril) for (const [dx, dz] of [[-4.2, -2.4], [-3.6, -2.9], [4.1, 2.2], [4.6, 2.8], [3.9, -2.6]]) semSombra(instanciar('barril', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.62));
   if (modelos.carroCoberto) for (const [x, y, ry] of [[ox + 40.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2], [ox + 55.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2]]) semSombra(instanciar('carroCoberto', x * TM, y * TM, ry, 4.4));
+  // hidrantes, arbustos, caixas e galões (Poly Haven já no disco / novos props da cidade)
+  if (modelos.hidrante) { let k = 0; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 17 + y * 41) % 37 === 0 && k < 10) { k++; semSombra(instanciar('hidrante', (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 0.85, true)); } }
+  if (modelos.arbustoA || modelos.arbustoB) {
+    let k = 0;
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      if (F(x, y) !== 0 || SB(x, y) !== 0 || (x * 13 + y * 29) % 11 !== 0 || k >= 28) continue;
+      const nome = ((x + y) & 1) ? 'arbustoA' : 'arbustoB'; if (!modelos[nome]) continue;
+      k++; semSombra(instanciar(nome, (x + 0.45 + Rr() * 0.1) * TM, (y + 0.45 + Rr() * 0.1) * TM, Rr() * 6, 1.1 + Rr() * 0.5, true));
+    }
+  }
+  if (modelos.caixaMadeira) for (const [dx, dz] of [[-5.1, 1.8], [-4.4, 2.4], [5.0, -1.6]]) semSombra(instanciar('caixaMadeira', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.9));
+  if (modelos.galao) for (const [x, y] of [[ox + 47.2, oy + 8.4], [ox + 48.1, oy + 8.7], [S.espelho(ox + 47.2), oy + 8.4]]) semSombra(instanciar('galao', x * TM, y * TM, Rr() * 6, 0.55));
+  if (modelos.caixaMedica) for (const [x, y] of [[ox + 18.5, oy + 28.5], [S.espelho(ox + 18.5), oy + 28.5], [ox + 72.5, oy + 36.5]]) semSombra(instanciar('caixaMedica', x * TM, y * TM, Rr() * 1.2, 0.7));
+  if (modelos.bancoMod) for (const [x, y, ry] of [[ox + 47.5, oy + S.PRACA_L.y0 + 1.2, 0], [ox + 48.5, oy + S.PRACA_L.y1 - 1.2, Math.PI], [ox + 42.5, oy + ((S.PRACA_L.y0 + S.PRACA_L.y1) / 2), Math.PI / 2]]) semSombra(instanciar('bancoMod', x * TM, y * TM, ry, 2.2));
   for (const [x, y] of [[40, S.DESM_L.y0], [55, S.DESM_L.y0], [42, S.DESM_L.cy | 0], [53, S.DESM_L.cy | 0], [39, S.DESM_L.y1 - 1], [56, S.DESM_L.y1 - 1]]) instanciar('construction-cone', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, Rr() * 6, 0.7, true);
   for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46], [ox + 36, oy + S.PRACA_L.y0], [ox + 59, oy + S.BANCO_L.y1]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
-  for (const [x, z] of [[20, 10], [28, 10], [67, 10], [75, 10], [20, 53], [28, 53], [67, 53], [75, 53]].map(([a, b]) => [a + ox, b + oy])) instanciar('traffic-light', x * TM, z * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
+  // semáforos só nos 4 cruzamentos principais (avenida N/S × ruas laterais) — 1 por esquina
+  for (const [x, z] of [[24, 10], [71, 10], [24, 53], [71, 53]].map(([a, b]) => [a + ox, b + oy])) {
+    instanciar('traffic-light', (x + 0.5) * TM, (z + 0.5) * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
+  }
   for (const [x, y] of [[41, S.PRACA_L.y0], [54, S.PRACA_L.y0], [41, S.PRACA_L.y1], [54, S.PRACA_L.y1]]) instanciar('planter', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, 0, 1.3);
-  for (let x = 4; x < W - 4; x += 7) for (const y of [2.4, H - 2.4]) instanciar('electricity-pole', x * TM, y * TM, 0, 7, true);
+  // postes de energia: só nas entradas do anel (antes a cada 7 tiles no perímetro)
+  for (const [x, y] of [[ox - 4, 2.4], [ox + S.TW / 2, 2.4], [ox + S.TW + 4, 2.4], [ox - 4, H - 2.4], [ox + S.TW / 2, H - 2.4], [ox + S.TW + 4, H - 2.4]]) {
+    instanciar('electricity-pole', x * TM, y * TM, 0, 7, true);
+  }
   // árvores de verdade nos bosques (cada uma ocupa o seu quadrado no mapa)
   const tipoArv = (x, y) => {
     const h = ((x * 73856093) ^ (y * 19349663)) >>> 0, p = h % 100, alto = S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC;
@@ -1535,10 +1755,12 @@ W3.sincronizarConstruidos = function (meuTime) {
 W3.limparConstruidos = () => { for (const [i, g] of construidos) remover(i, g); };
 
 // telhados somem quando você entra
-W3.atualizarTelhados = function (px, pz, cam, dt) {
+W3.atualizarTelhados = function (px, pz, cam, dt, alturaEu) {
   for (const t of telhados) {
     const dentro = (x, z, m) => x > t.x0 - m && x < t.x1 + m && z > t.z0 - m && z < t.z1 + m;
-    const alvo = (dentro(px, pz, 0.1) || dentro(cam.x, cam.z, 0.5) && cam.y > 2) ? 0.05 : 1;
+    // em cima do telhado (ou subindo a escada até ele): o telhado fica à vista, é onde você está pisando
+    const emCima = alturaEu != null && t.base != null && alturaEu >= t.base - 0.5;
+    const alvo = !emCima && (dentro(px, pz, 0.1) || dentro(cam.x, cam.z, 0.5) && cam.y > 2) ? 0.05 : 1;
     t.op += (alvo - t.op) * Math.min(1, dt * 8);
     for (const m of t.mats) { m.opacity = t.op; m.transparent = t.op < 0.99; m.depthWrite = t.op > 0.5; }
     t.grupo.visible = t.op > 0.06;

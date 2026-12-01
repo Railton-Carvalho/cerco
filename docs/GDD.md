@@ -3,6 +3,7 @@
 > Versão: 28/11/2026 · Gênero: tiro em 3ª pessoa multiplayer por times, com farm e roubo
 > Plataforma: navegador (PC) · Jogadores: 2×2 a 4×4 (bots completam os times)
 > Especificações técnicas e motor gráfico: ver [ESPECIFICACOES-TECNICAS.md](ESPECIFICACOES-TECNICAS.md)
+> Sites de assets grátis e leves: ver [ASSETS-GRATIS.md](ASSETS-GRATIS.md)
 
 ---
 
@@ -36,6 +37,7 @@ Grupos de amigos (Discord) de 15 a 30 anos que jogam Free Fire, Fortnite e GTA R
 - **Lobby** no estilo hangar: menu à esquerda, vitrine de arma, personagem no centro, botão de jogar
   embaixo à direita.
 - Interface: HUD limpo, cores de raridade nas armas (cinza, verde, azul, roxo, dourado).
+- Novos assets: preferir CC0 leves (texturas 1K, GLB, OGG) — lista em [ASSETS-GRATIS.md](ASSETS-GRATIS.md).
 
 ---
 

@@ -43,7 +43,7 @@ fisicaPronta.then(() => {
 
   // 1) loja, item e montagem
   {
-    ok(S.ITENS.torreta && S.LOJA.some(l => l[0] === 'torreta' && l[2] === 1000 && l[3] === 3), 'torreta na loja por $1.000, nível 3');
+    ok(S.ITENS.torreta && S.LOJA.some(l => l[0] === 'torreta' && l[2] === 1000 && l[3] === 1), 'torreta na loja por $1.000, liberada para qualquer nível');
     const [s, [a, b]] = nova();
     const tt = montar(s, a, b);
     ok(!!tt && !a.inv.some(x => x && x.id === 'torreta'), `montou a torreta à frente (${tt ? Math.round(Math.hypot(tt.x - a.x, tt.y - a.y)) : '-'} px) e gastou o item`);

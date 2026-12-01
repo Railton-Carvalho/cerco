@@ -239,48 +239,102 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   b.capMil.visible = !!(fl & 64); b.extras.visible = !(fl & 64);
   b.colete.visible = p.colete > 0;
   const sentado = !!p.carro;
+  const naAgua = !sentado && p.vivo && J.mapa && S.naAgua(J.mapa, p.x, p.y);
   b.sentado = lerp(b.sentado, sentado ? 1 : 0, Math.min(1, dt * 10));
-  const yaw = Math.PI / 2 - p.ang;
+  b.nadando = lerp(b.nadando || 0, naAgua ? 1 : 0, Math.min(1, dt * 8));
+  // afunda no banco para o boneco não ficar pra fora do teto/janela
+  if (b.sentado > 0.01 && !b._bancoCarro) b.raiz.position.y -= b.sentado * 0.55;
+  if (b.nadando > 0.01) b.raiz.position.y -= b.nadando * 0.5;
   const vel = sentado ? 0 : Math.hypot(b.vx, b.vz), amp = Math.min(1.25, vel / 5);
-  const fw = b.vx * Math.cos(p.ang) + b.vz * Math.sin(p.ang), st = -b.vx * Math.sin(p.ang) + b.vz * Math.cos(p.ang);
+  const kN = b.nadando || 0;
+  const angVel = vel > 0.45 ? Math.atan2(b.vz, b.vx) : p.ang;
+  if (b.angCorpo == null) b.angCorpo = p.ang;
+  const comArmaLook = !!S.ARMAS[p.item];
+  const localAtira = ehEu && !!(window.G3 && G3.atirando) && comArmaLook;
+  const mirandoLook = comArmaLook && (ads || localAtira || agora - b.ultTiro < 1.35);
+  // com arma o corpo inteiro segue a mira (sem torcer peito vs perna) — nunca a direção do strafe
+  let alvoHips = p.ang, taxaH = 10;
+  if (mirandoLook || (comArmaLook && !correndo)) {
+    alvoHips = p.ang;
+    let g = p.ang - b.angCorpo; while (g > Math.PI) g -= Math.PI * 2; while (g < -Math.PI) g += Math.PI * 2;
+    if (mirandoLook && Math.abs(g) > 0.25) { b.angCorpo = alvoHips; g = 0; }
+    taxaH = mirandoLook ? (Math.abs(g) > 0.12 ? 36 : 24) : 16;
+  } else if (!sentado && p.vivo && vel > 0.55) alvoHips = angVel;
+  let dh = alvoHips - b.angCorpo; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+  b.angCorpo += dh * Math.min(1, dt * taxaH);
+  const yaw = Math.PI / 2 - b.angCorpo;
+  const fw = b.vx * Math.cos(b.angCorpo) + b.vz * Math.sin(b.angCorpo), st = -b.vx * Math.sin(b.angCorpo) + b.vz * Math.cos(b.angCorpo);
   let giro = vel > 0.6 ? Math.atan2(st, Math.abs(fw)) * 0.6 : 0; giro = Math.max(-0.75, Math.min(0.75, giro));
   b.giro = lerp(b.giro, giro, Math.min(1, dt * 8));
   b.agach = lerp(b.agach, agach ? 1 : 0, Math.min(1, dt * 10));
   b.ar = lerp(b.ar, noChao ? 0 : 1, Math.min(1, dt * 12));
   b.corpo.rotation.y = yaw;
-  b.quadril.rotation.y = -b.giro; b.tronco.rotation.y = b.giro;
-  b.fase += (fw >= -0.3 ? 1 : -1) * vel * dt * (Math.PI * 2 / (correndo ? 1.9 : 1.45));
+  b.quadril.rotation.y = -b.giro;
+  b.aimYaw = lerp(b.aimYaw || 0, 0, Math.min(1, dt * 12));
+  b.tronco.rotation.y = b.giro;
+  b.fase += naAgua
+    ? dt * (2.8 + Math.min(4, vel * 0.9))
+    : (fw >= -0.3 ? 1 : -1) * vel * dt * (Math.PI * 2 / (correndo ? 1.9 : 1.45));
   const s = Math.sin(b.fase), c = Math.cos(b.fase), A = amp * (1 - b.ar);
   const kAg = b.agach, kS = b.sentado;
-  // pernas
+  // pernas (na água: pernada de nado crawl)
   const passoC = correndo ? 0.85 : 0.62;
-  b.pD.coxa.rotation.x = s * passoC * A - kAg * 1.15 - b.ar * 0.6 - kS * 1.5;
-  b.pE.coxa.rotation.x = -s * passoC * A - kAg * 0.6 - b.ar * 0.25 - kS * 1.5;
-  b.pD.joelho.rotation.x = Math.max(0, -c) * 1.2 * A + 0.05 + kAg * 1.85 + b.ar * 1.1 + kS * 1.5;
-  b.pE.joelho.rotation.x = Math.max(0, c) * 1.2 * A + 0.05 + kAg * 1.0 + b.ar * 0.5 + kS * 1.5;
+  const swimAmp = kN * (0.55 + Math.min(0.7, vel / 4));
+  b.pD.coxa.rotation.x = s * passoC * A * (1 - kN) - kAg * 1.15 - b.ar * 0.6 - kS * 1.5 + s * swimAmp * 0.9 - kN * 0.35;
+  b.pE.coxa.rotation.x = -s * passoC * A * (1 - kN) - kAg * 0.6 - b.ar * 0.25 - kS * 1.5 - s * swimAmp * 0.9 - kN * 0.35;
+  b.pD.joelho.rotation.x = Math.max(0, -c) * 1.2 * A * (1 - kN) + 0.05 + kAg * 1.85 + b.ar * 1.1 + kS * 1.5 + kN * 0.6;
+  b.pE.joelho.rotation.x = Math.max(0, c) * 1.2 * A * (1 - kN) + 0.05 + kAg * 1.0 + b.ar * 0.5 + kS * 1.5 + kN * 0.6;
   b.pD.pe.rotation.x = -kAg * 0.6; b.pE.pe.rotation.x = kAg * 0.35;
-  b.quadril.position.y = 0.95 - 0.035 * A + Math.abs(c) * 0.05 * A - kAg * 0.36 - kS * 0.42;
-  b.tronco.rotation.x = (correndo ? 0.22 : 0.06) * A + kAg * 0.25 - kS * 0.15;
-  if (ehEu && A > 0.3 && noChao) { const passo = Math.floor(b.fase / Math.PI); if (passo !== b.passo) { b.passo = passo; J.som('passo', agach ? 0.4 : correndo ? 1.1 : 0.8); } }
-  // braços: mira quando atira, mira com o botão direito, ou corre de arma baixa
-  const comArma = !!S.ARMAS[p.item];
-  const atirando = agora - b.ultTiro < 1.2 || ads;
-  const alvoMira = comArma && !correndo ? (atirando ? 1 : 0.35) : 0;
-  b.mira = lerp(b.mira, alvoMira, Math.min(1, dt * 10));
-  b.recarga = lerp(b.recarga, recarregando ? 1 : 0, Math.min(1, dt * 8));
-  const pu = -(p.pitch || 0) * b.mira * 0.9, pistola = (S.ARMAS[p.item] || {}).cat === 'pistola';
-  const balanco = comArma ? 0 : s * 0.5 * A;
-  b.bD.ombro.rotation.set(lerp(-0.12 + balanco, -1.5, b.mira) + pu + b.recarga * 0.3 - kS * 0.6, comArma ? (pistola ? 0.28 : 0.12) * b.mira : 0, comArma ? 0 : -0.08);
-  b.bD.cot.rotation.x = lerp(comArma ? -0.7 : -0.25, -0.08, b.mira) - (correndo && comArma ? 0.5 : 0);
-  b.bE.ombro.rotation.set(lerp(-0.12 - balanco, -1.35, b.mira) + pu + b.recarga * 0.6 - (curando ? 0.9 : 0) - kS * 0.6, comArma ? (pistola ? -0.5 : -0.72) * b.mira : 0, comArma ? 0 : 0.08);
-  b.bE.cot.rotation.x = lerp(comArma ? -0.9 : -0.25, pistola ? -0.15 : -0.55, b.mira) - b.recarga * 0.7 - (curando ? 1.2 : 0);
-  b.cabeca.rotation.x = -Math.max(-0.5, Math.min(0.5, (p.pitch || 0) * 0.6));
+  b.quadril.position.y = 0.95 - 0.035 * A + Math.abs(c) * 0.05 * A - kAg * 0.36 - kS * 0.42 - kN * 0.2;
+  const pitch = p.pitch || 0;
+  const pitchAlvo = comArmaLook && !naAgua ? Math.max(-1.05, Math.min(1.15, pitch)) : 0;
+  const pTaxa = mirandoLook ? (ehEu ? 42 : 28) : 12;
+  b.aimPitch = lerp(b.aimPitch || 0, pitchAlvo, Math.min(1, dt * pTaxa));
+  if (mirandoLook && Math.abs(pitchAlvo - b.aimPitch) > 0.3) b.aimPitch = pitchAlvo;
+  // tronco ~55% do pitch; cabeça e braços completam (alinharMira pode corrigir no mesmo quadro)
+  b.tronco.rotation.x = (correndo ? 0.22 : 0.06) * A * (1 - kN) + kAg * 0.25 - kS * 0.15 + b.aimPitch * 0.55 + kN * 1.15;
+  if (ehEu && A > 0.3 && noChao && !naAgua) { const passo = Math.floor(b.fase / Math.PI); if (passo !== b.passo) { b.passo = passo; J.som('passo', agach ? 0.15 : correndo ? 0.5 : 0.35); } }
+  // braços: mira quando atira, mira com o botão direito, ou corre de arma baixa; na água = braçada
+  const comArma = comArmaLook && !naAgua;
+  const atirando = agora - b.ultTiro < 1.55 || ads || mirandoLook;
+  const alvoMira = comArma && !correndo ? (atirando || mirandoLook ? 1 : 0.55) : 0;
+  b.mira = lerp(b.mira, alvoMira, Math.min(1, dt * (mirandoLook ? 16 : 10)));
+  b.recarga = lerp(b.recarga, recarregando && !naAgua ? 1 : 0, Math.min(1, dt * 8));
+  const pu = -b.aimPitch * Math.max(b.mira, 0.45) * 1.05, pistola = (S.ARMAS[p.item] || {}).cat === 'pistola';
+  const balanco = comArma ? 0 : s * 0.5 * A * (1 - kN);
+  const bracoNado = kN * (1.1 + s * swimAmp * 0.85);
+  // coice procedural (escopeta sobe / MG treme) — usa perfil de S.PERFIS_RECOIL_ARMA se houver
+  if ((b.kickY || b.kickX || b.armShake || b.kickZ) && p.vivo) {
+    const rec = b.kickRecup || 1;
+    const k = (b.kickStiff || 90) * rec, d = (b.kickDamp || 14) * Math.sqrt(rec);
+    b.kickVX = (b.kickVX || 0) + (-k * (b.kickX || 0) - d * (b.kickVX || 0)) * dt;
+    b.kickVY = (b.kickVY || 0) + (-k * (b.kickY || 0) - d * (b.kickVY || 0)) * dt;
+    b.kickVZ = (b.kickVZ || 0) + (-k * 0.65 * (b.kickZ || 0) - d * (b.kickVZ || 0)) * dt;
+    b.kickX = (b.kickX || 0) + b.kickVX * dt; b.kickY = (b.kickY || 0) + b.kickVY * dt;
+    b.kickZ = (b.kickZ || 0) + b.kickVZ * dt;
+    b.armShake = Math.max(0, (b.armShake || 0) - dt * (b.kickShakeDecay || 2.4) * rec);
+    if (b.kickTremor > 0.05 && agora - (b.ultTiro || -9) < 0.14) {
+      const t = agora, amp = b.kickTremor;
+      b.kickX += Math.sin(t * 37) * amp * 0.01; b.kickY += Math.cos(t * 29) * amp * 0.007;
+    } else if (b.kickTremor) b.kickTremor = Math.max(0, b.kickTremor - dt * 2.2);
+  }
+  if (b.item && M3.atualizarRecoilArma) M3.atualizarRecoilArma(b.item, dt, b.kickPerfil);
+  const tKick = performance.now() * 0.001, sh = b.armShake || 0;
+  const f1 = b.kickCat === 'metralhadora' ? 28 : b.kickCat === 'smg' ? 55 : 48;
+  const f2 = b.kickCat === 'metralhadora' ? 21 : b.kickCat === 'smg' ? 71 : 61;
+  const kx = (b.kickX || 0) + sh * Math.sin(tKick * f1) * 0.12, ky = (b.kickY || 0) + sh * Math.cos(tKick * f2) * 0.09;
+  b.bD.ombro.rotation.set(lerp(-0.12 + balanco, -1.5, b.mira) + pu + b.recarga * 0.3 - kS * 0.6 - ky * 0.32 - bracoNado, comArma ? (pistola ? 0.28 : 0.12) * b.mira + b.aimYaw * 0.15 + kx * 0.12 : 0, comArma ? kx * 0.1 : -0.08);
+  b.bD.cot.rotation.x = lerp(comArma ? -0.7 : -0.25, -0.08, b.mira) - (correndo && comArma ? 0.5 : 0) - ky * 0.12 - kN * 0.4;
+  b.bE.ombro.rotation.set(lerp(-0.12 - balanco, -1.35, b.mira) + pu + b.recarga * 0.6 - (curando ? 0.9 : 0) - kS * 0.6 - ky * 0.12 - kN * (1.1 - s * swimAmp * 0.85), comArma ? (pistola ? -0.5 : -0.72) * b.mira + b.aimYaw * 0.15 : 0, comArma ? 0 : 0.08);
+  b.bE.cot.rotation.x = lerp(comArma ? -0.9 : -0.25, pistola ? -0.15 : -0.55, b.mira) - b.recarga * 0.7 - (curando ? 1.2 : 0) - kN * 0.4;
+  b.cabeca.rotation.x = -Math.max(-0.75, Math.min(0.75, b.aimPitch * 0.78));
+  b.cabeca.rotation.y = b.aimYaw * 0.45;
   M3.trocarItem(b, p.item || '');
   if (b.item) b.item.visible = !curando;
   b.saco.visible = p.cash >= 250; if (b.saco.visible) { const k = 0.55 + Math.min(0.8, p.cash / 1500); b.saco.scale.set(1.1 * k, 1.2 * k, 0.8 * k); }
   b.queda = p.vivo ? 0 : Math.min(1, b.queda + dt * 2.4);
   const q = b.queda * b.queda * (3 - 2 * b.queda);
-  b.corpo.rotation.x = -1.45 * q; b.corpo.position.y = 0.12 * q;
+  b.corpo.rotation.x = -1.45 * q + kN * 0.2; b.corpo.position.y = 0.12 * q;
 };
 
 // ---------------- braços em 1ª pessoa ----------------
@@ -306,19 +360,56 @@ M3.vmItem = function (vm, k) {
   if (vm.item) { vm.item.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material = o.material.clone(); o.material.depthTest = true; } }); vm.armaG.add(vm.item); }
 };
 
-// ---------------- carros (modelos Kenney, CC0) ----------------
+// ---------------- carros (Quaternius Ultimate Cars CC0 + Kenney van/LOD + Car Concept) ----------------
 const carrosBase = {};
 let carregando = null;
+function prepararCarroQuaternius(cena) {
+  const raiz = new T3.Group(); raiz.add(cena); raiz.updateMatrixWorld(true);
+  const b0 = new T3.Box3().setFromObject(raiz), s0 = new T3.Vector3(); b0.getSize(s0);
+  if (s0.x > s0.z) cena.rotation.y = Math.PI / 2;
+  raiz.updateMatrixWorld(true);
+  // rodas Quaternius: FrontLeft / FrontRight / BackWheels → nomes que o jogo já gira
+  const achar = (re) => { let hit = null; cena.traverse(o => { if (!hit && re.test(o.name)) hit = o; }); return hit; };
+  const map = [
+    [achar(/FrontLeftWheel/i), 'wheel-front-left'],
+    [achar(/FrontRightWheel/i), 'wheel-front-right'],
+    [achar(/BackWheels/i), 'wheel-back-left'],
+  ];
+  for (const [node, nome] of map) {
+    if (!node || !node.parent) continue;
+    raiz.updateMatrixWorld(true);
+    const c = new T3.Vector3(); new T3.Box3().setFromObject(node).getCenter(c);
+    const eixo = new T3.Group(); eixo.position.copy(c); eixo.rotation.order = 'YXZ'; eixo.name = nome;
+    raiz.add(eixo); eixo.updateMatrixWorld(true); eixo.attach(node);
+  }
+  raiz.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return raiz;
+}
 M3.carregarCarros = function () {
   if (carregando) return carregando;
   const loader = new T3.GLTFLoader();
-  const lista = [['sedan', 'sedan'], ['suv', 'suv'], ['police', 'police'], ['van', 'van'], ['esportivo', 'sedan-sports']].map(([n, a]) => loader.loadAsync(`modelos/cars/${a}.glb`).then(g => {
-    // o esportivo leve vira a versão "de longe" do carro realista (e não apaga o realista se ele chegou antes)
-    if (n === 'esportivo') { carrosBase._esportivoLeve = g.scene; if (carrosBase.esportivo && carrosBase.esportivo.userData.real) return; }
-    carrosBase[n] = g.scene;
-  }).catch(() => {}));
-  // esportivo de verdade ("Car Concept", Khronos, CC BY 4.0): pintura com verniz, vidro, rodas com disco de freio
-  if (!J.cfg || J.cfg.qualidade !== 'baixa') lista.push(loader.loadAsync('modelos/real/carro_conceito/CarConcept.glb').then(g => { carrosBase.esportivo = prepararCarroReal(g.scene); carrosBase.esportivo.userData.real = true; }).catch(() => {}));
+  // Quaternius (desenhados) como padrão; Kenney fica de LOD/fallback (van não tem no pack Quaternius)
+  const q = [
+    ['sedan', 'modelos/cars/quaternius/sedan.glb'],
+    ['suv', 'modelos/cars/quaternius/suv.glb'],
+    ['police', 'modelos/cars/quaternius/police.glb'],
+    ['esportivo', 'modelos/cars/quaternius/sports.glb'],
+  ];
+  const kenney = [
+    ['van', 'modelos/cars/van.glb'],
+    ['_sedanLeve', 'modelos/cars/kenney/sedan.glb'],
+    ['_suvLeve', 'modelos/cars/kenney/suv.glb'],
+    ['_policeLeve', 'modelos/cars/kenney/police.glb'],
+    ['_esportivoLeve', 'modelos/cars/kenney/sedan-sports.glb'],
+  ];
+  // todos no mesmo padrão Quaternius/Kenney (a Ferrari/CarConcept real fica de fora por enquanto)
+  const lista = q.map(([n, path]) => loader.loadAsync(path).then(g => {
+    carrosBase[n] = prepararCarroQuaternius(g.scene);
+  }).catch(() => {})).concat(kenney.map(([n, path]) => loader.loadAsync(path).then(g => {
+    if (n === 'van') carrosBase.van = g.scene;
+    else if (n === '_esportivoLeve') { carrosBase._esportivoLeve = g.scene; }
+    else carrosBase[n] = g.scene;
+  }).catch(() => {})));
   carregando = Promise.all(lista);
   return carregando;
 };
@@ -379,36 +470,59 @@ M3.criarCarro = function (tipo) {
   if (base) {
     const o = base.clone(true);
     const b = new T3.Box3().setFromObject(o), sz = new T3.Vector3(); b.getSize(sz);
-    const k = 4.3 / sz.z; o.scale.setScalar(k);
+    // Quaternius/Kenney: comprimento no eixo Z; se vier de lado, gira
+    if (sz.x > sz.z * 1.15) o.rotation.y += Math.PI / 2;
+    o.updateMatrixWorld(true);
+    b.setFromObject(o); b.getSize(sz);
+    const k = 4.3 / Math.max(0.01, sz.z); o.scale.setScalar(k);
     b.setFromObject(o); o.position.y = -b.min.y; o.position.x = -(b.min.x + b.max.x) / 2; o.position.z = -(b.min.z + b.max.z) / 2;
     o.traverse(n => {
       if (n.isMesh && base.userData.real) { n.receiveShadow = true; if (!Array.isArray(n.material) && !n.material.transparent) n.material = n.material.clone(); }
       else if (n.isMesh) {
         // pintura com verniz (reflete o céu) em vez de plástico fosco
         n.castShadow = true; n.receiveShadow = true; const m0 = n.material;
-        n.material = new T3.MeshPhysicalMaterial({ map: m0.map, color: m0.color, metalness: 0.25, roughness: 0.38, clearcoat: J.cfg && J.cfg.qualidade === 'alta' ? 0.8 : 0, clearcoatRoughness: 0.12, envMapIntensity: 1.6 });
+        if (m0 && !m0.userData._pintura) {
+          n.material = new T3.MeshPhysicalMaterial({ map: m0.map, color: m0.color ? m0.color.clone() : 0xffffff, metalness: 0.28, roughness: 0.34, clearcoat: J.cfg && J.cfg.qualidade === 'alta' ? 0.75 : 0.15, clearcoatRoughness: 0.14, envMapIntensity: 1.7 });
+          n.material.userData._pintura = true;
+        }
       }
       if (/^wheel/.test(n.name)) rodas.push({ n, frente: /front/.test(n.name), ry0: n.rotation.y });
     });
-    // LOD: o carro detalhado só de perto; de longe (onde nem dá para ver roda e freio) usa a versão leve
-    const baixo = base.userData.real && carrosBase._esportivoLeve;
+    // LOD: Quaternius de perto; Kenney leve de longe
+    const leveKey = { sedan: '_sedanLeve', suv: '_suvLeve', police: '_policeLeve', esportivo: '_esportivoLeve' }[tipo];
+    const baixo = leveKey && carrosBase[leveKey];
     if (baixo) {
       const lod = new T3.LOD(), l = baixo.clone(true);
-      const bb = new T3.Box3().setFromObject(l), s2 = new T3.Vector3(); bb.getSize(s2); l.scale.setScalar(4.3 / s2.z);
+      const bb = new T3.Box3().setFromObject(l), s2 = new T3.Vector3(); bb.getSize(s2);
+      if (s2.x > s2.z * 1.15) l.rotation.y += Math.PI / 2;
+      l.updateMatrixWorld(true); bb.setFromObject(l); bb.getSize(s2);
+      l.scale.setScalar(4.3 / Math.max(0.01, s2.z));
       bb.setFromObject(l); l.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       l.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
       const pl = new T3.Group(); pl.add(l);
-      lod.addLevel(o, 0); lod.addLevel(pl, 22); corpo.add(lod);
+      // troca para o modelo leve só bem longe (antes 28 m: o carro "mudava de textura" logo ali na frente).
+      // Acompanha a distância de visão das configurações.
+      const dLod = { curta: 50, media: 90, longa: 160 }[(window.J && J.cfg && J.cfg.distancia) || "media"] || 90;
+      lod.addLevel(o, 0); lod.addLevel(pl, dLod); corpo.add(lod);
     } else corpo.add(o);
   } else {
     const c = new T3.Mesh(new T3.BoxGeometry(1.9, 1.2, 4.2), mat('carroFake', { color: 0x666666 })); c.position.y = 0.7; corpo.add(c);
   }
-  // faróis e lanternas (acendem de noite e ao frear)
-  const farol = new T3.MeshStandardMaterial({ color: 0xfff7e0, emissive: 0xfff2c8, emissiveIntensity: 0.2 });
-  const lanterna = new T3.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.2 });
-  for (const s of [-0.62, 0.62]) {
-    const f = new T3.Mesh(geo('farol', () => new T3.CircleGeometry(0.11, 14)), farol); f.position.set(s, 0.72, 2.17); corpo.add(f);
-    const l = new T3.Mesh(geo('lant', () => new T3.PlaneGeometry(0.28, 0.1)), lanterna); l.position.set(s, 0.85, -2.17); l.rotation.y = Math.PI; corpo.add(l);
+  // faróis e lanternas: colados na caixa real do modelo (antes eram ±0,62 / ±2,17 e
+  // no polícia Quaternius ficavam voando para fora da traseira)
+  const farol = new T3.MeshStandardMaterial({ color: 0xfff7e0, emissive: 0xfff2c8, emissiveIntensity: 0.2, depthWrite: false });
+  const lanterna = new T3.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.2, depthWrite: false, side: T3.DoubleSide });
+  corpo.updateMatrixWorld(true);
+  const bbL = new T3.Box3().setFromObject(corpo), szL = new T3.Vector3(), cL = new T3.Vector3();
+  bbL.getSize(szL); bbL.getCenter(cL);
+  const xLuz = Math.min(0.55, szL.x * 0.28), yLuz = bbL.min.y + Math.max(0.35, szL.y * 0.42);
+  const zFrente = bbL.max.z - 0.04, zTras = bbL.min.z + 0.04;
+  const wLant = Math.min(0.32, szL.x * 0.22), hLant = Math.min(0.12, szL.y * 0.08);
+  for (const s of [-1, 1]) {
+    const f = new T3.Mesh(geo('farol', () => new T3.CircleGeometry(Math.min(0.12, szL.x * 0.07), 14)), farol);
+    f.position.set(s * xLuz, yLuz, zFrente); f.renderOrder = 2; corpo.add(f);
+    const l = new T3.Mesh(geo('lant', () => new T3.PlaneGeometry(wLant, hLant)), lanterna);
+    l.position.set(s * xLuz, yLuz + 0.02, zTras); l.rotation.y = Math.PI; l.renderOrder = 2; corpo.add(l);
   }
   const luz = { intensity: 0 }; // farol só brilha (luz de verdade em cada carro pesava demais)
   const fogo = new T3.Group(); corpo.add(fogo); fogo.visible = false;
@@ -416,18 +530,21 @@ M3.criarCarro = function (tipo) {
 };
 M3.animarCarro = function (c, v, dt, noite) {
   const x = v.x * S.ESC, z = v.y * S.ESC;
-  // carro acompanha o morro: sobe/desce e inclina
-  const ca = Math.cos(v.ang), sa = Math.sin(v.ang), H0 = J.altM(v.x, v.y);
+  // carro acompanha o morro: sobe/desce e inclina; no ar usa folga (v.z) + pitch balístico
+  const ca = Math.cos(v.ang), sa = Math.sin(v.ang), H0 = J.altM(v.x, v.y), folga = (v.z || 0) * S.ESC;
   const hf = J.altM(v.x + ca * 65, v.y + sa * 65), ht = J.altM(v.x - ca * 65, v.y - sa * 65), hl = J.altM(v.x + sa * 30, v.y - ca * 30), hr = J.altM(v.x - sa * 30, v.y + ca * 30);
-  c.raiz.position.set(x, Math.max(H0, (hf + ht) / 2), z); c.raiz.rotation.y = Math.PI / 2 - v.ang;
+  c.raiz.position.set(x, Math.max(H0, (hf + ht) / 2) + folga, z); c.raiz.rotation.y = Math.PI / 2 - v.ang;
   const lim = (a, m) => Math.max(-m, Math.min(m, a));
-  c.corpo.rotation.x = lim(-Math.atan2(hf - ht, 3.9), 0.32);
+  const pitchChao = lim(-Math.atan2(hf - ht, 3.9), 0.32);
+  const noAr = (v.z || 0) > 2 || v.chao === false;
+  const pitchAr = lim(Math.atan2(-(v.vz || 0) * S.ESC, Math.max(1.5, Math.abs(v.vf || 0) * S.ESC)), 0.45);
+  c.corpo.rotation.x = noAr ? lerp(c.corpo.rotation.x || 0, pitchAr, Math.min(1, dt * 6)) : pitchChao;
   const vel = (v.vf || 0) * S.ESC;
   c.giroRoda += vel * dt / 0.36;
   for (const r of c.rodas) { r.n.rotation.x = c.giroRoda; if (r.frente) r.n.rotation.y = r.ry0 + (v.vira || 0) * 0.45; }
   // inclina nas curvas e ao frear
   const alvo = -(v.vira || 0) * Math.min(1, Math.abs(vel) / 15) * 0.06;
-  c.inclina = lerp(c.inclina, alvo, Math.min(1, dt * 5)); c.corpo.rotation.z = c.inclina + lim(Math.atan2(hl - hr, 1.8), 0.22);
+  c.inclina = lerp(c.inclina, alvo, Math.min(1, dt * 5)); c.corpo.rotation.z = c.inclina + (noAr ? 0 : lim(Math.atan2(hl - hr, 1.8), 0.22));
   c.farol.emissiveIntensity = noite ? 3 : 0.3; c.luz.intensity = noite ? 60 : 0;
   c.lanterna.emissiveIntensity = (v.freando ? 4 : noite ? 1.5 : 0.2);
   c.raiz.visible = true;

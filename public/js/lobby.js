@@ -150,7 +150,7 @@ const LINHAS = {
     ['range', 'suavizar', 'Suavizar câmera', '0% = resposta crua · mais = movimento mais macio', 0, 0.9, 0.05, v => Math.round(v * 100) + '%'],
     ['seg', 'retic', 'Retículo', '', [['ff', 'Círculo'], ['cruz', 'Cruz'], ['ponto', 'Ponto']]],
     ['seg', 'invY', 'Inverter mouse (cima/baixo)', '', [[false, 'Não'], [true, 'Sim']]],
-    ['seg', 'agachar', 'Agachar', '', [['segurar', 'Segurar Ctrl'], ['alternar', 'Apertar C']]],
+    ['seg', 'agachar', 'Agachar', '', [['segurar', 'Segurar C'], ['alternar', 'Apertar C (liga/desliga)']]],
   ],
   camera: [
     ['seg', 'camModo', 'Câmera', 'V troca durante o jogo', [['3p', '3ª pessoa'], ['1p', '1ª pessoa']]],

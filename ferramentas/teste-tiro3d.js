@@ -27,9 +27,9 @@ fisicaPronta.then(R => {
 
   // 2) mesmo andar: lá em cima, dois jogadores se acertam normalmente
   { let feitos = 0, acertou = 0;
-    for (const i of sob.filter((_, k) => k % 41 === 0).slice(0, 6)) {
+    const sobS = new Set(sob), pares = sob.filter(i => sobS.has(i + 1) && sobS.has(i + 2) && sobS.has(i + 3)); // os dois na laje, sem parede no meio
+    for (const i of pares.filter((_, k) => k % Math.max(1, Math.floor(pares.length / 6)) === 0).slice(0, 6)) {
       const [s, a, b] = nova(); const x = (i % S.W) * T + 20, y = ((i / S.W) | 0) * T + 20;
-      const j = sob.find(o => o === i + 3); if (!j) continue;
       a.x = x; a.y = y; a.z = S.LAJE; b.x = x + 3 * T; b.y = y; b.z = S.LAJE; feitos++;
       if (tiro(s, a, b)) acertou++;
     }
