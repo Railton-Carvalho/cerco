@@ -280,7 +280,11 @@ function aviso(txt, big, alerta, tipo) {
   d.dataset.key = body; d.dataset.dur = dur;
   d.innerHTML = `<div class="aviso__icon">${icon || AVISO_ICO[kind] || '•'}</div><div class="aviso__body">${title ? `<b class="aviso__titulo">${esc(title)}</b>` : ''}<span class="aviso__txt">${esc(body)}</span></div><i class="aviso__bar" style="animation-duration:${dur}ms"></i>`;
   box.appendChild(d);
-  while (box.children.length > 3) { const old = box.firstChild; old.classList.add('sai'); setTimeout(() => old.remove(), 280); }
+  // no máximo 3 avisos na tela. ATENÇÃO: o antigo "while (box.children.length > 3)" nunca terminava (o aviso só
+  // sai do DOM depois, no setTimeout) e CONGELAVA o jogo no 4º aviso seguido: abates em sequência, sacos do
+  // carro-forte… A página travava e o som cortava. Agora conta só os que ainda não estão saindo.
+  const vivos = [...box.children].filter(c => !c.classList.contains('sai'));
+  for (let k = 0; k < vivos.length - 3; k++) { const old = vivos[k]; old.classList.add('sai'); clearTimeout(+old.dataset.tid); clearTimeout(+old.dataset.tid2); setTimeout(() => old.remove(), 280); }
   d.dataset.tid = setTimeout(() => { d.classList.add('sai'); d.dataset.tid2 = setTimeout(() => d.remove(), 360); }, dur);
 }
 J.aviso = aviso;
