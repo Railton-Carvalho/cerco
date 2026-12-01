@@ -500,7 +500,10 @@ M3.criarCarro = function (tipo) {
       bb.setFromObject(l); l.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       l.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
       const pl = new T3.Group(); pl.add(l);
-      lod.addLevel(o, 0); lod.addLevel(pl, 28); corpo.add(lod);
+      // troca para o modelo leve só bem longe (antes 28 m: o carro "mudava de textura" logo ali na frente).
+      // Acompanha a distância de visão das configurações.
+      const dLod = { curta: 50, media: 90, longa: 160 }[(window.J && J.cfg && J.cfg.distancia) || "media"] || 90;
+      lod.addLevel(o, 0); lod.addLevel(pl, dLod); corpo.add(lod);
     } else corpo.add(o);
   } else {
     const c = new T3.Mesh(new T3.BoxGeometry(1.9, 1.2, 4.2), mat('carroFake', { color: 0x666666 })); c.position.y = 0.7; corpo.add(c);

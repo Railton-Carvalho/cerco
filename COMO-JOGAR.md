@@ -98,7 +98,7 @@ Inimigo com vida zerada fica **caído**. Segure **E** nele para **render**: voc�
 |---|---|
 | W A S D | andar |
 | Shift | correr |
-| Ctrl (segurar) / C | agachar (correndo: **desliza**, e dá para pular do carrinho) |
+| C (segurar; ou liga/desliga nas configurações) | agachar (correndo: **desliza**, e dá para pular do carrinho) |
 | Espaço | pular (no carro: freio de mão) |
 | Clique / botão direito | atirar ou usar o item / mirar |
 | 1 a 6 ou rodinha | trocar item |

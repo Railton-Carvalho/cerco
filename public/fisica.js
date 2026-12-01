@@ -106,6 +106,24 @@ F.criar = function (RAPIER, S, mapa) {
       .setCollisionGroups(grupo(B.CENARIO, TUDO)).setSolverGroups(grupo(B.CENARIO, TUDO)));
     fis.donoDe.set(c.handle, -2); fis.degraus++;
   }
+  // telhados que dá para pisar: prisma de duas águas do tamanho das paredes (o beiral de 30 cm que aparece
+  // no desenho fica de fora: senão quem sobe a escada de mão bate a cabeça nele). Banco: laje plana.
+  fis.telhados = 0;
+  for (const t of (mapa.telh || [])) {
+    const x0 = t.x0 * T * E, x1 = (t.x1 + 1) * T * E, z0 = t.y0 * T * E, z1 = (t.y1 + 1) * T * E, base = t.alt * E, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    let d;
+    if (t.tipo === 'plano') d = RAPIER.ColliderDesc.cuboid((x1 - x0) / 2 + 0.15, 0.11, (z1 - z0) / 2 + 0.15).setTranslation(cx, base + 0.11, cz);
+    else {
+      const aoLongoX = t.aoLongoX, L = (aoLongoX ? x1 - x0 : z1 - z0) / 2, V = (aoLongoX ? z1 - z0 : x1 - x0) / 2;
+      const k = S.TELHADO.incl, b = S.TELHADO.beiral, yBorda = base + 0.02 + b * k, yTopo = base + 0.02 + (V + b) * k;
+      const pts = [], add = (u, y, v) => { if (aoLongoX) pts.push(cx + u, y, cz + v); else pts.push(cx + v, y, cz + u); };
+      for (const u of [-L, L]) { for (const v of [-V, V]) { add(u, base, v); add(u, yBorda, v); } add(u, yTopo, 0); }
+      d = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
+    }
+    if (!d) continue;
+    const c = mundo.createCollider(d.setCollisionGroups(grupo(B.CENARIO, TUDO)).setSolverGroups(grupo(B.CENARIO, TUDO)));
+    fis.donoDe.set(c.handle, -3); fis.telhados++;
+  }
   mundo.step(); // atualiza a árvore de busca (consultas só enxergam colisores depois de um passo)
   fis.sujo = false;
   fis.mudou = function (i) { fis.montarTile(i); fis.sujo = true; };
@@ -184,11 +202,22 @@ F.criar = function (RAPIER, S, mapa) {
   fis.passoJogador = function (p, inp, dt) {
     // ---- velocidade (igual à antiga) ----
     const corre = S.velJogador(mapa, p, inp, dt); p.est = 100; // mesma conta da física antiga (arrancada, freio, ar, deslizar)
+    // ---- escada de mão (telhado): andando para a parede sobe sem gravidade; no alto, passa para o telhado ----
+    // pulo só ao APERTAR o espaço: segurando, não pula de novo a cada pouso (bots seguem podendo segurar)
+    const pulo = !!inp.pula && (p.bot || !p.pulaSegurado); p.pulaSegurado = !!inp.pula;
+    const esc = !p.carro && !p.agach ? S.escadaPerto(mapa, p, inp) : null;
+    if (esc && pulo && p.naEscada) { p.naEscada = false; p.vz = S.PULO.v * 0.6; p.vx = esc.nx * 220; p.vy = esc.ny * 220; } // pula para trás, larga a escada
+    else if (esc) {
+      const emp = (inp.mx || 0) * -esc.nx + (inp.my || 0) * -esc.ny, noTopo = (p.z || 0) >= esc.topo - 6;
+      p.vz = emp > 0.35 ? (noTopo ? 60 : S.ESCADA_V) : 0;
+      const forca = noTopo ? 170 : 40; p.vx = -esc.nx * forca; p.vy = -esc.ny * forca; // encostado na escada; no topo, para cima do telhado
+      p.chao = false; p.naEscada = true;
+    } else p.naEscada = false;
     // ---- pulo e gravidade ----
     let pousou = 0; const noAr = !p.chao;
-    if (p.chao && inp.pula && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
+    if (p.chao && pulo && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
     p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
-    p.vz = (p.vz || 0) - S.PULO.g * dt;
+    if (!p.naEscada) p.vz = (p.vz || 0) - S.PULO.g * dt;
     // ---- move a cápsula ----
     // altura física do pé (zf) separada da altura mostrada (z): em rampa a cápsula redonda fica um pouco acima do chão
     const zf = p.zf != null && Math.abs(p.zf - (p.z || 0)) < 24 ? p.zf : (p.z || 0);
@@ -206,7 +235,8 @@ F.criar = function (RAPIER, S, mapa) {
     p.x = nx; p.y = ny;
     const peNovo = (posC.y + mv.y - CAP_H / 2 - OFF) / E;
     p.zf = Math.max(0, peNovo - S.alturaEm(mapa, p.x, p.y)); p.z = p.zf;
-    if (noChao && p.vz <= 0) { if (noAr) pousou = -p.vz; p.vz = 0; p.chao = true; }
+    if (p.naEscada) { p.chao = false; if (p.vz > 0 && mv.y < desejo.y - 1e-4) p.vz = 0; }
+    else if (noChao && p.vz <= 0) { if (noAr) pousou = -p.vz; p.vz = 0; p.chao = true; }
     else { if (p.vz > 0 && mv.y < desejo.y - 1e-4) p.vz = 0; p.chao = false; } // bateu a cabeça: para de subir
     // pisando: o pé que aparece fica exatamente no piso (terreno, degrau da escada ou laje)
     if (p.chao) { const piso = S.pisoEm(mapa, p.x, p.y, p.zf + 16); p.z = Math.abs(p.zf - piso) < 18 ? piso : p.zf; }

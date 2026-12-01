@@ -18,7 +18,9 @@ let sem = 12345; const rnd = () => (sem = (sem * 16807) % 2147483647) / 21474836
   let maxErr = 0, n = 0;
   for (let k = 0; k < 4000; k++) {
     const x = 60 + rnd() * (S.MW - 120), y = 60 + rnd() * (S.MH - 120), i = S.I(Math.floor(x / 40), Math.floor(y / 40));
-    if (m.solid[i] || (m.andar && m.andar[i])) continue; const h = fis.chaoEm(x, y); if (h == null) continue;
+    // embaixo de telhado o raio de cima bate no telhado (que dá para pisar), não no chão: fica de fora
+    const tx = Math.floor(x / 40), ty = Math.floor(y / 40), sobTelhado = (m.telh || []).some(t => tx >= t.x0 - 1 && tx <= t.x1 + 1 && ty >= t.y0 - 1 && ty <= t.y1 + 1);
+    if (m.solid[i] || (m.andar && m.andar[i]) || sobTelhado) continue; const h = fis.chaoEm(x, y); if (h == null) continue;
     maxErr = Math.max(maxErr, Math.abs(h - S.alturaEm(m, x, y))); n++;
   }
   ok(maxErr * S.ESC < 0.05, `chão igual ao do mapa: maior diferença ${(maxErr * S.ESC * 100).toFixed(1)} cm em ${n} pontos`);

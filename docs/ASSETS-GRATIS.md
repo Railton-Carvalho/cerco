@@ -95,5 +95,5 @@ Após baixar algo novo, atualizar a tabela de origens em [ESPECIFICACOES-TECNICA
 - **Props Poly Haven no mapa**: hidrante, arbustos, caixa de madeira, galão, caixa médica, banco modular (além de banco/barril/carro coberto).
 - **Sons UI**: `public/sons/ui/` (Kenney Interface Sounds) para clique, troca, item, nível, tablet, mira, sem bala.
 - **Sons de tiro**: `public/sons/tiros/*.ogg` (Free Firearm Sound Library, CC0) ligados aos `tiro_*`.
-- **Bonecos táticos**: corpos `swat` e `soldado` no vestiário (Quaternius, CC0) em `public/modelos/equip/`.
+- **Bonecos táticos** (SWAT e soldado, Quaternius CC0): testados e removidos — esqueleto diferente entortava o corpo e o modelo trazia armas embutidas. O jogo usa só o boneco base.
 - **Colete 3D**: `armadura_metal.glb` (Quaternius) preso no tronco quando o colete está equipado.

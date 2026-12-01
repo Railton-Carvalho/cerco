@@ -477,9 +477,11 @@ class Sala {
     q.recompensa = 0; q.seq = 0;
   }
   criarBolsa(x, y, itens, dono, z = 0) { this.bolsas.push({ id: this.nObj++, x, y, z, itens: itens.concat(Array(Math.max(0, 24 - itens.length)).fill(null)).slice(0, Math.max(24, itens.length)), fim: this.t + 240, dono }); }
-  danoTile(i, amt, team, donoId) {
+  danoTile(i, amt, team, donoId, pos) {
     const m = this.mapa; if (m.tTeam[i] === team) return;
     this.tHP[i] -= amt;
+    // número de dano para quem atirou (pos = ponto exato do impacto da bala; explosão = meio do quadrado)
+    if (donoId) { const x = pos ? pos.x : (i % W) * T + 20, y = pos ? pos.y : Math.floor(i / W) * T + 20; this.fx({ k: 'dobj', by: donoId, d: Math.round(amt), x: Math.round(x), y: Math.round(y), z: Math.round(pos ? pos.z : S.alturaEm(m, x, y) + 50) }); }
     if (this.tHP[i] <= 0) {
       m.solid[i] = 0; m.tTeam[i] = -1; this.tHP[i] = 0; this.tMax[i] = 0;
       this.mudouTile(i);
@@ -491,6 +493,7 @@ class Sala {
     if (c.morto) return;
     if (team != null && c.motTeam === team && c.assentos.some(Boolean)) return; // não fere o carro do próprio time com gente dentro
     c.hp -= amt; if (donoId) c.ultimoDono = donoId;
+    if (donoId) this.fx({ k: 'dobj', by: donoId, d: Math.round(amt), x: Math.round(c.x), y: Math.round(c.y), z: Math.round(S.alturaEm(this.mapa, c.x, c.y) + (c.z || 0) + 45) });
     for (const id of c.assentos) { const q = id && this.jogadores.get(id); if (q && team != null && q.team !== team) this.dano(q, amt * 0.25, donoId, 'carro', false); }
     if (c.hp <= 0) this.explodirCarro(c);
   }
@@ -504,6 +507,7 @@ class Sala {
   danoForte(amt, donoId) {
     const c = this.forte; if (!c) return;
     c.hp -= amt; c.dmg[donoId] = (c.dmg[donoId] || 0) + amt;
+    if (donoId) this.fx({ k: 'dobj', by: donoId, d: Math.round(amt), x: Math.round(c.x), y: Math.round(c.y), z: Math.round(S.alturaEm(this.mapa, c.x, c.y) + 70) });
     this.missao(this.jogadores.get(donoId), 'carroforte', amt);
     if (c.hp <= 0) {
       // 5 a 8 sacos de valores diferentes, espalhados sem padrão (total ~$1300-1900)
@@ -551,7 +555,7 @@ class Sala {
         if (this.fis && andou + passo / n >= dCen) { // chegou no cenário: para no ponto exato do impacto
           const k = (dCen - andou) / passo; b.x += b.vx * DT * k; b.y += b.vy * DT * k; b.z += b.vz * DT * k;
           const st = tCen >= 0 ? m.solid[tCen] : 0;
-          if (tCen >= 0 && (st === 2 || st === 3 || st === 4) && !this.solidBase[tCen]) this.danoTile(tCen, b.dmg * (b.arma === 'escopeta' ? 0.6 : 1), b.team, b.dono);
+          if (tCen >= 0 && (st === 2 || st === 3 || st === 4) && !this.solidBase[tCen]) this.danoTile(tCen, b.dmg * (b.arma === 'escopeta' ? 0.6 : 1), b.team, b.dono, b);
           this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) });
           morta = true; break;
         }

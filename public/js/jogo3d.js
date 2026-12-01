@@ -62,7 +62,7 @@ addEventListener('keydown', e => {
   if (k === K('usarE')) J.enviar({ t: 'e' });
   if (k === K('buzina')) J.enviar({ t: 'buzina' });
   if (k === K('torreta')) J.enviar({ t: 'torreta' });
-  if (k === K('agacharAlt') && J.cfg.agachar === 'alternar') agachaToggle = !agachaToggle;
+  if ((k === K('agachar') || k === K('agacharAlt')) && J.cfg.agachar === 'alternar' && !e.repeat) agachaToggle = !agachaToggle;
   if (k === K('construir')) { J.obra = !J.obra; }
   if (k === K('trocaObra') && J.obra) { const t = ['parede', 'porta', 'mureta']; J.tipoObra = t[(t.indexOf(J.tipoObra) + 1) % 3]; }
   if (k === K('camera')) { modoCam = modoCam === '3p' ? '1p' : '3p'; J.cfg.camModo = modoCam; J.salvarCfg(); J.aviso(modoCam === '1p' ? 'Câmera em 1ª pessoa (V volta)' : 'Câmera em 3ª pessoa'); }
@@ -95,7 +95,7 @@ function entradas() {
   const livre = J.travado && !J.invAberto;
   if (ctlTorre) return { mx: 0, my: 0, corre: false, agacha: false, pula: false, ads: false, f: livre && mouse.esq, e: false, ca: 0, cv: 0, cf: false };
   const [mx, my] = livre ? vetorMov() : [0, 0];
-  const agacha = livre && (tecla(K('agachar')) || (J.cfg.agachar === 'alternar' ? agachaToggle : tecla(K('agacharAlt'))));
+  const agacha = livre && (J.cfg.agachar === 'alternar' ? agachaToggle : (tecla(K('agachar')) || tecla(K('agacharAlt'))));
   const id = itemNaMao(), arma = !!S.ARMAS[id];
   return { mx, my, corre: livre && tecla(K('correr')) && !agacha, agacha, pula: livre && tecla(K('pular')), ads: livre && mouse.dir && !J.obra, f: livre && mouse.esq && arma && !J.obra, e: livre && tecla(K('usarE')),
     ca: livre ? tecla(K('frente'), 'arrowup') - tecla(K('tras'), 'arrowdown') : 0, cv: livre ? tecla(K('dir'), 'arrowright') - tecla(K('esq'), 'arrowleft') : 0, cf: livre && tecla(K('pular')) };
@@ -899,6 +899,7 @@ function laco(agora) {
   const minD = Math.max(0.35, camera.position.distanceTo(olho) * 0.85);
   const h = marcharMira(camera.position, dirM, minD, 160);
   if (h) pontoMira.copy(h); else pontoMira.copy(camera.position).addScaledVector(dirM, 140);
+  G3.miraDano = !!h && miraEmAlgoQueLevaDano(pontoMira, dirM, meuTime);
   if (J.obra && h) pontoMira.addScaledVector(dirM, -0.25);
   const eyeY = J.altM(mx, my) + (meuCarro ? px(44) : px(S.alturaOlho(pred ? pred.agach : false, false)) + (pred ? px(pred.z) : 0));
   // 1ª pessoa: mira = olhar da câmera (sem paralaxe). 3ª: olho → ponto sob a retícula
@@ -916,6 +917,8 @@ function laco(agora) {
     if (bEu && euP && vivo && !estado && !souMotorista) {
       euP.ang = angMira; euP.pitch = pitchMira;
       const forcar = !!(G3.atirando || mirando || S.ARMAS[euP.item]);
+      // o cano da arma aponta para o ponto exato sob a retícula (3ª pessoa)
+      bEu.alvoLocal = true; (bEu.alvoArmaW || (bEu.alvoArmaW = new T3.Vector3())).copy(pontoMira);
       if (M3.alinharMira) M3.alinharMira(bEu, angMira, pitchMira, forcar);
     }
   }
@@ -929,7 +932,7 @@ function laco(agora) {
     fantasma.material.color.setHex(ok ? 0x22c55e : 0xef4444);
     const vizH = J.mapa.solid[i - 1] || J.mapa.solid[i + 1]; fantasma.rotation.y = vizH || !(J.mapa.solid[i - S.W] || J.mapa.solid[i + S.W]) ? 0 : Math.PI / 2;
   }
-  W3.atualizarTelhados(px(mx), px(my), camera.position, dt);
+  W3.atualizarTelhados(px(mx), px(my), camera.position, dt, pred ? px(pred.z || 0) : 0);
   // braços em 1ª pessoa
   const usarVm = modoCam === '1p' && vivo && !estado && !meuCarro && !ctlTorre;
   vm.g.visible = usarVm;
@@ -1018,7 +1021,7 @@ function laco(agora) {
   const base = arma ? arma.disp * 260 * (mirando ? 0.4 : 0.72) * (pred && pred.agach ? 0.7 : 1) * (1 + Math.min(1.2, velN) * 0.75) * (pred && !pred.chao ? 2.2 : 1) : 4;
   abertura = lerp(abertura, Math.max(3, base), Math.min(1, dt * 10));
   sobreposicao(Sn, me, meuTime, tempo, dt, sniper && mirando && fov < 40);
-  J.atualizarHUD(dt, me, { naMira: !!alvoMira, fps: G3.fpsReal || fpsMostrado, carro: meuCarro, abertura, mostrarMira: vivo && !(sniper && mirando) && !J.invAberto && !ctlTorre, prompt: contexto(Sn, me, meuTime), lista: listaAtual, carros: carrosAtual, yaw });
+  J.atualizarHUD(dt, me, { naMira: !!alvoMira || !!G3.miraDano, fps: G3.fpsReal || fpsMostrado, carro: meuCarro, abertura, mostrarMira: vivo && !(sniper && mirando) && !J.invAberto && !ctlTorre, prompt: contexto(Sn, me, meuTime), lista: listaAtual, carros: carrosAtual, yaw });
 }
 // mira Padrão: gruda no inimigo e, puxando o mouse para cima, sobe para a cabeça
 function mirarAssistido(dt, me, meuTime, podeMirar) {
@@ -1051,6 +1054,17 @@ function mirarAssistido(dt, me, meuTime, podeMirar) {
   const kk = 1 - Math.exp(-dt * (capa ? 16 : mouse.esq ? 16 : 6) * forca); // atirando: trava no corpo
   yaw += dy * kk; pitch += (pitchT - pitch) * kk;
   G3.alvoAnt = { id: melhor.p.id, capa: capa || (G3.alvoAnt && G3.alvoAnt.capa && G3.alvoAnt.id === melhor.p.id && mouse.esq) };
+}
+// mira vermelha (como no Free Fire): o ponto sob a retícula é algo que leva dano?
+// inimigo, carro (menos o seu com gente do seu time), carro-forte ou construção do outro time
+function miraEmAlgoQueLevaDano(pt, dir, meuTime) {
+  const sx = pt.x / ESC, sy = pt.z / ESC, sz = pt.y / ESC;
+  for (const q of listaAtual) { if (!q.vivo || q.id === J.meuId || q.team === meuTime) continue; if ((q.x - sx) ** 2 + (q.y - sy) ** 2 < 900) { const zz = sz - (q.z || 0) - S.alturaEm(J.mapa, q.x, q.y); if (zz > -8 && zz < 72) return true; } }
+  for (const v of carrosAtual) { if (v.morto || (meuCarro && v.id === meuCarro.id)) continue; const ex = sx - v.x, ey = sy - v.y, ca = Math.cos(v.ang), sa = Math.sin(v.ang); if (Math.abs(ex * ca + ey * sa) < 80 && Math.abs(-ex * sa + ey * ca) < 40 && sz - S.alturaEm(J.mapa, v.x, v.y) < 60) return true; }
+  const F = J.ultimo && J.ultimo.F; if (F && Math.abs(sx - F[0]) < 72 && Math.abs(sy - F[1]) < 36) return true;
+  // construção: o ponto cai na superfície; anda 15 cm para dentro para achar o quadrado
+  const ix = Math.floor((pt.x + dir.x * 0.15) / TM), iz = Math.floor((pt.z + dir.z * 0.15) / TM), i = iz * S.W + ix, b = J.built && J.built.get(i);
+  return !!(b && b.team !== meuTime);
 }
 function marcharMira(o, d, ini, fim) {
   const outros = listaAtual.filter(p => p.vivo && p.id !== J.meuId);
@@ -1164,7 +1178,7 @@ function sobreposicao(Sn, me, meuTime, tempo, dt, luneta) {
   for (let i = J.numeros.length - 1; i >= 0; i--) {
     const n = J.numeros[i]; n.t += dt; if (n.t > 0.8) { J.numeros.splice(i, 1); continue; }
     const s = projetar(px(n.x), px(n.z) + 0.3 + n.t * 0.8, px(n.y)); if (!s) continue;
-    c.globalAlpha = 1 - n.t / 0.8; c.font = `900 ${n.hs ? 24 : 19}px Segoe UI`; c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText(n.txt, s.x, s.y); c.fillStyle = n.hs ? '#f87171' : '#fde047'; c.fillText(n.txt, s.x, s.y); c.globalAlpha = 1;
+    c.globalAlpha = 1 - n.t / 0.8; c.font = `900 ${n.hs ? 24 : 19}px Segoe UI`; c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText(n.txt, s.x, s.y); c.fillStyle = n.hs ? '#f87171' : n.obj ? '#f1f5f9' : '#fde047'; c.fillText(n.txt, s.x, s.y); c.globalAlpha = 1;
   }
   for (const [i, b] of J.built) {
     if (b.hp >= b.max) continue;

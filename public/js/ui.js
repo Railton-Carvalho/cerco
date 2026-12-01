@@ -19,7 +19,7 @@ J.corAliado = (id, time) => { const l = (J.ultimo ? J.ultimo.P : []).filter(p =>
 // altura do chão em metros num ponto (x, y em px do servidor)
 J.altM = (x, y) => (J.mapa || J.base) ? S.alturaEm(J.mapa || J.base, x, y) * S.ESC : 0;
 // configurações (salvas neste computador)
-J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'control', agacharAlt: 'c', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p', torreta: 't' };
+J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'c', agacharAlt: 'z', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p', torreta: 't' };
 J.nomeTecla = e => e.code === 'Space' ? ' ' : e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
 J.CFG_PADRAO = { versao: 2, mira: 'padrao', assist: 0.6, sens: 1, sensMira: 0.75, sensLuneta: 0.45, retic: 'ff', invY: false, agachar: 'segurar', camModo: '3p', fov: 72, camDist: 3.0, camLado: 1, tremor: true, volGeral: 0.9, volTiros: 0.85, volPassos: 1, volCarro: 0.8, volAmbiente: 0.6, volInterface: 0.8, qualidade: 'media', autoQualidade: true, brilho: 1, fps: true, suavizar: 0.15, escala: 1, sombras: true, grama: true, distancia: 'media', limiteFps: 144 };
 try { J.cfg = Object.assign({}, J.CFG_PADRAO, JSON.parse(localStorage.getItem('cerco_cfg') || '{}')); } catch (e) { J.cfg = Object.assign({}, J.CFG_PADRAO); }
@@ -29,6 +29,15 @@ if (J.cfg.versao < 3) { if (!J.cfg.limiteFps) J.cfg.limiteFps = 144; J.cfg.versa
 // versão 4: tiros estavam abafados demais (EQ + vol 0.55)
 if (J.cfg.versao < 4) { if ((J.cfg.volTiros ?? 1) <= 0.6) J.cfg.volTiros = 0.85; J.cfg.versao = 4; localStorage.setItem('cerco_cfg', JSON.stringify(J.cfg)); }
 J.cfg.teclas = Object.assign({}, J.TECLAS_PADRAO, J.cfg.teclas || {});
+// versão 5: agachar no Ctrl fechava o jogo (Ctrl+W = fechar aba, e o navegador não deixa o site bloquear).
+// Quem estava com Ctrl passa para C (e o alternativo, que era C, vai para Z).
+if (J.cfg.versao < 5) {
+  if (J.cfg.teclas.agachar === 'control') J.cfg.teclas.agachar = 'c';
+  if (J.cfg.teclas.agacharAlt === 'c' || J.cfg.teclas.agacharAlt === 'control') J.cfg.teclas.agacharAlt = 'z';
+  J.cfg.versao = 5; localStorage.setItem('cerco_cfg', JSON.stringify(J.cfg));
+}
+// fechar a aba sem querer no meio da partida (Ctrl+W, Ctrl+Q…): o navegador pergunta antes
+addEventListener('beforeunload', e => { if (J.tela === 'jogo' && J.ws && J.ws.readyState === 1) { e.preventDefault(); e.returnValue = ''; } });
 J.salvarCfg = () => { localStorage.setItem('cerco_cfg', JSON.stringify(J.cfg)); if (window.AU) AU.atualizarVolumes(); if (window.W3) { if (W3.qualidade() !== J.cfg.qualidade) W3.trocarQualidade(J.cfg.qualidade); else W3.aplicarQualidade && W3.aplicarQualidade(); } };
 
 // ---------------- rede ----------------
@@ -94,7 +103,7 @@ function iniciarJogo(m) {
     setTimeout(() => { if (!J.base) J.base = S.criarMapa(); iniciarJogo(m); }, 40);
     return;
   }
-  J.mapa = { W: S.W, H: S.H, solid: J.base.solid.slice(), floor: J.base.floor, alt: J.base.alt, curva: J.base.curva, andar: J.base.andar, esc: J.base.esc, tTeam: new Int8Array(S.W * S.H).fill(-1), prep: false };
+  J.mapa = { W: S.W, H: S.H, solid: J.base.solid.slice(), floor: J.base.floor, alt: J.base.alt, curva: J.base.curva, andar: J.base.andar, esc: J.base.esc, telh: J.base.telh, escT: J.base.escT, movel: J.base.movel, tTeam: new Int8Array(S.W * S.H).fill(-1), prep: false };
   J.built.clear();
   if (J.fis) { try { J.fis.mundo.free(); } catch (e) { } J.fis = null; }
   for (const t of m.built) aplicarTile(t);
@@ -288,6 +297,9 @@ function processarFx(f, me) {
     case 'torretaFim': if (window.AU) AU.somEm(f.boom ? 'torretaQuebra' : 'torretaDesliga', f.x, f.y, f.z, 1.2); break;
     case 'tablet': if (f.id === J.meuId) som('tablet', 1); break;
     case 'operador': if (f.id === J.meuId) { J.alertaCorpo = performance.now(); som('alerta', 1); } break;
+    case 'dobj': // acertou carro, carro-forte ou construção: número branco + marcador mais leve
+      if (f.by === J.meuId) { J.hit = Math.max(J.hit, 0.75); J.hitHs = false; som('hit', 0.55); J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, obj: 1 }); }
+      break;
     case 'hit':
       if (f.by === J.meuId) { J.hit = 1; J.hitHs = !!f.hs; som(f.hs ? 'cabeca' : 'hit', 1); J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, hs: f.hs }); }
       if (f.alvo === J.meuId) {

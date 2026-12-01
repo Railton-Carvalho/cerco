@@ -826,6 +826,14 @@ function construirTelhados() {
     else if (base().andar && base().andar[y0 * W + x0] === 5) terraco(x0, y0, x1, y1); // casa com terraço: telhado plano
     else telhadoDuasAguas(cx, cz, w, d, W3.ALT.casa * (alto2(x0, y0) || alto2(x1, y1) ? 2 : 1), mTelha, estiloParede(x0, y0));
   }
+  // escadas de mão para subir no telhado (mesma lista da física: mapa.escT)
+  const mEsc = mat('escadaMao', { color: 0x6b7078, roughness: 0.45, metalness: 0.7 });
+  for (const e of (base().escT || [])) {
+    const g = new T3.Group(), alto = e.topo * S.ESC + 0.95, tx = -e.ny, tz = e.nx; // tx/tz: ao longo da parede
+    for (const s of [-1, 1]) { const r = new T3.Mesh(geo('escMaoTrilho' + alto.toFixed(2), () => new T3.BoxGeometry(0.06, alto, 0.06)), mEsc); r.position.set(tx * s * 0.25, alto / 2, tz * s * 0.25); r.castShadow = true; g.add(r); }
+    for (let y = 0.3; y < alto - 0.1; y += 0.3) { const d = new T3.Mesh(geo('escMaoDegrau', () => new T3.CylinderGeometry(0.02, 0.02, 0.5, 6)), mEsc); d.rotation.set(0, 0, Math.PI / 2); d.rotation.y = Math.atan2(tz, tx) * -1; d.position.set(0, y, 0); g.add(d); }
+    g.position.set(e.x * S.ESC + e.nx * 0.05, J.altM ? J.altM(e.x, e.y) : 0, e.y * S.ESC + e.ny * 0.05); scene.add(g);
+  }
   // laje da sala do cofre, galpão do desmanche e cobertura do posto
   for (const t of [0, 1]) { const x0 = t ? S.espelho(bx + 8) : bx + 3; telhadoPlano((x0 + 3) * TM, (oy + 32) * TM, 6 * TM, 8 * TM, W3.ALT.casa, 1, 0x6f6c66); }
   const galpao = W3.realista()
@@ -908,7 +916,7 @@ function telhadoPlano(cx, cz, w, d, alt, nAc, cor) {
   const mAr = new T3.MeshStandardMaterial({ color: 0xbfc3c7, roughness: 0.45, metalness: 0.6, transparent: true });
   for (let k = 0; k < nAc; k++) { const ac = new T3.Mesh(new T3.BoxGeometry(1.0, 0.7, 0.8), mAr); ac.position.set((R() - 0.5) * (w - 2), alt + 0.57, (R() - 0.5) * (d - 2)); ac.castShadow = true; grupo.add(ac); }
   grupo.position.set(cx, 0, cz); scene.add(grupo);
-  telhados.push({ grupo, mats: [mm, mAr], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1 });
+  telhados.push({ grupo, mats: [mm, mAr], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1, base: alt });
 }
 // terraço: laje de cobertura (o piso fica com a laje dos sobrados), pingadeira em volta e caixa d'água num canto
 function terraco(x0, y0, x1, y1) {
@@ -955,7 +963,7 @@ function telhadoDuasAguas(cx, cz, w, d, alt, mTelha, kParede, incl = 0.68) { // 
   corpoT.position.y = alt + 0.02; grupo.add(corpoT);
   // forro (por baixo, visto de dentro)
   grupo.position.set(cx, 0, cz); scene.add(grupo);
-  telhados.push({ grupo, mats: [mm, mo], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1 });
+  telhados.push({ grupo, mats: [mm, mo], x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, op: 1, base: alt });
 }
 
 // cofres, baús, loja, bombas, carcaças, balcão do banco e sacos de areia do mapa
@@ -1716,10 +1724,12 @@ W3.sincronizarConstruidos = function (meuTime) {
 W3.limparConstruidos = () => { for (const [i, g] of construidos) remover(i, g); };
 
 // telhados somem quando você entra
-W3.atualizarTelhados = function (px, pz, cam, dt) {
+W3.atualizarTelhados = function (px, pz, cam, dt, alturaEu) {
   for (const t of telhados) {
     const dentro = (x, z, m) => x > t.x0 - m && x < t.x1 + m && z > t.z0 - m && z < t.z1 + m;
-    const alvo = (dentro(px, pz, 0.1) || dentro(cam.x, cam.z, 0.5) && cam.y > 2) ? 0.05 : 1;
+    // em cima do telhado (ou subindo a escada até ele): o telhado fica à vista, é onde você está pisando
+    const emCima = alturaEu != null && t.base != null && alturaEu >= t.base - 0.5;
+    const alvo = !emCima && (dentro(px, pz, 0.1) || dentro(cam.x, cam.z, 0.5) && cam.y > 2) ? 0.05 : 1;
     t.op += (alvo - t.op) * Math.min(1, dt * 8);
     for (const m of t.mats) { m.opacity = t.op; m.transparent = t.op < 0.99; m.depthWrite = t.op > 0.5; }
     t.grupo.visible = t.op > 0.06;

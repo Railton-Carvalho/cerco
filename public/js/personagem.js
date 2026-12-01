@@ -9,7 +9,7 @@ const procedural = { criar: M3.criarBoneco, animar: M3.animarBoneco, pose: M3.po
 const loader = new T3.GLTFLoader(), texLoader = new T3.TextureLoader();
 const CABELOS = { repartido: 'Hair_SimpleParted', raspado: 'Hair_Buzzed', longo: 'Hair_Long', coque: 'Hair_Buns' };
 const SUPERIOR = /^(spine_02|spine_03|neck_01|Head|clavicle_|upperarm_|lowerarm_|hand_|index_|middle_|pinky_|ring_|thumb_)/;
-const TACICO = { swat: true, soldado: true };
+const TACICO = {}; // modelos táticos (SWAT/soldado) removidos: só o boneco base
 function tex(nome, srgb) { const t = texLoader.load(DIR + nome); t.flipY = false; if (srgb) t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 4; return t; }
 
 M3.carregarPersonagens = function () {
@@ -28,8 +28,6 @@ M3.carregarPersonagens = function () {
   M3._carga = Promise.all([
     corpo('masculino', 'Superhero_Male_FullBody.gltf', 'T_Superhero_Male_Ligh.jpg'),
     corpo('feminino', 'Superhero_Female_FullBody.gltf', 'T_Superhero_Female_Light_BaseColor.jpg'),
-    tatico('swat', 'swat.glb'),
-    tatico('soldado', 'soldado.glb'),
     eq('armadura', 'armadura_metal.glb'),
     eq('armaduraCouro', 'armadura_a.glb'),
     eq('plateCarrier', 'plate_carrier.glb'),
@@ -503,6 +501,9 @@ function criarBonecoTatico(id, team, cls, v) {
   let corpo = null, esq = null;
   modelo.traverse(o => { if (o.isSkinnedMesh && !corpo) { corpo = o; esq = o.skeleton; } if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   if (!corpo || !esq) return null;
+  // o soldado.glb traz o arsenal inteiro (AK, sniper, lança-foguete, pá, facas…) visível no corpo:
+  // aparecia arma dupla/atravessada por cima da arma do jogo. Fica só o corpo, cabeça e ombreiras.
+  modelo.traverse(o => { if (o.isMesh && /^(Sniper|SMG|RocketLauncher|Revolver|Pistol|GrenadeLauncher|ShortCannon|Shotgun|Shovel|Knife|AK)/i.test(o.name)) o.visible = false; });
   const bone = n => esq.bones.find(bn => bn.name === n) || esq.bones.find(bn => bn.name.toLowerCase() === n.toLowerCase()) || null;
   const hand = bone('Wrist.R') || bone('hand_r') || bone('Hand.R');
   const head = bone('Head') || bone('head');
@@ -633,13 +634,37 @@ M3.criarBoneco = function (id, team, cls, look) {
 };
 // arma na mão: na pose de T a mão direita aponta para -x
 M3.armaAjuste = { x: 0.07, y: -0.015, z: -0.03 };
-function trocarItemReal(b, k) {
+// troca de arma animada: a arma de agora desce (~0,15 s), troca no ponto mais baixo e a nova sobe.
+// Sem arma -> com arma só sobe; com arma -> mão vazia (curar, carro, morrer) some na hora.
+const TROCA_DUR = 0.3;
+function trocarItemReal(b, k, imediato) {
+  if (imediato || !k || !b.itemK) {
+    if (b.troca && !imediato && k) { b.troca.para = k; return; }
+    b.troca = null;
+    if (b.itemK !== k) { trocarItemAgora(b, k); if (k && !imediato) { b.troca = { t: TROCA_DUR / 2, para: k, trocou: true }; b.trocaFase = 1; } }
+    return;
+  }
+  if (b.troca) { b.troca.para = k; return; }
+  if (b.itemK === k) return;
+  b.troca = { t: 0, para: k, trocou: false };
+}
+function avancarTroca(b, dt) {
+  const tr = b.troca; if (!tr) { b.trocaFase = 0; return; }
+  tr.t += dt;
+  if (!tr.trocou && tr.t >= TROCA_DUR / 2) { trocarItemAgora(b, tr.para); tr.trocou = true; }
+  else if (tr.trocou && tr.para !== b.itemK && tr.t >= TROCA_DUR / 2) { tr.t = 0; tr.trocou = false; } // trocou de ideia no meio: baixa de novo
+  b.trocaFase = Math.sin(Math.PI * Math.min(1, tr.t / TROCA_DUR));
+  if (tr.t >= TROCA_DUR) { b.troca = null; b.trocaFase = 0; }
+}
+function trocarItemAgora(b, k) {
   if (b.itemK === k) return;
   if (b.item) b.maoGrupo.remove(b.item.userData.piv);
   b.itemK = k; b.item = k ? M3.criarItemMao(k) : null;
   if (b.item) {
     const A = M3.armaAjuste;
-    const piv = new T3.Group(); piv.position.set(-(b.med.x.hand + A.x), b.med.y.ombro + A.y, A.z);
+    const piv = new T3.Group();
+    if (b.tatico) piv.position.set(0, 0, 0); // suporte preso direto no osso da mão
+    else piv.position.set(-(b.med.x.hand + A.x), b.med.y.ombro + A.y, A.z);
     // empunhadura: quat fixo (mão T-pose → cano +Z). Guardar q0 para recoil/mira não destruírem.
     piv.quaternion.set(0.5, -0.5, -0.5, 0.5);
     piv.userData.q0 = piv.quaternion.clone();
@@ -757,6 +782,19 @@ function addPitchQuat(bone, ang) {
   _qMira.setFromAxisAngle(_eulX, ang);
   bone.quaternion.multiply(_qMira);
 }
+// Esqueletos táticos (soldado/SWAT) têm os ossos orientados diferente: girar no "X do osso" dobrava o tronco
+// de lado. Aqui o giro é num eixo do mundo: 'p' = inclinar para cima (+) / baixo, 'r' = rolar, 'y' = virar.
+const _eixoW = new T3.Vector3(), _qPai = new T3.Quaternion(), _qGiro = new T3.Quaternion();
+function girarOsso(b, bone, eixo, ang) {
+  if (!bone || !ang || !bone.parent) return;
+  const a = b.angCorpo || 0, c = Math.cos(a), s = Math.sin(a);
+  if (eixo === 'p') _eixoW.set(-s, 0, c); else if (eixo === 'r') _eixoW.set(c, 0, s); else _eixoW.set(0, 1, 0);
+  bone.parent.updateWorldMatrix(true, false); bone.parent.getWorldQuaternion(_qPai);
+  _qGiro.setFromAxisAngle(_eixoW, ang);
+  // q_local = pai⁻¹ · giro · pai  (aplicado antes da rotação local do osso)
+  _qMira.copy(_qPai).invert().multiply(_qGiro).multiply(_qPai);
+  bone.quaternion.premultiply(_qMira);
+}
 function miraShake(b) {
   const t = performance.now() * 0.001, shake = b.armShake || 0;
   const f1 = b.kickCat === 'metralhadora' ? 28 : b.kickCat === 'smg' ? 55 : 48;
@@ -773,13 +811,47 @@ function aplicarPivArma(b, pitchOverride) {
   const { sx, sy } = miraShake(b);
   piv.position.z = ud.z0 - ky * 0.022 - kz * 0.018;
   piv.quaternion.copy(ud.q0);
-  _eAim.set(-ky * 0.12 - sy * 0.1 - sp * 0.28, kx * 0.08 + sx * 0.12, 0);
+  // cano na mira: gira a arma em volta da mão até o cano apontar para o ponto da retícula (antes a arma
+  // seguia só a animação do braço e ficava apontando ao lado da mira). O coice entra por cima disso.
+  const w = apontarCano(b, piv), tf = b.trocaFase || 0;
+  _eAim.set(-ky * 0.12 - sy * 0.1 - sp * 0.28 * (1 - w) + tf * 1.05, kx * 0.08 + sx * 0.12 - tf * 0.35, 0);
+  piv.position.z -= tf * 0.06;
   _qMira.setFromEuler(_eAim);
   piv.quaternion.multiply(_qMira);
+}
+const _vO = new T3.Vector3(), _vD = new T3.Vector3(), _vC = new T3.Vector3(), _qW = new T3.Quaternion(), _qP = new T3.Quaternion(), _qC = new T3.Quaternion(), _qId = new T3.Quaternion(), _qL = new T3.Quaternion();
+/** Gira o piv da arma para o cano (+Z do item) apontar para b.alvoArmaW. Devolve o peso aplicado (0 = não mexeu). */
+function apontarCano(b, piv) {
+  const w = (b.pesoMiraArma || 0) * (1 - (b.trocaFase || 0)), alvo = b.alvoArmaW;
+  if (w < 0.01 || !alvo || !b.item || !piv.parent) return 0;
+  b.raiz.updateMatrixWorld(true);
+  b.item.getWorldPosition(_vO);
+  _vD.copy(alvo).sub(_vO); const d = _vD.length(); if (d < 0.6) return 0; _vD.divideScalar(d);
+  b.item.getWorldQuaternion(_qW); _vC.set(0, 0, 1).applyQuaternion(_qW);
+  _qC.setFromUnitVectors(_vC, _vD);
+  // nunca torce o pulso mais que ~40° (animação estranha ou alvo atrás do ombro)
+  const ang = 2 * Math.acos(Math.min(1, Math.abs(_qC.w))), lim = b.tatico ? Math.PI : 0.7;
+  const k = w * (ang > lim ? lim / ang : 1);
+  _qId.identity(); _qId.slerp(_qC, k);
+  piv.parent.getWorldQuaternion(_qP);
+  _qL.copy(_qP).invert().multiply(_qId).multiply(_qP);
+  piv.quaternion.premultiply(_qL);
+  return k;
 }
 function aplicarKickOssos(b) {
   const kz = b.kickZ || 0, ky = b.kickY || 0, kx = b.kickX || 0;
   const { sx, sy } = miraShake(b);
+  if (b.tatico) {
+    // coice em eixo do mundo: braço sobe, ombro treme de leve, tronco recua para trás
+    if (ky || kx || kz || sx || sy) {
+      girarOsso(b, b.upperR, 'p', ky * 0.14 + sy * 0.2);
+      girarOsso(b, b.upperL, 'p', ky * 0.06);
+      girarOsso(b, b.upperR, 'y', kx * 0.08 + sx * 0.25);
+      girarOsso(b, b.spine02, 'p', kz * 0.12);
+    }
+    aplicarPivArma(b);
+    return;
+  }
   if (ky || kx || kz || sx || sy) {
     addPitchQuat(b.upperR, -ky * 0.18);
     addPitchQuat(b.upperL, -ky * 0.07);
@@ -804,6 +876,24 @@ function posMixerProcedural(b, pitch, mirando) {
   b.aimSpine = lerp(b.aimSpine || 0, pAlvo, Math.min(1, taxa));
   b.aimYaw = lerp(b.aimYaw || 0, 0, Math.min(1, 0.5));
   const sp = b.aimSpine;
+  if (b.tatico) {
+    // táticos não têm clip de mirar para cima/baixo: a inclinação vem toda daqui, em eixo do mundo
+    // (soma ~0,75 do ângulo entre coluna, pescoço e cabeça; braços acompanham)
+    // osso sem trilha na animação: o mixer não o reescreve, então o giro somaria a cada quadro (parte do corpo
+    // rodando sem parar). Se ele está igual ao que deixamos no quadro passado, volta para a pose de descanso.
+    const ossos = [b.spine02, b.spine03, b.neck, b.head, b.upperR, b.upperL];
+    for (const o of ossos) { if (!o) continue; const u = o.userData; if (!u.q0) u.q0 = o.quaternion.clone(); else if (u.qFim && o.quaternion.equals(u.qFim)) o.quaternion.copy(u.q0); }
+    b.raiz.updateMatrixWorld(true);
+    const lim = Math.max(-0.95, Math.min(0.95, sp));
+    girarOsso(b, b.spine02, 'p', lim * 0.3);
+    if (b.spine03 && b.spine03 !== b.spine02) girarOsso(b, b.spine03, 'p', lim * 0.2);
+    girarOsso(b, b.neck, 'p', lim * 0.12);
+    girarOsso(b, b.head, 'p', lim * 0.1);
+    aplicarKickOssos(b);
+    for (const o of ossos) if (o) (o.userData.qFim || (o.userData.qFim = new T3.Quaternion())).copy(o.quaternion);
+    b._pitchBone = sp;
+    return;
+  }
   // residual: coluna ~50%, pescoço/cabeça ~30% do residual (clips já fizeram o grosso)
   const res = b.tatico ? 0.55 : 0.28; // táticos sem aimU/aimD reais → residual maior
   const s2 = b.spine02, s3 = b.spine03;
@@ -880,7 +970,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const mirandoJa = comArma0 && (ads || localAtira || agora - b.ultTiro < 1.35);
   const pitchTaxa = mirandoJa ? (ehEu ? 48 : 32) : (ehEu ? 28 : 16);
   b.pitchSm = lerp(b.pitchSm, p.pitch || 0, Math.min(1, dt * pitchTaxa));
-  if (mirandoJa && Math.abs((p.pitch || 0) - b.pitchSm) > 0.35) b.pitchSm = p.pitch || 0;
+  if (mirandoJa && Math.abs((p.pitch || 0) - b.pitchSm) > 0.35) b.pitchSm = lerp(b.pitchSm, p.pitch || 0, Math.min(1, dt * 30));
   // com arma: corpo inteiro aponta pra mira (sem twist de peito vs perna).
   // sem arma: quadril segue o passo.
   const angVel = vel > 0.45 ? Math.atan2(b.vz, b.vx) : p.ang;
@@ -891,7 +981,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
       // arma na mão / atirando: corpo aponta pra mira (strafe com a arma)
       alvoCorpo = p.ang;
       const gap = Math.abs(wrapPi(p.ang - b.angCorpo));
-      if (mirandoJa && gap > 0.25) { b.angCorpo = alvoCorpo; taxa = 48; }
+      if (mirandoJa && gap > 0.25) taxa = 40;
       else taxa = mirandoJa ? (gap > 0.12 ? 36 : 24) : 16;
     } else if (!sentado && !caidoE && p.vivo && vel > 0.55) {
       alvoCorpo = angVel;
@@ -956,7 +1046,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const tras = (fw < -0.45 && vel > 0.4 && !(locPesos && locPesos.walkBack > 0.3)) ? -1 : 1;
   const sprintando = !!(correndo || (locPesos && locPesos.sprint > 0.6));
   // parte de cima
-  let up = 0; const alvos = {};
+  let up = 0; const alvos = {}; b._poseMira = false;
   const jogandoGrana = (b.throwPeso || 0) > 0.05 || agora - (b.ultArremesso || -9) < 0.45;
   if (p.vivo && escoltandoE && !sentado) { up = 1; alvos.carrega = 1; }
   else if (p.vivo && !caidoE && !presoE && !celaE && !motorista && !sprintando && !naAgua) {
@@ -973,12 +1063,21 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
       }
     } else if (comArma && (ads || atirando || mirandoJa || Math.abs(b.pitchSm) > 0.08)) {
       // Mixamo: aimU/aimD/aimN cobrem o pitch; residual pós-mixer só reforça. Tático: aimN ≈ Idle_Gun_Pointing.
-      up = 1;
+      up = 1; b._poseMira = true;
       if (b.acts.aimU || b.acts.aimD) {
         const pt = Math.max(-1, Math.min(1, b.pitchSm / 1.05));
         alvos.aimU = Math.max(0, pt); alvos.aimD = Math.max(0, -pt); alvos.aimN = Math.max(0.12, 1 - Math.abs(pt));
       } else alvos.aimN = 1;
     } else if (comArma) { up = 1; alvos.hold = 1; }
+  }
+  // cano na mira: entra rápido ao mirar/atirar, sai suave ao baixar a arma
+  const taticoArma = b.tatico && comArma && !sprintando;
+  b.pesoMiraArma = lerp(b.pesoMiraArma || 0, b._poseMira || taticoArma ? 1 : 0, Math.min(1, dt * (b._poseMira ? 18 : 8)));
+  if (!ehEu || !b.alvoLocal || !b._poseMira) {
+    // outros jogadores: alvo = 30 m à frente do olho, na direção em que estão olhando
+    // (tático segurando sem mirar: cano à frente e um pouco para baixo, posição de "pronto")
+    const pt = b._poseMira ? (p.pitch || 0) : -0.4, olhoY = y + (b.med && b.med.y.olho ? b.med.y.olho : 1.55) * (agach ? 0.72 : 1);
+    (b.alvoArmaW || (b.alvoArmaW = new T3.Vector3())).set(x + Math.cos(pt) * Math.cos(p.ang) * 30, olhoY + Math.sin(pt) * 30, z + Math.cos(pt) * Math.sin(p.ang) * 30);
   }
   // cancel visual da recarga
   if (b.recAnt && !recarregando) b.recCancel = 0.12;
@@ -1078,6 +1177,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   b.giro.position.y = lerp(b.giro.position.y || 0, plantY, Math.min(1, dt * 16));
   b.queda = p.vivo ? 0 : Math.min(1, b.queda + dt * 1.2);
   trocarItemReal(b, (p.vivo && !caidoE && !presoE && !celaE && !motorista && !curando && !escoltandoE && !escoltadoE && !naAgua) ? (p.item || '') : '');
+  avancarTroca(b, dt);
   if (ehEu && vel > 0.5 && noChao && !sentado && !escoltadoE && !naAgua) {
     const passoRef = modoEsp === 'sprint' ? 1.55 : modoEsp === 'jog' ? 1.3 : 0.75;
     b.fase += vel * dt / passoRef;
@@ -1091,13 +1191,15 @@ M3.disparou = function (b, arma, idArma) {
   const cat = info.cat || 'pistola', auto = !!info.auto;
   const pf = (S.perfilRecoil ? S.perfilRecoil(info, idArma) : null) || S.PERFIS_RECOIL_ARMA[cat] || S.PERFIS_RECOIL_ARMA.fuzil;
   if (b.real && b.acts.tiro) {
-    const a = b.acts.tiro; if (!a.isRunning() || a.time > 0.16) a.reset().play();
+    const a = b.acts.tiro;
+    if (!a.isRunning()) a.reset().play();
+    else if (!auto && a.time > 0.16) { a.time = 0.03; a.paused = false; } // semi: volta perto do início sem cortar para o quadro 0
     a.timeScale = pf.clip || 1;
   }
   const mul = S.mulRecoil ? S.mulRecoil(info.coice) : (0.82 + Math.min(0.55, (info.coice || 0.03) * 5.5));
   const escO = (S.RECOIL_ESCALA && S.RECOIL_ESCALA.osso) || 0.55;
   const escT = (S.RECOIL_ESCALA && S.RECOIL_ESCALA.tremor) || 0.55;
-  b.tiroPeso = pf.pesoAnim || 0.6;
+  b.tiroPeso = Math.max(b.tiroPeso || 0, (pf.pesoAnim || 0.6) * (auto ? 0.75 : 1));
   b.kickPerfil = pf; b.kickCat = cat;
   b.kickStiff = pf.stiff; b.kickDamp = pf.damp; b.kickShakeDecay = pf.decay;
   b.kickRecup = pf.velocidadeRecuperacao || 1;
@@ -1121,7 +1223,7 @@ M3.arremessou = function (b) {
   const a = b.acts.arremesso; a.reset().play(); a.timeScale = 1.15; a.peso = 1;
   b.kickVX += 0.25; b.kickVY += 0.4;
 };
-M3.trocarItem = function (b, k) { if (b.real) trocarItemReal(b, k); else if (procedural.trocar) procedural.trocar(b, k); };
+M3.trocarItem = function (b, k) { if (b.real) trocarItemReal(b, k, true); else if (procedural.trocar) procedural.trocar(b, k); };
 M3.poseLobby = function (b, t, fase, dt, anim) {
   if (!b.real) return procedural.pose(b, t, fase);
   const alvos = { [anim || 'idle']: 1 }; pesos(b, alvos, dt || 0.016);

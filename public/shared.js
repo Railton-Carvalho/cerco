@@ -470,7 +470,63 @@ S.criarMapa = function () {
   S.marcarSobrados(mapa);
   S.mobiliar(mapa);
   mapa.alt = S.calcularAlturas(mapa);
+  S.marcarTelhados(mapa);
   return mapa;
+};
+// ---------------- telhados que dá para pisar + escadas de mão ----------------
+// mapa.telh: um item por casa/prédio com telhado. 'duas' = duas águas (cumeeira no lado maior, ~34°),
+// 'plano' = laje (banco). alt = altura do beiral em px (1 andar = S.LAJE; sobrado = 2 andares).
+// O desenho (mundo3d) e a física (fisica.js) usam esta mesma lista.
+S.TELHADO = { incl: 0.68, beiral: 0.3 };
+S.ESCADA_V = 150; // subida na escada de mão (px/s ≈ 4,5 m/s) // inclinação (altura/meia-largura) e quanto passa da parede (m)
+S.marcarTelhados = function (mapa) {
+  const W = S.W, H = S.H, fl = mapa.floor, an = mapa.andar, visto = new Uint8Array(W * H), telh = [], escT = [];
+  const alto2 = i => an && (an[i] === 3 || an[i] === 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, f = fl[i]; if ((f !== S.CHAO.CASA && f !== S.CHAO.BANCO) || visto[i]) continue;
+    let x0 = x, x1 = x, y0 = y, y1 = y; const fila = [i]; visto[i] = 1;
+    while (fila.length) { const c = fila.pop(), a = c % W, b = (c / W) | 0; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = a + dx, ny = b + dy, j = ny * W + nx; if (nx >= 0 && ny >= 0 && nx < W && ny < H && fl[j] === f && !visto[j]) { visto[j] = 1; fila.push(j); } } }
+    if (f === S.CHAO.BANCO) { telh.push({ tipo: 'plano', x0, y0, x1, y1, alt: Math.round(4.6 / S.ESC) }); continue; }
+    if (an && an[y0 * W + x0] === 5) continue; // casa com terraço: já tem laje de pisar
+    const t = { tipo: 'duas', x0, y0, x1, y1, alt: S.LAJE * (alto2(y0 * W + x0) || alto2(y1 * W + x1) ? 2 : 1), id: telh.length, aoLongoX: (x1 - x0) >= (y1 - y0) };
+    telh.push(t);
+    // escada de mão: no lado comprido (beiral), numa parede cheia (sem janela nem porta), com chão livre do lado de fora
+    const aoLongoX = t.aoLongoX, cand = [];
+    const lados = aoLongoX ? [[0, -1, y0], [0, 1, y1]] : [[-1, 0, x0], [1, 0, x1]];
+    for (const [nx, ny, fixo] of lados) {
+      const a0 = aoLongoX ? x0 : y0, a1 = aoLongoX ? x1 : y1, meio = (a0 + a1) / 2;
+      for (let k = a0 + 1; k <= a1 - 1; k++) {
+        const tx = aoLongoX ? k : fixo, ty = aoLongoX ? fixo : k, iw = ty * W + tx;
+        if (mapa.solid[iw] !== 1) continue;
+        let livre = true;
+        for (let d = 1; d <= 2 && livre; d++) for (let s = -1; s <= 1 && livre; s++) {
+          const ox = tx + nx * d + (aoLongoX ? s : 0), oy = ty + ny * d + (aoLongoX ? 0 : s);
+          if (ox < 1 || oy < 1 || ox >= W - 1 || oy >= H - 1) { livre = false; break; }
+          const io = oy * W + ox; if (mapa.solid[io] || fl[io] === S.CHAO.CASA || fl[io] === S.CHAO.AGUA) livre = false;
+        }
+        if (livre) cand.push({ tx, ty, nx, ny, d: Math.abs(k - meio) });
+      }
+    }
+    if (!cand.length) continue;
+    cand.sort((a, b) => a.d - b.d);
+    const c = cand[0], T = S.TILE;
+    // ponto da escada: rente à face de fora da parede, no meio do quadrado
+    escT.push({ x: (c.tx + 0.5) * T + c.nx * (T / 2 + 2), y: (c.ty + 0.5) * T + c.ny * (T / 2 + 2), nx: c.nx, ny: c.ny, topo: t.alt, tx: c.tx, ty: c.ty, telhado: t.id });
+  }
+  mapa.telh = telh; mapa.escT = escT;
+};
+// subir na escada de mão: perto dela, de frente e andando para a parede. Devolve a escada (ou null).
+S.escadaPerto = function (mapa, p, inp) {
+  if (!mapa.escT) return null;
+  for (const e of mapa.escT) {
+    const dx = p.x - e.x, dy = p.y - e.y, perp = dx * e.nx + dy * e.ny, lado = -dx * e.ny + dy * e.nx;
+    if (Math.abs(lado) > 18 || perp < -6 || perp > S.R + 14) continue;
+    if ((p.z || 0) > e.topo + 30) continue;
+    const empurra = (inp.mx || 0) * -e.nx + (inp.my || 0) * -e.ny;
+    if (empurra > 0.35 || (p.naEscada && empurra > -0.2 && !inp.pula)) return e;
+  }
+  return null;
 };
 // ---------------- móveis dentro das casas ----------------
 // mapa.movel[i]: 1 sofá, 2 mesa com cadeiras, 3 cama, 4 caixotes, 5 armário baixo. Viram obstáculo baixo (tipo 4: bloqueia
@@ -492,9 +548,14 @@ S.mobiliar = function (mapa) {
     // portas: quadrados livres do cômodo encostados em chão de fora
     const portas = quarto.filter(c => D4.some(([dx, dy]) => { const n = c + dx + dy * W; return fl[n] !== S.CHAO.CASA && !sol[n]; }));
     const alcancavel = () => { const v = new Set(), f2 = [...portas.filter(c => !sol[c])]; for (const c of f2) v.add(c); while (f2.length) { const c = f2.pop(); for (const [dx, dy] of D4) { const n = c + dx + dy * W; if (!v.has(n) && fl[n] === S.CHAO.CASA && !sol[n]) { v.add(n); f2.push(n); } } } return quarto.filter(c => !sol[c]).every(c => v.has(c)); };
-    const tipos = [1, 2, 3, 5, 4]; let postos = 0;
-    const maxPostos = Math.max(2, Math.floor(quarto.length / 9));
-    for (const c of quarto) {
+    // o que cada lugar tem: galpão/armazém grande = caixotes e prateleiras; casa = um conjunto de casa de verdade
+    // (sofá, mesa com cadeiras, cama, armário), cada um no máximo uma vez, na ordem de importância
+    const galpao = quarto.length >= 55;
+    const tipos = galpao ? [4, 5, 4, 4, 5, 4] : [1, 2, 3, 5]; let postos = 0;
+    const maxPostos = galpao ? Math.min(6, Math.floor(quarto.length / 14)) : Math.min(4, Math.max(2, Math.floor(quarto.length / 8)));
+    // começa pelos cantos encostados em parede, de forma estável (sem depender da ordem do preenchimento)
+    quarto.sort((a, b) => a - b);
+    for (const passada of [0, 1]) for (const c of quarto) {
       if (postos >= maxPostos) break;
       const x = c % W, y = (c / W) | 0;
       if (an && an[c]) { if (an[c] === 2) continue; }
@@ -502,13 +563,13 @@ S.mobiliar = function (mapa) {
       let perto = false; for (let dy = -2; dy <= 2 && !perto; dy++) for (let dx = -2; dx <= 2; dx++) { const n = I(x + dx, y + dy), d = Math.max(Math.abs(dx), Math.abs(dy)); if ((an && an[n] === 2) || (d <= 1 && (portas.includes(n) || movel[n]))) { perto = true; break; } }
       if (perto) continue;
       const lados = D4.filter(([dx, dy]) => parede(I(x + dx, y + dy)));
-      if (lados.length < 1 || lados.length > 2 || rnd() > 0.48) continue;
+      if (lados.length < 1 || lados.length > 2 || (passada === 0 && rnd() > (galpao ? 0.35 : 0.6))) continue;
       // espelho também precisa estar livre (o mapa é simétrico)
       const e = I(S.espelho(x), y);
       if (sol[e] || fl[e] !== S.CHAO.CASA) continue;
       sol[c] = 4; sol[e] = 4;
       if (!alcancavel()) { sol[c] = 0; sol[e] = 0; continue; }
-      const tp = tipos[Math.floor(rnd() * tipos.length)];
+      const tp = tipos[postos % tipos.length];
       movel[c] = tp; movel[e] = tp; postos++;
     }
   }
@@ -939,7 +1000,9 @@ S.passoJogador = function (mapa, p, inp, dt) {
   p.est = 100;
   // pulo e gravidade (pular deslizando: sai do carrinho e leva o embalo)
   let pousou = 0;
-  if (p.chao && inp.pula && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
+  // pulo só ao apertar (segurando o espaço não fica pulando sem parar); bots podem segurar
+  const pulo = !!inp.pula && (p.bot || !p.pulaSegurado); p.pulaSegurado = !!inp.pula;
+  if (p.chao && pulo && (!p.agach || p.desliza > 0) && !p.naAgua && !(p.esperaPulo > 0)) { p.desliza = 0; p.agach = false; p.vz = S.PULO.v; p.chao = false; p.esperaPulo = 0.25; }
   p.esperaPulo = Math.max(0, (p.esperaPulo || 0) - dt);
   let piso = S.pisoEm(mapa, p.x, p.y, p.z);
   if (p.chao && p.z > piso && p.z - piso < 14 && p.vz <= 0) p.z = piso; // degrau para baixo: acompanha
@@ -1088,7 +1151,7 @@ S.tirar = function (inv, id, q) {
 
 // ---------------- visual do personagem (vestiário) ----------------
 S.VISUAL = {
-  corpo: ['masculino', 'feminino', 'swat', 'soldado'],
+  corpo: ['masculino', 'feminino'], // só o boneco base (SWAT e soldado saíram)
   pele: ['#ffdbac', '#f1c27d', '#e0ac69', '#c68642', '#a96f43', '#8d5524', '#6b4226', '#4a2c1a'],
   cabelo: ['repartido', 'raspado', 'longo', 'coque', 'careca'],
   corCabelo: ['#0f0f0f', '#241a12', '#3b2314', '#5a3a1e', '#7a5a32', '#c9a15a', '#b23a1f', '#e5e5e5'],
@@ -1111,7 +1174,7 @@ S.NOMES_VISUAL = {
   oculos: 'Óculos', oculosSol: 'Óculos escuros', corrente: 'Corrente de ouro', mascara: 'Máscara', bandanaRosto: 'Bandana no rosto', balaclava: 'Balaclava',
 };
 // peças que só liberam com nível
-S.NIVEL_VISUAL = { 'corpo:swat': 5, 'corpo:soldado': 7, 'cabelo:longo': 2, 'cabelo:coque': 3, 'roupa:colete': 4, 'roupa:terno': 8, 'chapeu:chapeu': 6, 'acessorio:corrente': 5, 'acessorio:balaclava': 4, 'acessorio:oculosSol': 3, 'corRoupa:#d4a017': 12, 'tenis:#facc15': 10 };
+S.NIVEL_VISUAL = { 'cabelo:longo': 2, 'cabelo:coque': 3, 'roupa:colete': 4, 'roupa:terno': 8, 'chapeu:chapeu': 6, 'acessorio:corrente': 5, 'acessorio:balaclava': 4, 'acessorio:oculosSol': 3, 'corRoupa:#d4a017': 12, 'tenis:#facc15': 10 };
 S.SKINS = [
   { id: 'padrao', nome: 'Cria da Vila', nivel: 1, look: { cabelo: 'repartido', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', acessorio: 'nenhum' } },
   { id: 'motoboy', nome: 'Motoboy', nivel: 2, look: { roupa: 'jaqueta', corRoupa: '#ea580c', calca: 'jeans', corCalca: '#1d2430', chapeu: 'boneTras', corChapeu: '#111111', acessorio: 'oculos', tenis: '#161616' } },
@@ -1120,8 +1183,6 @@ S.SKINS = [
   { id: 'assaltante', nome: 'Assaltante', nivel: 5, look: { roupa: 'moletom', corRoupa: '#111111', calca: 'moletom', corCalca: '#2a2a2a', chapeu: 'nenhum', acessorio: 'balaclava', tenis: '#161616' } },
   { id: 'malandro', nome: 'Malandro', nivel: 6, look: { roupa: 'camiseta', corRoupa: '#facc15', calca: 'bermuda', corCalca: '#e5e7eb', chapeu: 'chapeu', corChapeu: '#e5e7eb', acessorio: 'corrente', tenis: '#f5f5f5' } },
   { id: 'chefao', nome: 'Chefão', nivel: 8, look: { roupa: 'terno', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#1d2430', chapeu: 'chapeu', corChapeu: '#111111', acessorio: 'corrente', cabelo: 'repartido', tenis: '#161616' } },
-  { id: 'tatico', nome: 'Operação Tática', nivel: 10, look: { corpo: 'swat', roupa: 'colete', corRoupa: '#166534', calca: 'cargo', corCalca: '#4a5a3a', chapeu: 'bandana', corChapeu: '#166534', acessorio: 'bandanaRosto', tenis: '#3a2a1a' } },
-  { id: 'infante', nome: 'Infantaria', nivel: 7, look: { corpo: 'soldado', roupa: 'colete', corRoupa: '#3b4233', calca: 'cargo', corCalca: '#2a2a2a', chapeu: 'nenhum', acessorio: 'nenhum', tenis: '#3a2a1a' } },
   { id: 'dourado', nome: 'Lenda Dourada', nivel: 12, look: { roupa: 'terno', corRoupa: '#d4a017', calca: 'jeans', corCalca: '#111111', chapeu: 'nenhum', acessorio: 'oculosSol', tenis: '#facc15', cabelo: 'longo' } },
 ];
 S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });
