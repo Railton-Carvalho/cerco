@@ -4,21 +4,51 @@
 const AU = window.AU = {};
 let ac = null, mestre = null, ruidoBuf = null, cats = {}, ambiente = null, motores = new Map();
 const CATS = { tiros: 'volTiros', passos: 'volPassos', carro: 'volCarro', ambiente: 'volAmbiente', interface: 'volInterface', efeitos: 'volTiros' };
+// Saída (mixer): categorias -> bus de tiros -> mestre -> limiter -> caixas de som. Fica numa função porque o
+// vigia remonta tudo se a saída "travar" (um NaN que entra num filtro/compressor deixa o jogo inteiro mudo).
+let saida = null; const vozes = [];
+function montarSaida() {
+  const velha = saida;
+  // limiter leve no master: corta pico sem esmagar o restante
+  mestre = ac.createGain(); const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -12; comp.knee.value = 16; comp.ratio.value = 3.5; comp.attack.value = 0.003; comp.release.value = 0.2;
+  mestre.connect(comp); comp.connect(ac.destination);
+  const an = ac.createAnalyser(); an.fftSize = 512; comp.connect(an);
+  for (const k of Object.keys(CATS)) { if (!cats[k]) cats[k] = ac.createGain(); else try { cats[k].disconnect(); } catch (e) { } if (k !== 'tiros') cats[k].connect(mestre); }
+  // bus de tiros: claro, só um corte leve no extremo agudo (antes ficava abafado)
+  const tirosLP = ac.createBiquadFilter(); tirosLP.type = 'lowpass'; tirosLP.frequency.value = 11000; tirosLP.Q.value = 0.5;
+  const tirosHS = ac.createBiquadFilter(); tirosHS.type = 'highshelf'; tirosHS.frequency.value = 4500; tirosHS.gain.value = -2;
+  const tirosComp = ac.createDynamicsCompressor();
+  tirosComp.threshold.value = -16; tirosComp.knee.value = 12; tirosComp.ratio.value = 3.5; tirosComp.attack.value = 0.002; tirosComp.release.value = 0.18;
+  cats.tiros.connect(tirosLP); tirosLP.connect(tirosHS); tirosHS.connect(tirosComp); tirosComp.connect(mestre);
+  if (velha) {
+    try { velha.mestre.disconnect(); velha.comp.disconnect(); } catch (e) { }
+    // sons contínuos podem carregar o NaN nos próprios filtros: recria motores e ambiente do zero
+    for (const m of motores.values()) { try { m.g.disconnect(); m.o.stop(); m.o2.stop(); } catch (e) { } }
+    motores.clear();
+    if (ambiente) { try { ambiente.g.disconnect(); ambiente.g2.disconnect(); } catch (e) { } ambiente = null; }
+  }
+  saida = { mestre, comp, an, buf: new Float32Array(an.fftSize) };
+  atualizarVolumes();
+}
+// vigia (1x por segundo): se o navegador suspendeu o áudio (troca de aba, Alt+Tab, fone desconectado), retoma;
+// se a saída estiver com NaN/infinito, remonta o mixer. Antes o som sumia "do nada" até recarregar a página.
+setInterval(() => {
+  if (!ac || !saida) return;
+  if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => { });
+  // relógio do áudio parado com o áudio “ligado” (driver/dispositivo trocado): suspende e retoma
+  else if (ac.state === 'running' && saida.t0 === ac.currentTime) ac.suspend().then(() => ac.resume()).catch(() => { });
+  saida.t0 = ac.currentTime;
+  saida.an.getFloatTimeDomainData(saida.buf);
+  for (let i = 0; i < saida.buf.length; i++) if (!Number.isFinite(saida.buf[i])) { console.warn('Áudio travou (NaN): remontando a saída'); montarSaida(); AU.remontagens = (AU.remontagens || 0) + 1; break; }
+}, 1000);
+addEventListener('visibilitychange', () => { if (ac && !document.hidden && ac.state !== 'running') ac.resume().catch(() => { }); });
+addEventListener('focus', () => { if (ac && ac.state !== 'running') ac.resume().catch(() => { }); });
 function iniciar() {
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  if (ac) { if (ac.state !== 'running') ac.resume().catch(() => { }); return; }
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
-    // limiter leve no master: corta pico sem esmagar o restante
-    mestre = ac.createGain(); const comp = ac.createDynamicsCompressor();
-    comp.threshold.value = -12; comp.knee.value = 16; comp.ratio.value = 3.5; comp.attack.value = 0.003; comp.release.value = 0.2;
-    mestre.connect(comp); comp.connect(ac.destination);
-    for (const k of Object.keys(CATS)) { cats[k] = ac.createGain(); cats[k].connect(mestre); }
-    // bus de tiros: claro, só um corte leve no extremo agudo (antes ficava abafado)
-    const tirosLP = ac.createBiquadFilter(); tirosLP.type = 'lowpass'; tirosLP.frequency.value = 11000; tirosLP.Q.value = 0.5;
-    const tirosHS = ac.createBiquadFilter(); tirosHS.type = 'highshelf'; tirosHS.frequency.value = 4500; tirosHS.gain.value = -2;
-    const tirosComp = ac.createDynamicsCompressor();
-    tirosComp.threshold.value = -16; tirosComp.knee.value = 12; tirosComp.ratio.value = 3.5; tirosComp.attack.value = 0.002; tirosComp.release.value = 0.18;
-    cats.tiros.disconnect(); cats.tiros.connect(tirosLP); tirosLP.connect(tirosHS); tirosHS.connect(tirosComp); tirosComp.connect(mestre);
+    montarSaida();
     ruidoBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = ruidoBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     atualizarVolumes(); carregarPassos(); carregarUi(); carregarTiros();
   } catch (e) { ac = null; }
@@ -33,11 +63,13 @@ AU.atualizarVolumes = atualizarVolumes;
 // ---------------- peças de som ----------------
 function saidaEm(cat, pos) {
   const dest = cats[cat] || mestre;
-  if (!pos) return dest;
-  const p = ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1.1; p.maxDistance = 200;
-  p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2];
+  if (!pos || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1]) || !Number.isFinite(pos[2])) return dest;
   // de longe abafa um pouco; de perto mantém o crack do tiro
   const dist = Math.hypot(pos[0] - ouvinte.x, pos[1] - ouvinte.y, pos[2] - ouvinte.z);
+  // HRTF (3D “de fone”) é caro: só para o que está perto; longe usa o panorama simples (tiroteio com
+  // metralhadora e bots criava dezenas de HRTF ao mesmo tempo e o áudio do navegador engasgava/cortava)
+  const p = ac.createPanner(); p.panningModel = dist < 30 ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1.1; p.maxDistance = 200;
+  p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2];
   const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(2800, Math.min(12000, 14000 / (1 + dist / 70)));
   f.connect(p); p.connect(dest); return f;
 }
@@ -85,6 +117,7 @@ function tocarUi(nome, vol, saida) {
   return true;
 }
 function tocarAmostra(buf, vol, saida, taxa = 1) {
+  if (!Number.isFinite(vol) || !Number.isFinite(taxa)) return;
   const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = taxa;
   const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(saida); s.start();
 }
@@ -118,7 +151,12 @@ const TIRO = {
   torreta: [3000, 0.08, 0.8, 210, 0.05],
 };
 function tocar(nome, vol, pos, extra) {
-  if (!ac || vol <= 0.01) return;
+  if (!ac || !(vol > 0.01) || !Number.isFinite(vol)) return; // volume inválido (NaN) não chega no mixer
+  if (pos && !(Number.isFinite(pos[0]) && Number.isFinite(pos[1]) && Number.isFinite(pos[2]))) pos = null;
+  // limite de vozes: no pico de um tiroteio os sons de longe são descartados (os seus e os perto continuam)
+  const agoraA = ac.currentTime; while (vozes.length && vozes[0] < agoraA) vozes.shift();
+  if (pos && vozes.length > 40 && Math.hypot(pos[0] - ouvinte.x, pos[2] - ouvinte.z) > 12) return;
+  vozes.push(agoraA + 0.5);
   const V = 0.25 * vol;
   if (nome.startsWith('tiro_')) {
     const arma = nome.slice(5);
@@ -213,7 +251,7 @@ AU.somEm = (nome, x, y, z = 40, vol = 1, extra) => { if (!ac) return; tocar(nome
 // ouvinte = câmera
 const ouvinte = { x: 0, y: 0, z: 0 };
 AU.ouvinte = function (pos, frente) {
-  if (!ac) return; const L = ac.listener, t = ac.currentTime;
+  if (!ac || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z) || !Number.isFinite(frente.x) || !Number.isFinite(frente.z)) return; const L = ac.listener, t = ac.currentTime;
   ouvinte.x = pos.x; ouvinte.y = pos.y; ouvinte.z = pos.z;
   if (L.positionX) { L.positionX.setTargetAtTime(pos.x, t, 0.02); L.positionY.setTargetAtTime(pos.y, t, 0.02); L.positionZ.setTargetAtTime(pos.z, t, 0.02); L.forwardX.setTargetAtTime(frente.x, t, 0.02); L.forwardY.setTargetAtTime(frente.y, t, 0.02); L.forwardZ.setTargetAtTime(frente.z, t, 0.02); L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   else { L.setPosition(pos.x, pos.y, pos.z); L.setOrientation(frente.x, frente.y, frente.z, 0, 1, 0); }
@@ -221,6 +259,7 @@ AU.ouvinte = function (pos, frente) {
 // ---------------- motores dos carros (contínuos) ----------------
 AU.motor = function (id, ligado, x, y, vel, acel, meu) {
   if (!ac) return;
+  if (!Number.isFinite(vel)) vel = 0; if (!Number.isFinite(acel)) acel = 0;
   let m = motores.get(id);
   if (!m && ligado) {
     const o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -235,6 +274,7 @@ AU.motor = function (id, ligado, x, y, vel, acel, meu) {
   // motor mais baixo (era alto demais e cansava): metade do volume e menos chiado agudo
   m.f.frequency.setTargetAtTime(300 + Math.abs(acel) * 450 + rpm * 380, t, 0.1);
   m.g.gain.setTargetAtTime(ligado ? (meu ? 0.028 : 0.04) + Math.abs(acel) * 0.018 : 0, t, 0.15);
+  if (!meu && !(Number.isFinite(x) && Number.isFinite(y))) return;
   if (meu) { m.pan.positionX.value = ouvinte.x; m.pan.positionY.value = ouvinte.y - 1; m.pan.positionZ.value = ouvinte.z; }
   else { m.pan.positionX.value = x * S.ESC; m.pan.positionY.value = 0.6; m.pan.positionZ.value = y * S.ESC; }
   m.visto = performance.now();

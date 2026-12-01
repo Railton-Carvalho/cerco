@@ -1029,7 +1029,7 @@ S.moverCirculo = function (mapa, p, dx, dy, team, z) {
 // ---------------- física do carro ----------------
 S.CARRO_C = [-46, 0, 46]; S.CARRO_R = 31; // três círculos ao longo do carro (4,2 m x 1,9 m)
 // ar: g = gravidade (px/s²); no crest, se a pista cair mais que "gruda" e ainda havia embalo de subida, o carro voa
-S.CARRO_AR = { g: 720, grudaMin: 5, grudaMax: 48 };
+S.CARRO_AR = { g: 620, folga: 75, velMin: 400, vzMax: 190 }; // folga: quanto (px/s) o chão precisa "fugir" além da gravidade para o carro decolar
 // depois do movimento no plano: acompanha o morro ou sai voando (c.z = folga acima do terreno, em px)
 S.passoCarroAltura = function (mapa, c, x0, y0, dt) {
   const h0 = S.alturaEm(mapa, x0, y0), h1 = S.alturaEm(mapa, c.x, c.y);
@@ -1037,15 +1037,17 @@ S.passoCarroAltura = function (mapa, c, x0, y0, dt) {
   if (c.chao !== false) c.chao = true;
   if (c.chao) {
     const vzSeguir = dt > 1e-8 ? (h1 - h0) / dt : 0;
-    const drop = h0 - h1;
     const vel = Math.hypot(c.vx || 0, c.vy || 0);
-    // parado/lento gruda; em alta velocidade aceita saltar no fim do morro
-    const gruda = S.CARRO_AR.grudaMin + Math.max(0, 1 - vel / 520) * (S.CARRO_AR.grudaMax - S.CARRO_AR.grudaMin);
-    if (drop > gruda && (c._vzSolo || 0) > 20) {
+    // decola quando o chão "foge" mais rápido do que a gravidade puxa: o embalo de subida (vz do passo
+    // anterior) menos a gravidade ainda é maior que a descida do terreno. Crista de morro e fim de rampa em
+    // alta velocidade = pulo; lombada pequena ou devagar = continua no chão.
+    const vzEmbalo = (c._vzSolo || 0) - S.CARRO_AR.g * dt;
+    if (vel > S.CARRO_AR.velMin && vzEmbalo > vzSeguir + S.CARRO_AR.folga) {
       c.chao = false;
-      c.vz = c._vzSolo;
-      c.z = drop;
+      c.vz = Math.min(S.CARRO_AR.vzMax, vzEmbalo); // teto do impulso: salto de filme, não foguete
+      c.z = Math.max(0, h0 + c.vz * dt - h1);
       c._vzSolo = 0;
+      return;
     } else {
       c.z = 0; c.vz = 0; c._vzSolo = vzSeguir;
       return;
@@ -1185,6 +1187,12 @@ S.SKINS = [
   { id: 'chefao', nome: 'Chefão', nivel: 8, look: { roupa: 'terno', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#1d2430', chapeu: 'chapeu', corChapeu: '#111111', acessorio: 'corrente', cabelo: 'repartido', tenis: '#161616' } },
   { id: 'dourado', nome: 'Lenda Dourada', nivel: 12, look: { roupa: 'terno', corRoupa: '#d4a017', calca: 'jeans', corCalca: '#111111', chapeu: 'nenhum', acessorio: 'oculosSol', tenis: '#facc15', cabelo: 'longo' } },
 ];
+// TUDO LIBERADO: nenhuma classe, item da loja, skin ou peça do vestiário exige nível (o nível continua só como medalha)
+S.SEM_NIVEL = true;
+for (const c of Object.values(S.CLASSES)) c.nivel = 1;
+for (const it of S.LOJA) it[3] = 1;
+for (const s of S.SKINS) s.nivel = 1;
+for (const k of Object.keys(S.NIVEL_VISUAL)) delete S.NIVEL_VISUAL[k];
 S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });
 S.liberado = (campo, valor, nivel) => nivel >= (S.NIVEL_VISUAL[campo + ':' + valor] || 1);
 S.validarVisual = function (v, nivel) {

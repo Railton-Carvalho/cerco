@@ -788,9 +788,14 @@ function laco(agora) {
   if (Sn.D) {
     if (!drop3d) drop3d = criarDrop();
     if (dropVisto !== Sn.D.join()) { dropVisto = Sn.D.join(); drop3d.userData.ini = tempo; }
-    const q = Math.min(1, (tempo - drop3d.userData.ini) / 3.5), alt = (1 - q) * 22;
+    // descida de paraquedas: começa alto, vai freando perto do chão (ease-out), balança de leve e o
+    // paraquedas murcha devagar depois do pouso (antes: 22 m em linha reta e sumia de uma vez)
+    const DUR = 9, dt0 = tempo - drop3d.userData.ini, q = Math.min(1, dt0 / DUR), e = 1 - (1 - q) * (1 - q), alt = (1 - e) * 45;
+    const bal = Math.sin(tempo * 1.3) * 0.55 * (1 - q), balZ = Math.cos(tempo * 1.05) * 0.35 * (1 - q);
     drop3d.visible = true; drop3d.position.set(px(Sn.D[0]), J.altM(Sn.D[0], Sn.D[1]), px(Sn.D[1]));
-    drop3d.userData.cx.position.y = 0.5 + alt; drop3d.userData.fita.position.y = 0.5 + alt; drop3d.userData.para.position.y = 4 + alt; drop3d.userData.para.visible = q < 1;
+    const U = drop3d.userData; U.cx.position.set(bal, 0.5 + alt, balZ); U.fita.position.set(bal, 0.5 + alt, balZ); U.cx.rotation.z = -bal * 0.15; U.fita.rotation.z = -bal * 0.15;
+    U.para.position.set(bal * 0.4, 4 + alt, balZ * 0.4); U.para.rotation.z = bal * 0.12;
+    const murcha = q < 1 ? 0 : Math.min(1, (dt0 - DUR) / 0.9); U.para.visible = murcha < 1; U.para.scale.set(1 + murcha * 0.3, 1 - murcha * 0.9, 1 + murcha * 0.3); if (q >= 1) U.para.position.y = 4 - murcha * 3.2;
   } else if (drop3d) drop3d.visible = false;
   atualizarFarm3d(Sn, tempo);
   if (!anelBanco) anelBanco = criarAnelBanco();
@@ -804,6 +809,9 @@ function laco(agora) {
     try {
       for (const t of ['esportivo', 'sedan', 'suv', 'van', 'police']) { const c = M3.criarCarro(t); tmp.push(c.raiz); }
       const b = M3.criarBoneco(99999, 0, 'atirador', (J.perfil && J.perfil.visual) || undefined); if (b && b.raiz) tmp.push(b.raiz);
+      // o que aparece na hora de um abate (bolsa de loot, saco de dinheiro) e granada/C4: antes o 1º abate
+      // montava esses materiais na hora e a tela congelava um instante
+      tmp.push(criarBolsa([0, 0, 0, 0]), criarSaco([0, 0, 0, 100]), criarGranada(), criarC4());
       for (const o of tmp) { o.position.copy(camera.position); scene.add(o); }
       const fim = () => { for (const o of tmp) scene.remove(o); };
       if (renderer.compileAsync) renderer.compileAsync(scene, camera).then(fim, fim); else { renderer.compile(scene, camera); fim(); }

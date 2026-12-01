@@ -40,11 +40,14 @@ fisicaPronta.then(R => {
     if (!sx) ok(true, 'sem saco de areia isolado (pulado)');
     else { const c = carro((sx[0] - 9) * T, sx[1] * T + 20); dirigir(c, { acel: 1 }, 2.5); ok(c.x < sx[0] * T + 40, `saco de areia segura o carro (${c.x < sx[0] * T + 40})`); } }
 
-  // 5) morro: sobe e desce colado no chão
+  // 5) morro: devagar sobe e desce colado no chão; rápido pode decolar na crista e pousa de volta
   { let mx0, my0, rr, x0 = null; for (const mo of S.MORROS) { [mx0, my0, rr] = mo; for (let k = rr + 6; k > rr - 2 && !x0; k--) if (area(Math.round(mx0 - k), my0, 3, 1) && [0, 1, 2, 3, 4, 5, 6].every(j => livre(Math.round(mx0 - k) + j, my0))) x0 = Math.round(mx0 - k); if (x0) break; }
-    const c = carro(x0 * T, my0 * T + 20); let maxZ = 0, subiu = 0;
-    for (let k = 0; k < 90; k++) { fis.passoCarro(c, { acel: 0.7 }, DT); fis.atualizar(); maxZ = Math.max(maxZ, c.z); subiu = Math.max(subiu, S.alturaEm(m, c.x, c.y) * S.ESC); }
-    ok(c.x > (x0 + 6) * T && maxZ < 40, `morro: andou ${((c.x - x0 * T) * S.ESC).toFixed(1)} m, subiu até ${subiu.toFixed(1)} m de altura, maior folga do chão ${(maxZ * S.ESC).toFixed(2)} m`); }
+    { const c = carro(x0 * T, my0 * T + 20); let maxZ = 0, subiu = 0;
+      for (let k = 0; k < 150; k++) { fis.passoCarro(c, { acel: 0.3 }, DT); fis.atualizar(); maxZ = Math.max(maxZ, c.z); subiu = Math.max(subiu, S.alturaEm(m, c.x, c.y) * S.ESC); }
+      ok(c.x > (x0 + 6) * T && maxZ < 15, `morro devagar: andou ${((c.x - x0 * T) * S.ESC).toFixed(1)} m, subiu até ${subiu.toFixed(1)} m, colado no chão (folga máx ${(maxZ * S.ESC).toFixed(2)} m)`); }
+    { const c = carro(x0 * T, my0 * T + 20); let maxZ = 0, ar = 0;
+      for (let k = 0; k < 150; k++) { fis.passoCarro(c, { acel: k < 90 ? 1 : 0 }, DT); fis.atualizar(); maxZ = Math.max(maxZ, c.z); if (c.chao === false) ar++; }
+      ok(isFinite(c.x) && c.chao !== false && c.z === 0, `morro rápido: ${ar ? "decolou (" + (ar / 30).toFixed(1) + " s no ar, até " + (maxZ * S.ESC).toFixed(2) + " m)" : "não decolou"} e terminou no chão`); } }
 
   // 6) quem está a pé esbarra no carro parado
   { let p0 = null; for (let ty = 10; ty < S.H - 10 && !p0; ty++) for (let tx = 10; tx < S.W - 20 && !p0; tx++) if (area(tx, ty, 6, 3) && plano(tx, ty, 6)) p0 = [tx, ty];

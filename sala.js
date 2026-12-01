@@ -1174,7 +1174,7 @@ class Sala {
     const bauDeles = S.BAUS[1 - p.team];
     let alvo = null, dur = 0, tipo = '';
     if (dist(p, bauDeles) < 80 && t >= S.PREP) { alvo = bauDeles; dur = p.cls === 'assaltante' ? 5 : 9; tipo = 'arrombar'; }
-    else if (this.drop && dist(p, this.drop) < 55) { alvo = this.drop; dur = 4; tipo = 'drop'; }
+    else if (this.drop && this.t >= (this.drop.pousa || 0) && dist(p, this.drop) < 55) { alvo = this.drop; dur = 4; tipo = 'drop'; } // só depois de pousar
     else if (this.lendaria && dist(p, this.lendaria) < 60) { alvo = this.lendaria; dur = 10; tipo = 'lendaria'; }
     else if (this.carga && !this.carga.por && dist(p, this.carga) < 55) { alvo = this.carga; dur = 1.5; tipo = 'carga'; }
     else if (t >= S.PREP && dist(p, S.OFICINAS[1 - p.team]) < 60 && this.mundo.melh[1 - p.team].oficina && t >= this.sabotada[1 - p.team]) { alvo = S.OFICINAS[1 - p.team]; dur = 8; tipo = 'sabotar'; }
@@ -1345,7 +1345,7 @@ class Sala {
         n++;
       } while ((tx === undefined || this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
       this.ultimoDrop = zona;
-      this.drop = { x: tx * T + 20, y: ty * T + 20 };
+      this.drop = { x: tx * T + 20, y: ty * T + 20, pousa: this.t + 9 }; // 9 s descendo de paraquedas (igual à tela)
       this.fx({ k: 'msg', txt: '📦 Um PACOTE caiu de paraquedas! Arma lendária, colete e capacete', big: 1, evento: 1 });
     } else if (k === 'lendaria') {
       const l = S.sortearLendaria(); this.lendaria = Object.assign({}, l);

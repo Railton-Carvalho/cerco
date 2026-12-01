@@ -153,7 +153,7 @@ W3.aplicarPreset = function (nome) {
   scene.fog.color.setHex(preset.nevoa); scene.fog.near = preset.nPerto; scene.fog.far = preset.nLonge * (W3.distVista || 1);
   renderer.toneMappingExposure = preset.exp; W3.expBase = preset.exp; scene.environmentIntensity = nome === 'noite' ? 0.12 : 0.38;
   for (const l of lampadas) l.bulbo.emissiveIntensity = preset.noite > 0 ? 3 : 0.1;
-  for (const m of noturnos) m.emissiveIntensity = (m.userData.max || 1.4) * preset.noite;
+  for (const m of noturnos) m.emissiveIntensity = Math.max(m.userData.min || 0, (m.userData.max || 1.4) * preset.noite);
 };
 // a sombra acompanha a câmera (o mapa é grande)
 // postes: bulbos emissivos ficam acesos à noite em todos; PointLights reais só nos N mais perto (performance).
@@ -265,11 +265,12 @@ function texTabuas(corBase) {
 }
 const texBola = new T3.CanvasTexture(tela2d(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }));
 W3.texBola = texBola;
-function texPlaca(txt, c1, c2, w = 512, h = 128) {
+function texPlaca(txt, c1, c2, w = 512, h = 128, corTxt = '#fff', corBorda = 'rgba(255,255,255,.7)') {
   return tela2d(w, h, (g) => {
     const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10);
-    g.fillStyle = '#fff'; g.font = `900 ${h * 0.5}px Segoe UI, Arial Black`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillText(txt, w / 2, h / 2 + 4);
+    g.strokeStyle = corBorda; g.lineWidth = Math.max(6, h * 0.05); g.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
+    let fs = h * 0.5; g.font = `900 ${fs}px Segoe UI, Arial Black`; while (g.measureText(txt).width > w * 0.9 && fs > 10) { fs -= 2; g.font = `900 ${fs}px Segoe UI, Arial Black`; }
+    g.fillStyle = corTxt; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillText(txt, w / 2, h / 2 + 4);
   });
 }
 W3.texPlaca = texPlaca;
@@ -507,9 +508,10 @@ function materialDe(k) {
     if (k === 'borda' || k.startsWith('muro')) return (matParede[k] = matPbr('concrete_wall_008', { color: k === 'borda' ? 0xb8b3aa : [0xc2bcb0, 0xb5ae9f, 0xadb1b3, 0xbcb09c, 0xb3b3ad, 0xa8a195][+k.slice(4) || 0] }));
     if (k === 'base0' || k === 'base1') return (matParede[k] = matPbr('concrete_wall_008', { color: k === 'base0' ? 0x8e9aab : 0xab9189 }));
     if (k === 'galpao') return (matParede[k] = matPbr('metal_plate', { metalness: 0.55, roughness: 0.42, color: 0xc8cdd2 }));
+    if (k === 'banco') return (matParede[k] = matPbr('painted_plaster_wall', { color: 0xffd21f })); // amarelo do Banco do Brasil
   }
   let c;
-  if (k === 'borda') c = texConcreto(); else if (k === 'banco') c = texPedra(); else if (k === 'base0') c = texConcreto('#2a62c9'); else if (k === 'base1') c = texConcreto('#c02f2f');
+  if (k === 'borda') c = texConcreto(); else if (k === 'banco') c = texReboco('#f6c800', 0); else if (k === 'base0') c = texConcreto('#2a62c9'); else if (k === 'base1') c = texConcreto('#c02f2f');
   else if (k === 'galpao') c = texMetal(); else if (k === 'tijolo') c = texTijolo(); else if (k.startsWith('reboco')) c = texReboco(REBOCOS[+k.slice(6)], +k.slice(6)); else c = texMuro(+k.slice(4));
   return (matParede[k] = new T3.MeshStandardMaterial({ map: tex(c), roughness: k === 'galpao' ? 0.5 : 0.88, metalness: k === 'galpao' ? 0.5 : 0 }));
 }
@@ -822,7 +824,7 @@ function construirTelhados() {
     while (fila.length) { const c = fila.pop(), a = c % W, b = (c / W) | 0; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = a + dx, ny = b + dy, j = ny * W + nx; if (F(nx, ny) === f && !visto[j]) { visto[j] = 1; fila.push(j); } } }
     const w = (x1 - x0 + 1) * TM, d = (y1 - y0 + 1) * TM, cx = (x0 + x1 + 1) / 2 * TM, cz = (y0 + y1 + 1) / 2 * TM;
-    if (f === 5) telhadoPlano(cx, cz, w, d, W3.ALT.banco, 3, 0x77736c);
+    if (f === 5) telhadoPlano(cx, cz, w, d, W3.ALT.banco, 3, 0x2a4fa8); // laje azul do banco
     else if (base().andar && base().andar[y0 * W + x0] === 5) terraco(x0, y0, x1, y1); // casa com terraço: telhado plano
     else telhadoDuasAguas(cx, cz, w, d, W3.ALT.casa * (alto2(x0, y0) || alto2(x1, y1) ? 2 : 1), mTelha, estiloParede(x0, y0));
   }
@@ -852,13 +854,32 @@ function construirTelhados() {
   for (const [dx, dz] of [[-3.5, 0], [3.5, 0]]) { const pil = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, 4.4, 14), mat('pilar', { color: 0xd8d8d8, roughness: 0.5 })); pil.position.set(dx * TM, 2.2, dz * TM); pil.castShadow = true; g.add(pil); }
   g.position.set(POC.x * TM, 0, (oy + S.POSTO_L.y0 + 3) * TM); scene.add(g);
   lampadas.push({ pos: new T3.Vector3(POC.x * TM, 4, POC.y * TM), alc: 26, bulbo: luzes.material });
-  const placa = (txt, c1, c2, x, z, ry, larg = 4.2, alt = 3.9) => {
-    const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2)), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0 });
-    m.emissiveMap = m.map; m.userData.max = 0.9; noturnos.push(m);
-    const p = new T3.Mesh(new T3.BoxGeometry(larg, larg / 4, 0.08), m); p.position.set(x, alt, z); p.rotation.y = ry; p.castShadow = true; scene.add(p);
+  const placa = (txt, c1, c2, x, z, ry, larg = 4.2, alt = 3.9, corTxt, corBorda) => {
+    larg *= 1.35; alt += 0.45; // maiores e mais altas: dá para ler de longe
+    const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2, 1024, 256, corTxt, corBorda)), roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.5 });
+    m.map.anisotropy = 8; m.emissiveMap = m.map; m.userData.max = 0.95; m.userData.min = 0.5; noturnos.push(m);
+    const p = new T3.Mesh(new T3.BoxGeometry(larg, larg / 4, 0.1), m); p.position.set(x, alt, z); p.rotation.y = ry; p.castShadow = true; scene.add(p);
   };
-  placa('BANCO CENTRAL', '#8a6d1f', '#4a3a10', BNC.x * TM, (oy + S.BANCO_L.y0) * TM - 0.08, Math.PI, 6, 4.1);
-  placa('BANCO CENTRAL', '#8a6d1f', '#4a3a10', BNC.x * TM, (oy + S.BANCO_L.y1) * TM + 0.08, 0, 6, 4.1);
+  placa('BANCO DO BRASIL', '#ffd21f', '#f2b705', BNC.x * TM, (oy + S.BANCO_L.y0) * TM - 0.08, Math.PI, 6.4, 4.4, '#1d3f99', '#1d3f99');
+  placa('BANCO DO BRASIL', '#ffd21f', '#f2b705', BNC.x * TM, (oy + S.BANCO_L.y1) * TM + 0.08, 0, 6.4, 4.4, '#1d3f99', '#1d3f99');
+  // placa de madeira no rio: Ilha dos Caranguejos - MA
+  {
+    const tx = 100, ty = 24.2, x0 = (tx + 0.5) * TM, z0 = ty * TM, y0 = J.altM ? J.altM((tx + 0.5) * S.TILE, ty * S.TILE) : 0, g = new T3.Group();
+    const cv = tela2d(1024, 384, (c, w, h) => {
+      for (let k = 0; k < 4; k++) { const t = 0.85 + Math.random() * 0.25; c.fillStyle = `rgb(${126 * t | 0},${86 * t | 0},${50 * t | 0})`; c.fillRect(0, k * h / 4, w, h / 4); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, k * h / 4, w, 4);
+        for (let i = 0; i < 40; i++) { c.strokeStyle = 'rgba(60,35,15,.25)'; c.lineWidth = 1.5; c.beginPath(); const yy = k * h / 4 + Math.random() * h / 4; c.moveTo(0, yy); c.bezierCurveTo(w * 0.3, yy + 6, w * 0.6, yy - 6, w, yy + 2); c.stroke(); } }
+      c.strokeStyle = '#3b2412'; c.lineWidth = 14; c.strokeRect(7, 7, w - 14, h - 14);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#f5e6c8'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 6;
+      c.font = '900 92px Georgia, serif'; c.fillText('Ilha dos Caranguejos', w / 2, h * 0.4);
+      c.font = '900 84px Georgia, serif'; c.fillText('— MA —', w / 2, h * 0.75);
+    });
+    const tMad = tex(cv); tMad.anisotropy = 8;
+    const mTab = new T3.MeshStandardMaterial({ map: tMad, roughness: 0.85, emissive: 0xffffff, emissiveMap: tMad, emissiveIntensity: 0.25 }); mTab.userData.max = 0.7; mTab.userData.min = 0.25; noturnos.push(mTab);
+    const mPau = mat('pauPlaca', { color: 0x5a3a1e, roughness: 0.9 });
+    const tab = new T3.Mesh(new T3.BoxGeometry(3.2, 1.2, 0.12), mTab); tab.position.y = 2.1; tab.castShadow = true; g.add(tab);
+    for (const s of [-1, 1]) { const pau = new T3.Mesh(new T3.CylinderGeometry(0.09, 0.11, 2.8, 8), mPau); pau.position.set(s * 1.3, 1.4, -0.1); pau.castShadow = true; g.add(pau); }
+    g.position.set(x0, y0, z0); g.rotation.y = 0.12; scene.add(g);
+  }
   placa('⛽ POSTO GUILHON', '#c81e1e', '#7a0d0d', POC.x * TM, (POC.y + 2.2) * TM, 0, 7.2, 5.3);
   placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (oy + S.DESM_L.y0 + 0.5) * TM, 0, 4.6, 4.2);
   placa('🦈 TUBARÕES', '#1d4ed8', '#0b1f55', (bx + 18) * TM + 0.08, (oy + 27) * TM, Math.PI / 2, 4.2, 3.6);
@@ -1067,7 +1088,17 @@ function construirEspeciais() {
   S.LOJAS.forEach((l, t) => {
     const g = new T3.Group();
     const bal = new T3.Mesh(new T3.BoxGeometry(1.2, 1.0, 0.8), mat('balcaoLoja', { color: 0x30343b, roughness: 0.6 })); bal.position.y = 0.5; g.add(bal);
-    const tela = new T3.Mesh(new T3.BoxGeometry(0.5, 0.36, 0.04), new T3.MeshStandardMaterial({ color: 0x0b1220, emissive: 0x38bdf8, emissiveIntensity: 0.9 })); tela.position.set(0, 1.3, 0); tela.rotation.x = -0.2; g.add(tela);
+    // monitor grande com "LOJA" acesa (antes uma telinha azul que não chamava atenção)
+    const tTela = tex(tela2d(256, 160, (c, w, h) => { c.fillStyle = '#04140a'; c.fillRect(0, 0, w, h); c.fillStyle = '#22c55e'; c.font = '900 64px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛒', w / 2, h * 0.36); c.font = '900 40px Segoe UI'; c.fillText('LOJA', w / 2, h * 0.78); }));
+    const pe = new T3.Mesh(new T3.BoxGeometry(0.08, 0.35, 0.08), mat('peMonitor', { color: 0x1f2328, roughness: 0.5 })); pe.position.set(0, 1.17, 0); g.add(pe);
+    const tela = new T3.Mesh(new T3.BoxGeometry(0.95, 0.62, 0.05), [mat('moldMonitor', { color: 0x15171a, roughness: 0.4 }), mat('moldMonitor', { color: 0x15171a }), mat('moldMonitor', { color: 0x15171a }), mat('moldMonitor', { color: 0x15171a }), new T3.MeshStandardMaterial({ map: tTela, emissive: 0xffffff, emissiveMap: tTela, emissiveIntensity: 1.1 }), new T3.MeshStandardMaterial({ map: tTela, emissive: 0xffffff, emissiveMap: tTela, emissiveIntensity: 1.1 })]);
+    tela.position.set(0, 1.62, 0); tela.rotation.x = -0.12; g.add(tela);
+    // letreiro que flutua em cima (sempre de frente para a câmera) e anel aceso no chão na cor do time
+    const corT = t ? '#ef4444' : '#3b82f6';
+    const sp = new T3.Sprite(new T3.SpriteMaterial({ map: tex(tela2d(512, 128, (c, w, h) => { c.fillStyle = 'rgba(8,12,20,.82)'; c.beginPath(); c.roundRect(6, 10, w - 12, h - 20, 26); c.fill(); c.strokeStyle = corT; c.lineWidth = 8; c.stroke(); c.fillStyle = '#fff'; c.font = '900 64px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛒 LOJA (L)', w / 2, h / 2 + 3); })), depthWrite: false }));
+    sp.scale.set(2.4, 0.6, 1); sp.position.set(0, 2.85, 0); g.add(sp);
+    const anel = new T3.Mesh(new T3.RingGeometry(1.15, 1.35, 40), new T3.MeshBasicMaterial({ color: t ? 0xef4444 : 0x3b82f6, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); anel.rotation.x = -Math.PI / 2; anel.position.y = 0.04; g.add(anel);
+    g.userData.naoMesclar = true;
     const arm = new T3.Mesh(new T3.BoxGeometry(1.2, 2.0, 0.3), mat('armario', { color: 0x3f3f46, roughness: 0.6 })); arm.position.set(0, 1.0, 0.7 * (l.y > 1280 ? 1 : -1)); g.add(arm);
     g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; solidos.push(o); } });
     g.position.set(l.x * S.ESC, 0, l.y * S.ESC); scene.add(g);
