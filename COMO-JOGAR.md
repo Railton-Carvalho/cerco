@@ -128,8 +128,10 @@ O contador de FPS fica no canto da tela. Se estiver baixo, aperte **P** (alta, m
 
 ## Créditos
 - Motor 3D: three.js (licença MIT).
-- Bonecos e animações: Quaternius, Universal Base Characters e Universal Animation Library (CC0).
-- Carros, prédios, postes e placas: Kenney (CC0). Sons de passos: Kenney Impact Sounds (CC0).
-- Texturas de foto (tijolo, reboco, telha, asfalto, grama, terra, concreto, casca de árvore) e bancos, barris e carros cobertos: Poly Haven (CC0).
+- Bonecos e animações: Quaternius (Universal Base Characters, Universal Animation Library, SWAT, Soldado, Armor), CC0. Extras: Kenney Blocky Characters (CC0).
+- Colete 3D (Armor Metal) e corpos SWAT/Soldado: Quaternius (CC0).
+- Carros, prédios, postes e placas: Kenney (CC0). Sons de passos: Kenney Impact Sounds (CC0). Sons de interface: Kenney Interface Sounds (CC0).
+- Sons de tiro: Free Firearm Sound Library (Ben Jaszczak et al.), CC0 — OGG curtos em `public/sons/tiros/`.
+- Texturas de foto (tijolo, reboco, telha, asfalto, grama, terra/folhas, concreto, calçada, metal, telha metálica, casca) e props (bancos, barris, carros cobertos, hidrantes, arbustos, caixas, galões, caixa médica, bancos modulares): Poly Haven (CC0).
 - Carro esportivo: "Car Concept" (Khronos glTF Sample Assets), CC BY 4.0, © 2024 Darmstadt Graphics Group GmbH; modelo e texturas de Eric Chadwick, a partir de um modelo de domínio público de Unity Fan.
-- O resto é feito por código: armas, itens, casas, mapa, árvores e sons.
+- Lista de fontes grátis: `docs/ASSETS-GRATIS.md`. O resto é feito por código: armas, itens, casas, mapa, árvores e alguns sons sintéticos.

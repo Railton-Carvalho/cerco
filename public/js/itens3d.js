@@ -60,7 +60,10 @@ M3.criarArma = function (id) {
     g.add2(perfil('rvCabo', [[-0.035, 0.024], [0.0, 0.024], [-0.01, -0.07], [-0.03, -0.085], [-0.06, -0.075], [-0.05, 0.0]], 0.032), m.mad);
     g.add2(perfil('rvGuarda', [[0.0, 0.02], [0.035, 0.02], [0.04, -0.01], [0.005, -0.014], [0.008, -0.006], [0.032, -0.005], [0.03, 0.012]], 0.008), M.cromo);
     g.add2(new T3.BoxGeometry(0.006, 0.01, 0.008), M.cromo, 0, 0.078, 0.2);
-    g.userData.ponta = 0.21; g.userData.mira = 0.078; return g;
+    g.userData.ponta = 0.21; g.userData.mira = 0.078;
+    g.userData.recoil = { z: 0, rx: 0, ry: 0, vz: 0, vrx: 0, vry: 0, shake: 0 };
+    g.userData.recoilBase = { z: 0, rx: 0, ry: 0 };
+    return g;
   }
   if (k === 'pistola') {
     g.add2(perfil('pSlide', [[-0.045, 0.024], [0.155, 0.024], [0.158, 0.03], [0.158, 0.058], [-0.04, 0.058], [-0.048, 0.05]], 0.03), m.metal);
@@ -120,7 +123,41 @@ M3.criarArma = function (id) {
     for (const s of [-1, 1]) g.add2(new T3.CylinderGeometry(0.006, 0.006, 0.2, 6), m.escuro, s * 0.03, -0.04, 0.8, 0.25, 0, s * 0.3);
     g.add2(new T3.BoxGeometry(0.07, 0.035, 0.2), M.preto, 0, 0.1, 0.05); g.userData.ponta = 0.97;
   }
+  // estado de recuo do modelo (impulso + mola em M3.impulsarArma / atualizarRecoilArma)
+  g.userData.recoil = { z: 0, rx: 0, ry: 0, vz: 0, vrx: 0, vry: 0, shake: 0 };
+  g.userData.recoilBase = { z: 0, rx: 0, ry: 0 };
   return g;
+};
+/** Impulso no modelo 3D da arma (eixo local: recuo Z, pitch cima, yaw lateral). */
+M3.impulsarArma = function (g, perfil, mul = 1) {
+  if (!g || !g.userData) return;
+  const r = g.userData.recoil || (g.userData.recoil = { z: 0, rx: 0, ry: 0, vz: 0, vrx: 0, vry: 0, shake: 0 });
+  const pf = perfil || {};
+  const m = Math.max(0.15, mul);
+  r.vz -= (pf.coiceTraseiro || 0.3) * m * 0.042;
+  r.vrx -= (pf.coiceCima || 0.4) * m * 0.2;
+  r.vry += (Math.random() - 0.5) * 2 * (pf.coiceLateral || 0.15) * m * 0.14;
+  r.shake = Math.min(0.7, (r.shake || 0) * 0.4 + (pf.tremorRajada || 0) * m * 0.28);
+};
+/** Integra mola do modelo da arma. Recoil soma SOBRE a pose de mira (piv no personagem.js); não zera aimYaw/aimPitch. */
+M3.atualizarRecoilArma = function (g, dt, perfil) {
+  if (!g || !g.userData) return;
+  const r = g.userData.recoil; if (!r) return;
+  const base = g.userData.recoilBase || (g.userData.recoilBase = { z: 0, rx: 0, ry: 0 });
+  const pf = perfil || {};
+  const recup = Math.max(0.35, pf.velocidadeRecuperacao || 1);
+  const k = 95 * recup, d = 14 * Math.sqrt(recup);
+  r.vz += (-k * r.z - d * r.vz) * dt;
+  r.vrx += (-k * r.rx - d * r.vrx) * dt;
+  r.vry += (-k * r.ry - d * r.vry) * dt;
+  r.z += r.vz * dt; r.rx += r.vrx * dt; r.ry += r.vry * dt;
+  r.shake = Math.max(0, (r.shake || 0) - dt * (2.2 * recup));
+  const t = performance.now() * 0.001, sh = r.shake || 0;
+  const sx = sh * Math.sin(t * 52) * 0.012, sy = sh * Math.cos(t * 41) * 0.01;
+  // base = pose de empunhadura; r.* = coice/tremorRajada do perfil — composto no Group filho do piv de mira
+  g.position.z = base.z + r.z + sx * 0.4;
+  g.rotation.x = base.rx + r.rx + sy;
+  g.rotation.y = base.ry + r.ry + sx;
 };
 M3.criarItemMao = function (id) {
   if (S.ARMAS[id]) return M3.criarArma(id);

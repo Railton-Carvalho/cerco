@@ -240,7 +240,7 @@ class Sala {
   novoCarro(id, s) {
     const d = S.CARROS[s.tipo];
     const gas = s.team >= 0 ? d.tanque : Math.round(d.tanque * (0.25 + Math.random() * 0.45));
-    return { id, tipo: s.tipo, gas, tanque: d.tanque, avisoGas: gas / d.tanque, x: s.x, y: s.y, ang: s.ang, vx: 0, vy: 0, w: 0, vf: 0, hp: d.max, max: d.max, assentos: Array(d.assentos).fill(0), spawn: s, morto: false, renasce: 0, inp: {}, motTeam: -1, ultimoDono: 0 };
+    return { id, tipo: s.tipo, gas, tanque: d.tanque, avisoGas: gas / d.tanque, x: s.x, y: s.y, z: 0, vz: 0, chao: true, ang: s.ang, vx: 0, vy: 0, w: 0, vf: 0, hp: d.max, max: d.max, assentos: Array(d.assentos).fill(0), spawn: s, morto: false, renasce: 0, inp: {}, motTeam: -1, ultimoDono: 0 };
   }
 
   // ---------------- utilidades ----------------
@@ -305,7 +305,8 @@ class Sala {
     const vel = Math.hypot(p.vx, p.vy);
     // precisão: andar abre pouco a mira, pular um pouco mais; o primeiro tiro depois de uma pausa sai bem preciso
     const descansado = this.t - (p.ultTiroT || -9) > 0.35;
-    let disp = a.disp * (p.inp.ads ? 0.45 : 1) * (p.agach ? 0.7 : 1) * (1 + Math.min(1, vel / 305) * 0.45) * (p.chao ? 1 : 1.6) * (descansado ? 0.5 : 1) + p.bloom;
+    // hipfire mais justo (0,72) pra o tiro acompanhar a mira; ADS continua bem preciso
+    let disp = a.disp * (p.inp.ads ? 0.4 : 0.72) * (p.agach ? 0.7 : 1) * (1 + Math.min(1, vel / 305) * 0.4) * (p.chao ? 1 : 1.55) * (descansado ? 0.5 : 1) + p.bloom;
     if (p.bot) disp += 0.03;
     p.bloom = Math.min(0.03, p.bloom + a.coice * 0.18); p.ultTiroT = this.t;
 // quantos passos voltar no tempo: o que você vê está atrasado pela ida+volta do ping (o retrato veio e o
@@ -374,7 +375,7 @@ class Sala {
     q.invSujo = true; p.invSujo = true;
     Object.assign(q, { estado: 'preso', hp: 35, captorTeam: p.team, escoltadoPor: p.id, semGuarda: 0, fimPreso: this.t + 150 });
     this.xp(p, 30); this.missao(p, 'render', 1);
-    this.aviso(p, `🔗 Você rendeu ${q.nick} e pegou metade da mochila${din ? ' e $' + din : ''}. Leve até a cela da sua base (E solta o braço, F põe no carro)`);
+    this.aviso(p, `🔗 Você rendeu ${q.nick} e pegou metade da mochila${din ? ' e $' + din : ''}. Carregue até a cela da sua base (E baixa do ombro, F põe no carro)`);
     this.aviso(q, `🔗 ${p.nick} te rendeu e levou metade da sua mochila. Se ficar sem inimigo perto por 12 s, você foge`);
     this.fx({ k: 'rendeu', a: p.nick, b: q.nick, ta: p.team, tb: q.team, ida: p.id, idb: q.id, x: Math.round(q.x), y: Math.round(q.y) });
   }
@@ -424,8 +425,11 @@ class Sala {
       if (esc && esc.carro && !q.carro) { const c = this.carro(esc.carro), k = c && c.assentos.findIndex((a, i) => i > 0 && !a); if (k > 0) { c.assentos[k] = q.id; q.carro = c.id; q.assento = k; } }
       if (esc && !esc.carro && q.carro) this.sairCarro(q, true);
       if (esc && !q.carro) {
-        const bx = esc.x - Math.cos(esc.ang) * 34, by = esc.y - Math.sin(esc.ang) * 34, dx = bx - q.x, dy = by - q.y, dd = Math.hypot(dx, dy);
-        if (dd > 300) { q.x = bx; q.y = by; } else if (dd > 4) { const v = Math.min(dd, 300 * DT); q.vx = dx / dd * v / DT; q.vy = dy / dd * v / DT; S.moverCirculo(this.mapa, q, dx / dd * v, dy / dd * v, q.team, 0); }
+        // cola no escolta (cliente põe no ombro); sem “andar atrás” arrastando o corpo
+        const bx = esc.x - Math.cos(esc.ang) * 6, by = esc.y - Math.sin(esc.ang) * 6, dx = bx - q.x, dy = by - q.y, dd = Math.hypot(dx, dy);
+        q.ang = esc.ang; q.vx = 0; q.vy = 0; q.vz = 0; q.chao = true; q.z = 0;
+        if (dd > 8) { if (dd > 280) { q.x = bx; q.y = by; } else S.moverCirculo(this.mapa, q, dx, dy, q.team, 0); }
+        else { q.x = bx; q.y = by; }
       }
       if (S.naBase(this.mapa, q.x, q.y, q.captorTeam)) this.prender(q);
     }
@@ -433,7 +437,8 @@ class Sala {
   matar(p, atk, arma, cabeca) {
     if (p.carro) this.sairCarro(p, true);
     p.estado = ''; p.escoltadoPor = 0;
-    p.vivo = false; p.hp = 0; p.renasceEm = this.t + (this.treino ? 1.5 : 4); // renascer mais rápido (era 6 s) p.stats.mortes++; p.acao = null; p.recarga = null; p.curando = null;
+    p.vivo = false; p.hp = 0; p.vx = 0; p.vy = 0; p.vz = 0; p.chao = true; p.renasceEm = this.t + (this.treino ? 1.5 : 4); // renascer mais rápido (era 6 s)
+    p.stats.mortes++; p.acao = null; p.recarga = null; p.curando = null; p.inp = Object.assign({}, p.inp, { mx: 0, my: 0, f: false, pula: false, corre: false });
     this.fecharCont(p);
     // tudo o que ele carregava cai numa bolsa
     const itens = p.inv.filter(Boolean);
@@ -554,9 +559,12 @@ class Sala {
         b.x += b.vx * DT / n; b.y += b.vy * DT / n; b.z += b.vz * DT / n; b.rest -= passo / n;
         if (b.rest <= 0 || b.x < 0 || b.y < 0 || b.x >= S.MW || b.y >= S.MH) { morta = true; break; }
         const hc = S.alturaEm(this.mapa, b.x, b.y), bz = b.z - hc;
-        if (this.fis) { // só o barulho do vidro quando passa pela janela
+        if (this.fis) { // vidro só se a janela estiver fechada (aberta = vão livre pra atirar)
           const ti = S.I(Math.floor(b.x / T), Math.floor(b.y / T));
-          if (m.solid[ti] === 5 && b.vidro !== ti) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); }
+          if (m.solid[ti] === 5 && b.vidro !== ti && !S.janelaAberta(ti)) {
+            const zj = (m.andar && m.andar[ti] === 4 && bz >= S.LAJE) ? bz - S.LAJE : bz;
+            if (zj >= S.JANELA[0] && zj <= S.JANELA[1]) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); }
+          }
         } else {
         if (bz < 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(hc) }); morta = true; break; }
         const ti = S.I(Math.floor(b.x / T), Math.floor(b.y / T)), st = m.solid[ti], an = m.andar ? m.andar[ti] : 0;
@@ -837,7 +845,7 @@ class Sala {
       const ps = S.TERRITORIOS[0];
       if (this.mundo.terr[0].dono >= 0 && mot && mot.team === this.mundo.terr[0].dono && dist(c, ps) < ps.r + 60 && c.hp < c.max) c.hp = Math.min(c.max, c.hp + 40 * DT);
       // quem está dentro anda junto
-      c.assentos.forEach((id, k) => { const q = id && this.jogadores.get(id); if (!q) return; const [ox, oy] = S.ASSENTOS[k] || [0, 0]; q.x = c.x + ca * ox - sa * oy; q.y = c.y + sa * ox + ca * oy; q.z = 0; q.vx = c.vx; q.vy = c.vy; });
+      c.assentos.forEach((id, k) => { const q = id && this.jogadores.get(id); if (!q) return; const [ox, oy] = S.ASSENTOS[k] || [0, 0]; q.x = c.x + ca * ox - sa * oy; q.y = c.y + sa * ox + ca * oy; q.z = c.z || 0; q.vx = c.vx; q.vy = c.vy; });
     }
     // carro contra carro
     for (let a = 0; a < this.carros.length; a++) for (let b = a + 1; b < this.carros.length; b++) {
@@ -877,7 +885,7 @@ class Sala {
   usarE(p) {
     if (!p.vivo || p.estado || p.carro || this.estado !== 'jogo') return;
     let pr = null, bdp = 80; for (const q of this.naPartida()) if (q.estado === 'preso' && q.captorTeam === p.team && !q.carro && dist(p, q) < bdp) { bdp = dist(p, q); pr = q; }
-    if (pr) { pr.escoltadoPor = pr.escoltadoPor === p.id ? 0 : p.id; this.aviso(p, pr.escoltadoPor ? `🔗 Levando ${pr.nick} pelo braço` : `Você soltou o braço de ${pr.nick} (ele fica algemado)`); return; }
+    if (pr) { pr.escoltadoPor = pr.escoltadoPor === p.id ? 0 : p.id; this.aviso(p, pr.escoltadoPor ? `🔗 Carregando ${pr.nick} no ombro` : `Você baixou ${pr.nick} (ele fica algemado)`); return; }
     if (p.abrindo) { this.fecharCont(p); return; }
     const meuBau = S.BAUS[p.team];
     if (dist(p, meuBau) < 80) { this.abrirCont(p, { tipo: 'bau', team: p.team }); return; }
@@ -1600,22 +1608,20 @@ class Sala {
     this.enviarSnapshot();
   }
   enviarSnapshot() {
-    // física a 30 Hz, retrato para os jogadores a 20 Hz (2 de cada 3 ticks): 1/3 menos CPU e banda no servidor
-    // (no plano grátis do Render, 0,1 CPU, isso é a diferença entre folga e engasgo). Efeitos (fx) e paredes
-    // (tc) dos ticks pulados não se perdem: só são limpos depois de enviados.
-    this.nTickSnap = (this.nTickSnap || 0) + 1;
-    if (this.nTickSnap % 3 === 0) return;
+    // física a 30 Hz; retrato a cada tick (antes 20 Hz / 2 de 3: colegas e inimigos ficavam “picotados”).
+    // Efeitos (fx) e paredes (tc) saem no mesmo pacote.
     const t = this.t, lista = this.naPartida(), c = this.mundo.cofre;
     this.nSnap = (this.nSnap || 0) + 1;
+    const px1 = v => Math.round(v * 10) / 10; // 1 décimo de px ≈ 3 mm — bem mais fiel que inteiro
     const base = {
       tm: +t.toFixed(3), prep: Math.max(0, Math.ceil(S.PREP - t)), cofre: c.map(Math.floor), meta: this.cfg.meta,
       rest: this.cfg.tempo > 0 ? Math.max(0, Math.ceil(this.cfg.tempo * 60 - this.mundo.tempo)) : -1,
       prox: this.agenda.reduce((a, e) => (e.t < a[1] ? [e.k, e.t] : a), ['', 1e9]).map((v, i) => i ? Math.ceil(v - t) : v),
       P: lista.map(p => {
         const fl = (p.agach ? 1 : 0) | (p.correndo ? 2 : 0) | (p.inp.ads ? 4 : 0) | (p.recarga ? 8 : 0) | (p.curando ? 16 : 0) | (p.chao ? 32 : 0) | (p.eq.capacete ? 64 : 0) | (p.estado === 'caido' ? 128 : 0) | (p.estado === 'preso' ? 256 : 0) | (p.estado === 'cela' ? 512 : 0) | (p.escoltadoPor ? 1024 : 0) | (p.carga ? 2048 : 0) | (this.escoltando && this.escoltando.has(p.id) ? 4096 : 0);
-        return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.z), +p.ang.toFixed(3), +p.pitch.toFixed(2), Math.ceil(p.hp), p.eq.colete ? Math.ceil(p.eq.colete.d) : 0, p.vivo ? 1 : 0, p.team, Math.floor(p.cash), this.itemNaMao(p), p.acao ? Math.round((p.acao.prog || 0) * 100) / 100 : -1, p.cls, fl, p.carro];
+        return [p.id, px1(p.x), px1(p.y), px1(p.z), +p.ang.toFixed(3), +p.pitch.toFixed(3), Math.ceil(p.hp), p.eq.colete ? Math.ceil(p.eq.colete.d) : 0, p.vivo ? 1 : 0, p.team, Math.floor(p.cash), this.itemNaMao(p), p.acao ? Math.round((p.acao.prog || 0) * 100) / 100 : -1, p.cls, fl, p.carro];
       }),
-      V: this.carros.map(v => [v.id, Math.round(v.x), Math.round(v.y), +v.ang.toFixed(3), Math.ceil(v.hp), v.max, v.tipo, v.assentos[0], Math.round(v.vf || 0), +(((this.jogadores.get(v.assentos[0]) || {}).inp || {}).cv || 0).toFixed(2), v.morto ? 1 : 0, v.motTeam, Math.ceil(v.gas), v.tanque, v.abastecendo ? 1 : 0, v.spawn ? v.spawn.team : -1, v.desm ? Math.ceil(v.desm.fim - t) : 0, v.desm ? v.desm.team : -1]),
+      V: this.carros.map(v => [v.id, px1(v.x), px1(v.y), +v.ang.toFixed(3), Math.ceil(v.hp), v.max, v.tipo, v.assentos[0], Math.round(v.vf || 0), +(((this.jogadores.get(v.assentos[0]) || {}).inp || {}).cv || 0).toFixed(2), v.morto ? 1 : 0, v.motTeam, Math.ceil(v.gas), v.tanque, v.abastecendo ? 1 : 0, v.spawn ? v.spawn.team : -1, v.desm ? Math.ceil(v.desm.fim - t) : 0, v.desm ? v.desm.team : -1, Math.round(v.z || 0), Math.round(v.vz || 0)]),
       G: this.granadas.map(g => [Math.round(g.x), Math.round(g.y), Math.round(g.z), g.fumaca ? 1 : 0]),
       Fu: this.fumacas.map(f => [Math.round(f.x), Math.round(f.y), +(f.fim - t).toFixed(1)]),
       Tu: this.torretas.map(o => [o.id, Math.round(o.x), Math.round(o.y), Math.round(o.z), o.team, +o.yaw.toFixed(3), +o.pitch.toFixed(3), Math.ceil(o.hp), o.mun, Math.max(0, Math.ceil(o.fim - t)), o.ctl ? 1 : 0, o.alvo ? (t - o.travaIni < S.TORRETA.auto.travar ? 1 : 2) : 0, o.dono]),

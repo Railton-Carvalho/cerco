@@ -237,11 +237,17 @@ F.criar = function (RAPIER, S, mapa) {
   const rotCarro = ang => { const s = Math.SQRT1_2; quat.x = Math.sin(ang) * s; quat.y = 0; quat.z = -Math.cos(ang) * s; quat.w = s; return quat; };
   const centroY = (x, y, z) => (S.alturaEm(mapa, x, y) + (z || 0)) * E + CAR.chao + CAR.r;
   // o que o corpo do carro tocaria nesta posição (null = livre). O chão fica de fora pelo grupo (B.CHAO).
-  const toca = (x, y, ang, exclui, grp) => { pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E; return mundo.intersectionWithShape(pC, rotCarro(ang), forma, undefined, grp, exclui); };
-  // varre o corpo do carro de (x, y) até (x + dx, y + dy) seguindo o relevo: devolve o primeiro contato (ou null)
-  const varre = (x, y, ang, dx, dy, exclui, grp) => {
-    pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E;
-    vC.x = dx * E; vC.y = centroY(x + dx, y + dy, 0) - pC.y; vC.z = dy * E;
+  const toca = (x, y, ang, exclui, grp, z = 0) => { pC.x = x * E; pC.y = centroY(x, y, z); pC.z = y * E; return mundo.intersectionWithShape(pC, rotCarro(ang), forma, undefined, grp, exclui); };
+  // varre o corpo do carro de (x, y) até (x + dx, y + dy). No chão segue o relevo; no ar mantém altura absoluta.
+  const varre = (x, y, ang, dx, dy, exclui, grp, z = 0, noAr = false) => {
+    if (noAr) {
+      const abs = (S.alturaEm(mapa, x, y) + z) * E + CAR.chao + CAR.r;
+      pC.x = x * E; pC.y = abs; pC.z = y * E;
+      vC.x = dx * E; vC.y = 0; vC.z = dy * E;
+    } else {
+      pC.x = x * E; pC.y = centroY(x, y, 0); pC.z = y * E;
+      vC.x = dx * E; vC.y = centroY(x + dx, y + dy, 0) - pC.y; vC.z = dy * E;
+    }
     return mundo.castShape(pC, rotCarro(ang), vC, forma, 0.01, 1, false, undefined, grp, exclui);
   };
   fis.colisorCarro = function (c) {
@@ -266,26 +272,29 @@ F.criar = function (RAPIER, S, mapa) {
     for (const o of S.CARRO_C) { if (baseFechada(x + Math.cos(ang) * o, y + Math.sin(ang) * o, c.motTeam)) return true; }
     return false;
   };
-  const bate = (c, x, y, ang, k, grp) => { const h = toca(x, y, ang, k, grp); if (h) return h; return carroNaBaseFechada(c, x, y, ang) ? true : null; };
+  const bate = (c, x, y, ang, k, grp, z = 0) => { const h = toca(x, y, ang, k, grp, z); if (h) return h; return carroNaBaseFechada(c, x, y, ang) ? true : null; };
   const tileDe = col => (col && col !== true && fis.donoDe.has(col.handle)) ? fis.donoDe.get(col.handle) : -1;
   const QUIQUE = 0.2, ATRITO_RASPA = 0.12; // quanto volta da batida de frente; quanto perde raspando na parede
   fis.passoCarro = function (c, inp, dt) {
     const d = S.CARROS[c.tipo] || S.CARROS.sedan;
+    const noAr = c.chao === false;
     const fx = Math.cos(c.ang), fy = Math.sin(c.ang);
     let vf = c.vx * fx + c.vy * fy, vl = -c.vx * fy + c.vy * fx;
-    const acel = inp.acel || 0, vira = inp.vira || 0;
+    let acel = inp.acel || 0, vira = inp.vira || 0;
+    if (noAr) { acel *= 0.25; vira *= 0.35; }
     if (acel > 0) { if (vf < -10) vf += 1100 * dt; else vf += d.acel * acel * dt * Math.max(0, 1 - vf / d.vel); }
     else if (acel < 0) { if (vf > 10) vf -= 1100 * dt; else vf -= d.acel * 0.7 * dt * Math.max(0, 1 + vf / 280); }
-    else { vf *= Math.pow(0.6, dt); vf -= Math.sign(vf) * Math.min(Math.abs(vf), 60 * dt); }
-    const freio = !!inp.freio;
+    else { vf *= Math.pow(noAr ? 0.92 : 0.6, dt); vf -= Math.sign(vf) * Math.min(Math.abs(vf), (noAr ? 10 : 60) * dt); }
+    const freio = !!inp.freio && !noAr;
     if (freio) vf *= Math.pow(0.45, dt);
-    vl *= Math.exp(-(freio ? 1.6 : 8.5) * dt);
+    vl *= Math.exp(-(freio ? 1.6 : noAr ? 1.2 : 8.5) * dt);
     const vel = Math.abs(vf), fator = Math.min(1, vel / 160) * (2.6 - 1.4 * Math.min(1, vel / d.vel)) * (freio ? 1.35 : 1);
     c.w += (vira * fator * (vf >= 0 ? 1 : -1) - c.w) * Math.min(1, dt * 10);
     const k = fis.colisorCarro(c), grp = grpQueryCarro(c);
+    const zAr = noAr ? (c.z || 0) : 0;
     // giro: se virar enfiaria o carro em algo, não vira
     const angNovo = c.ang + c.w * dt;
-    if (bate(c, c.x, c.y, angNovo, k, grp)) c.w = 0; else c.ang = angNovo;
+    if (bate(c, c.x, c.y, angNovo, k, grp, zAr)) c.w = 0; else c.ang = angNovo;
     const nfx = Math.cos(c.ang), nfy = Math.sin(c.ang);
     c.vx = nfx * vf - nfy * vl; c.vy = nfy * vf + nfx * vl;
     // movimento contínuo: varre o corpo até o contato e desliza pela parede na direção dela (qualquer ângulo,
@@ -294,7 +303,7 @@ F.criar = function (RAPIER, S, mapa) {
     let dx = c.vx * dt, dy = c.vy * dt, batida = null;
     const x0 = c.x, y0 = c.y;
     for (let it = 0; it < 3 && dx * dx + dy * dy > 1e-6; it++) {
-      const h = varre(c.x, c.y, c.ang, dx, dy, k, grp);
+      const h = varre(c.x, c.y, c.ang, dx, dy, k, grp, zAr, noAr);
       if (!h) { c.x += dx; c.y += dy; break; }
       const t = Math.max(0, h.time_of_impact);
       c.x += dx * t; c.y += dy * t;
@@ -318,8 +327,9 @@ F.criar = function (RAPIER, S, mapa) {
     // base inimiga fechada (preparação): não entra, quica para fora
     if (carroNaBaseFechada(c, c.x, c.y, c.ang)) { c.x = x0; c.y = y0; c.vx *= -0.25; c.vy *= -0.25; if (!batida) batida = { i: -1, imp: 0 }; }
     // ficou preso (alguém construiu em volta, nasceu encostado): solta devagar para trás
-    if (toca(c.x, c.y, c.ang, k, grp)) { c.x -= c.vx * dt * 0.5; c.y -= c.vy * dt * 0.5; }
-    c.z = 0; c.vz = 0; c.vf = c.vx * nfx + c.vy * nfy;
+    if (toca(c.x, c.y, c.ang, k, grp, zAr)) { c.x -= c.vx * dt * 0.5; c.y -= c.vy * dt * 0.5; }
+    S.passoCarroAltura(mapa, c, x0, y0, dt);
+    c.vf = c.vx * nfx + c.vy * nfy;
     fis.posCarro(c);
     return batida;
   };  return fis;

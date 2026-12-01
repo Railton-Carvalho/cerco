@@ -404,10 +404,30 @@ function emitir(sis, n, x, y, z, o) {
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = (Math.random() - 0.3) * (o.cone ?? 1.5), v = o.vel * (0.3 + Math.random() * 0.7);
     sis.add({ x, y, z, vx: Math.cos(a) * Math.cos(e) * v + (o.dx || 0), vy: Math.sin(e) * v + (o.sobe || 0), vz: Math.sin(a) * Math.cos(e) * v + (o.dz || 0), t: 0, dur: o.dur * (0.6 + Math.random() * 0.7), s0: o.s0, s1: o.s1 ?? o.s0, c: o.c, a: o.a ?? 1, grav: o.grav ?? 0, arrasto: o.arrasto ?? 0.2 }); }
 }
-const MAX_TR = 128, tracos = [], trMesh = new T3.InstancedMesh(new T3.BoxGeometry(1, 1, 1), new T3.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.85, blending: T3.AdditiveBlending, depthWrite: false, toneMapped: false }), MAX_TR);
-trMesh.frustumCulled = false; scene.add(trMesh);
-const dmy = new T3.Object3D();
-const texClarao = new T3.CanvasTexture(tela2d(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.25, 'rgba(255,200,90,.8)'); gr.addColorStop(1, 'rgba(255,120,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(255,240,200,.9)'; g.lineWidth = 5; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(a) * 60, 64 + Math.sin(a) * 60); g.stroke(); } }));
+const MAX_TR = 96, tracos = [];
+const trGeo = new T3.CylinderGeometry(0.5, 0.5, 1, 6, 1, true); trGeo.rotateX(Math.PI / 2);
+const trMatCore = new T3.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: T3.AdditiveBlending, depthWrite: false, toneMapped: false, side: T3.DoubleSide });
+const trMatGlow = new T3.MeshBasicMaterial({ color: 0xffc266, transparent: true, opacity: 0.35, blending: T3.AdditiveBlending, depthWrite: false, toneMapped: false, side: T3.DoubleSide });
+const trMesh = new T3.InstancedMesh(trGeo, trMatCore, MAX_TR);
+const trGlow = new T3.InstancedMesh(trGeo.clone(), trMatGlow, MAX_TR);
+trMesh.frustumCulled = false; trGlow.frustumCulled = false;
+trMesh.setColorAt(0, new T3.Color(1, 1, 1)); trGlow.setColorAt(0, new T3.Color(1, 1, 1));
+scene.add(trGlow); scene.add(trMesh);
+const dmy = new T3.Object3D(), trCor = new T3.Color();
+const texClarao = new T3.CanvasTexture(tela2d(128, 128, (g) => {
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,245,1)'); gr.addColorStop(0.12, 'rgba(255,230,160,1)');
+  gr.addColorStop(0.35, 'rgba(255,170,60,.75)'); gr.addColorStop(0.65, 'rgba(255,90,20,.25)'); gr.addColorStop(1, 'rgba(255,40,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(255,245,210,.85)'; g.lineWidth = 3;
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2; g.beginPath(); g.moveTo(64 + Math.cos(a) * 8, 64 + Math.sin(a) * 8); g.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); g.stroke(); }
+}));
+function estiloTraco(cat) {
+  if (cat === 'sniper') return { v: 420, len: 9, lar: 0.028, glow: 0.09, cor: 0xfff2c4, gcor: 0xffb040 };
+  if (cat === 'doze') return { v: 220, len: 1.6, lar: 0.045, glow: 0.12, cor: 0xffd090, gcor: 0xff7a20 };
+  if (cat === 'smg' || cat === 'pistola') return { v: 300, len: 2.4, lar: 0.018, glow: 0.055, cor: 0xffe8b0, gcor: 0xffa040 };
+  return { v: 340, len: 3.4, lar: 0.022, glow: 0.07, cor: 0xffefc0, gcor: 0xff9840 };
+}
 // nuvens das granadas de fumaça: 18 bolas cinzas grandes por nuvem, sem custo de física
 const texFumaca = new T3.CanvasTexture(tela2d(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 6, 64, 64, 62); gr.addColorStop(0, 'rgba(200,200,196,1)'); gr.addColorStop(0.6, 'rgba(170,170,166,.85)'); gr.addColorStop(1, 'rgba(150,150,146,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }));
 const nuvens = new Map();
@@ -427,7 +447,7 @@ function atualizarNuvens(Fu, dt) {
   for (const [k, n] of nuvens) if (!vivos.has(k)) { scene.remove(n.g); n.bolas.forEach(s => s.material.dispose()); nuvens.delete(k); }
 }
 const claroes = [];
-for (let i = 0; i < 14; i++) { const s = new T3.Sprite(new T3.SpriteMaterial({ map: texClarao, blending: T3.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); s.visible = false; scene.add(s); claroes.push({ s, t: 1, dur: 0.05 }); }
+for (let i = 0; i < 16; i++) { const s = new T3.Sprite(new T3.SpriteMaterial({ map: texClarao, blending: T3.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); s.visible = false; scene.add(s); claroes.push({ s, t: 1, dur: 0.08 }); }
 const luzes = [];
 for (let i = 0; i < 4; i++) { const l = new T3.PointLight(0xffb060, 0, 9, 2); scene.add(l); luzes.push({ l, t: 1, dur: 0.1, max: 0 }); }
 function piscar(x, y, z, int, dur, dist = 9, c = 0xffb060) { const L = luzes.reduce((a, b) => (a.t / a.dur > b.t / b.dur ? a : b)); L.l.position.set(x, y, z); L.l.color.setHex(c); L.l.distance = dist; L.max = int; L.t = 0; L.dur = dur; }
@@ -475,30 +495,63 @@ G3.fx = function (f, me) {
   if (!W3.pronto() || document.hidden) return;
   switch (f.k) {
     case 'tiro': {
-      const a = S.ARMAS[f.w] || S.ARMAS.pistola, b = bonecos.get(f.id); if (b) { b.ultTiro = performance.now() / 1000; M3.disparou(b, a.auto); }
+      const a = S.ARMAS[f.w] || S.ARMAS.pistola, pf = S.perfilRecoil(a, f.w), b = bonecos.get(f.id);
+      if (b) { b.ultTiro = performance.now() / 1000; M3.disparou(b, a, f.w); }
       const ehEu = f.id === J.meuId;
       const ponta = pontaDaArma(f.id) || new T3.Vector3(px(f.x), px(f.z), px(f.y));
-      const c = claroes.find(q => q.t >= q.dur) || claroes[0]; c.s.position.copy(ponta); c.t = 0; c.dur = 0.05; c.s.visible = true; c.s.scale.setScalar((a.cat === 'doze' || a.cat === 'sniper') ? 0.9 : 0.5); c.s.material.rotation = Math.random() * 6;
-      piscar(ponta.x, ponta.y, ponta.z, (a.cat === 'doze' || a.cat === 'sniper') ? 30 : 14, 0.06);
-      emitir(pNo, 2, ponta.x, ponta.y, ponta.z, { vel: 0.5, dur: 0.6, s0: 0.08, s1: 0.3, c: C.fumacaClara, a: 0.25, sobe: 0.3 });
+      const c = claroes.find(q => q.t >= q.dur) || claroes[0]; c.s.position.copy(ponta); c.t = 0; c.dur = a.cat === 'sniper' ? 0.1 : a.cat === 'doze' ? 0.09 : 0.055; c.s.visible = true;
+      c.s0 = (a.cat === 'doze' || a.cat === 'sniper') ? 1.15 : 0.62; c.s.scale.setScalar(c.s0); c.s.material.rotation = Math.random() * 6; c.s.material.opacity = 1;
+      piscar(ponta.x, ponta.y, ponta.z, (a.cat === 'doze' || a.cat === 'sniper') ? 42 : 18, 0.07);
+      emitir(pNo, 2, ponta.x, ponta.y, ponta.z, { vel: 0.45, dur: 0.45, s0: 0.06, s1: 0.22, c: C.fumacaClara, a: 0.22, sobe: 0.25 });
+      emitir(pAd, a.cat === 'doze' ? 5 : 2, ponta.x, ponta.y, ponta.z, { vel: 3.5, dur: 0.18, s0: 0.035, s1: 0.01, c: C.faisca, grav: 6, cone: 0.9 });
+      const est = estiloTraco(a.cat);
       for (let i = 0; i < a.balas; i++) {
         const yw = f.a + (Math.random() - 0.5) * 2 * a.disp * (a.balas > 1 ? 1 : 0.3), pt = f.p + (Math.random() - 0.5) * a.disp * (a.balas > 1 ? 1 : 0.3), cp = Math.cos(pt);
         const dx = cp * Math.cos(yw), dy = cp * Math.sin(yw), dz = Math.sin(pt);
         const max = alcanceBala(f.x, f.y, f.z, dx, dy, dz, a.alc, f.id);
-        const ox = f.x, oy = f.y, oz = f.z; // linha do tiro sai do olho; o rastro sai da ponta da arma
+        const ox = f.x, oy = f.y, oz = f.z;
         const fimx = px(ox + dx * max), fimy = px(oz + dz * max), fimz = px(oy + dy * max);
         const L = Math.hypot(fimx - ponta.x, fimy - ponta.y, fimz - ponta.z);
-        if (tracos.length < MAX_TR && L > 0.5) tracos.push({ x: ponta.x, y: ponta.y, z: ponta.z, dx: (fimx - ponta.x) / L, dy: (fimy - ponta.y) / L, dz: (fimz - ponta.z) / L, d: 0, max: L, v: 260, len: a.cat === 'sniper' ? 6 : 2.5, lar: a.cat === 'sniper' ? 0.035 : 0.02 });
+        if (tracos.length < MAX_TR && L > 0.5) tracos.push({ x: ponta.x, y: ponta.y, z: ponta.z, dx: (fimx - ponta.x) / L, dy: (fimy - ponta.y) / L, dz: (fimz - ponta.z) / L, d: 0, max: L, v: est.v * (0.92 + Math.random() * 0.12), len: est.len, lar: est.lar * (a.balas > 1 ? 0.85 : 1), glow: est.glow, cor: est.cor, gcor: est.gcor });
       }
       if (!ehEu && me && f.id !== J.meuId) {
         const atirador = listaAtual.find(q => q.id === f.id);
         if (atirador && atirador.team !== me[9]) { const ex = J.meuPos.x - f.x, ey = J.meuPos.y - f.y, t = ex * Math.cos(f.a) + ey * Math.sin(f.a); if (t > 60) { const d = Math.abs(-ex * Math.sin(f.a) + ey * Math.cos(f.a)); if (d < 70) AU.som('zumbido', 1 - d / 90); } }
       }
       if (ehEu) {
-        const k = a.coice * (mirando ? 0.6 : 1) * (pred && pred.agach ? 0.7 : 1);
-        recuo += k; yaw += (Math.random() - 0.5) * k * 0.5; if (J.cfg.tremor) tremor = Math.max(tremor, (a.cat === 'doze' || a.cat === 'sniper') ? 0.5 : 0.12);
-        if (vm) vm.recuo = Math.min(1.5, vm.recuo + (a.coice * 18));
-        abertura = Math.min(40, abertura + a.coice * 160);
+        // Padrão FPS: miraSobe/miraLado em radianos (NÃO amarrado ao coice pequeno das autos).
+        // Índice de spray: tiros iniciais sobem; após ~4–6 cresce a lateral (CS/CoD/BF).
+        const agoraR = performance.now() / 1000;
+        const resetS = pf.sprayReset || 0.3;
+        if (!G3.sprayT || agoraR - G3.sprayT > resetS) G3.sprayN = 0;
+        G3.sprayT = agoraR; G3.sprayN = (G3.sprayN || 0) + 1;
+        const n = G3.sprayN;
+        const escC = (S.RECOIL_ESCALA && S.RECOIL_ESCALA.cam) || 1;
+        const escV = (S.RECOIL_ESCALA && S.RECOIL_ESCALA.vm) || 0.55;
+        const fat = (mirando ? (pf.fatorMira || 0.7) : 1) * (pred && pred.agach ? (pf.fatorAgachado || 0.8) : 1);
+        const vRamp = 1 + Math.min(0.65, (n - 1) * (pf.spraySobe || 0.03));
+        const hRamp = n <= 3 ? 0.3 : Math.min(1.5, 0.3 + (n - 3) * (pf.sprayLado || 0.03));
+        const sobe = (pf.miraSobe || 0.015) * fat * escC * vRamp * (0.92 + Math.random() * 0.16);
+        const lado = (pf.miraLado || 0.006) * fat * escC * hRamp;
+        const zig = (n % 8 < 4) ? 1 : -1;
+        pitch -= sobe;
+        yaw += zig * lado * 0.4 + (Math.random() - 0.5) * lado * 0.7;
+        // punch visual (câmera/VM) continua no coice — separado da subida da mira
+        const k = a.coice * fat * (pf.camPunch || 1) * escC;
+        recuo += k * 0.9;
+        if (J.cfg.tremor) tremor = Math.max(tremor, (pf.tremorCam || 0.08) * 0.7);
+        if (vm) {
+          vm.kickPerfil = pf;
+          vm.recuo = Math.min(1.1, (vm.recuo || 0) + a.coice * (pf.vmPunch || 10) * escV);
+          vm.recuoV = (vm.recuoV || 0) + a.coice * (pf.vmKickV || 26) * escV;
+          vm.swayY = (vm.swayY || 0) - sobe * 0.35;
+          if ((pf.tremorRajada || 0) > 0.35) {
+            vm.swayX = (vm.swayX || 0) + (Math.random() - 0.5) * 0.028 * pf.tremorRajada;
+            vm.swayY = (vm.swayY || 0) + (Math.random() - 0.5) * 0.014 * pf.tremorRajada;
+          }
+          if (vm.item && M3.impulsarArma) M3.impulsarArma(vm.item, pf, (0.55 + a.coice * 4) * ((S.RECOIL_ESCALA && S.RECOIL_ESCALA.arma) || 0.5));
+        }
+        abertura = Math.min(28, abertura + a.coice * (pf.abertura || 100) * 0.75 + sobe * 18);
         emitir(pAd, 1, ponta.x, ponta.y, ponta.z, { vel: 2.5, dur: 0.7, s0: 0.03, c: C.cartucho, grav: 9, cone: 0.6, dx: Math.sin(yaw) * -1.5, dz: Math.cos(yaw) * 1.5 });
       }
       break;
@@ -528,12 +581,15 @@ G3.fx = function (f, me) {
       const tq = torretas3d.get(f.id), cfg = f.m ? S.TORRETA.manual : S.TORRETA.auto;
       let ponta = null; if (tq) { tq.inclina.updateMatrixWorld(true); ponta = tq.inclina.localToWorld(vTmp.copy(tq.ponta)).clone(); tq.recuo = 1; }
       if (!ponta) ponta = new T3.Vector3(px(f.x), px(f.z), px(f.y));
-      const c = claroes.find(q => q.t >= q.dur) || claroes[0]; c.s.position.copy(ponta); c.t = 0; c.dur = 0.05; c.s.visible = true; c.s.scale.setScalar(0.45); c.s.material.rotation = Math.random() * 6;
+      const c = claroes.find(q => q.t >= q.dur) || claroes[0]; c.s.position.copy(ponta); c.t = 0; c.dur = 0.06; c.s.visible = true; c.s0 = 0.55; c.s.scale.setScalar(c.s0); c.s.material.rotation = Math.random() * 6; c.s.material.opacity = 1;
       piscar(ponta.x, ponta.y, ponta.z, 10, 0.05);
       const cp = Math.cos(f.p), dx = cp * Math.cos(f.a), dy = cp * Math.sin(f.a), dz = Math.sin(f.p);
       const max = alcanceBala(f.x, f.y, f.z, dx, dy, dz, cfg.alcance, -1);
       const fimx = px(f.x + dx * max), fimy = px(f.z + dz * max), fimz = px(f.y + dy * max), L = Math.hypot(fimx - ponta.x, fimy - ponta.y, fimz - ponta.z);
-      if (tracos.length < MAX_TR && L > 0.5) tracos.push({ x: ponta.x, y: ponta.y, z: ponta.z, dx: (fimx - ponta.x) / L, dy: (fimy - ponta.y) / L, dz: (fimz - ponta.z) / L, d: 0, max: L, v: 280, len: 2.2, lar: 0.02 });
+      if (tracos.length < MAX_TR && L > 0.5) {
+        const est = estiloTraco('smg');
+        tracos.push({ x: ponta.x, y: ponta.y, z: ponta.z, dx: (fimx - ponta.x) / L, dy: (fimy - ponta.y) / L, dz: (fimz - ponta.z) / L, d: 0, max: L, v: est.v, len: est.len, lar: est.lar, glow: est.glow, cor: est.cor, gcor: est.gcor });
+      }
       if (J.eu && J.eu.torre === f.id) { recuo += 0.006; if (J.cfg.tremor) tremor = Math.max(tremor, 0.08); }
       break;
     }
@@ -598,17 +654,17 @@ function laco(agora) {
   const inp = entradas();
   // carros
   carrosAtual = J.carrosInterp();
-  if (J.fis) for (const v of carrosAtual) if (!(predCarro && predCarro.id === v.id)) J.fis.posCarro({ id: v.id, x: v.x, y: v.y, ang: v.ang, z: 0, morto: v.morto });
+  if (J.fis) for (const v of carrosAtual) if (!(predCarro && predCarro.id === v.id)) J.fis.posCarro({ id: v.id, x: v.x, y: v.y, ang: v.ang, z: v.z || 0, morto: v.morto });
   meuCarro = me[15] ? carrosAtual.find(v => v.id === me[15]) : null;
   const souMotorista = meuCarro && J.eu && J.eu.assento === 0;
   if (souMotorista) {
     const sv = Sn.V.find(v => v[0] === meuCarro.id);
-    if (!predCarro || predCarro.id !== meuCarro.id) predCarro = { id: meuCarro.id, x: sv[1], y: sv[2], ang: sv[3], vx: 0, vy: 0, w: 0, tipo: sv[6], motTeam: meuTime };
+    if (!predCarro || predCarro.id !== meuCarro.id) predCarro = { id: meuCarro.id, x: sv[1], y: sv[2], ang: sv[3], vx: 0, vy: 0, w: 0, z: sv[18] || 0, vz: sv[19] || 0, chao: (sv[18] || 0) <= 1, tipo: sv[6], motTeam: meuTime };
     let rest = dt; while (rest > 1e-4) { const h = Math.min(rest, 1 / 60), ic = { acel: meuCarro.gas > 0 ? inp.ca : 0, vira: inp.cv, freio: inp.cf }; if (J.fis) J.fis.passoCarro(predCarro, ic, h); else S.passoCarro(J.mapa, predCarro, ic, h); rest -= h; }
     const ex = sv[1] - predCarro.x, ey = sv[2] - predCarro.y;
-    if (Math.hypot(ex, ey) > 160) { predCarro.x = sv[1]; predCarro.y = sv[2]; predCarro.ang = sv[3]; }
-    else { const k = Math.min(1, dt * 3); predCarro.x += ex * k; predCarro.y += ey * k; let da = sv[3] - predCarro.ang; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; predCarro.ang += da * k; }
-    Object.assign(meuCarro, { x: predCarro.x, y: predCarro.y, ang: predCarro.ang, vf: predCarro.vf, vira: inp.cv, freando: inp.cf || inp.ca < 0 && predCarro.vf > 30 });
+    if (Math.hypot(ex, ey) > 160) { predCarro.x = sv[1]; predCarro.y = sv[2]; predCarro.ang = sv[3]; predCarro.z = sv[18] || 0; predCarro.vz = sv[19] || 0; predCarro.chao = (sv[18] || 0) <= 1; }
+    else { const k = Math.min(1, dt * 3); predCarro.x += ex * k; predCarro.y += ey * k; let da = sv[3] - predCarro.ang; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; predCarro.ang += da * k; if (sv[18] != null) predCarro.z += ((sv[18] || 0) - (predCarro.z || 0)) * k; }
+    Object.assign(meuCarro, { x: predCarro.x, y: predCarro.y, ang: predCarro.ang, vf: predCarro.vf, z: predCarro.z || 0, vz: predCarro.vz || 0, chao: predCarro.chao !== false, vira: inp.cv, freando: inp.cf || inp.ca < 0 && predCarro.vf > 30 });
     if (inp.cf && Math.abs(predCarro.vf || 0) > 250 && performance.now() > (G3.derrapa || 0)) { G3.derrapa = performance.now() + 330; AU.som('derrapa', 0.9); }
   } else { predCarro = null; }
   if (souMotorista && meuCarro.gas <= 0 && inp.ca && performance.now() > (G3.engasgo || 0)) { G3.engasgo = performance.now() + 900; AU.som('engasga', 1); }
@@ -627,7 +683,10 @@ function laco(agora) {
     if (J.fis) J.fis.atualizar(); pred.team = meuTime;
     let rest = dt, pouso = 0; while (rest > 1e-4) { const h = Math.min(rest, 1 / 60); pouso = Math.max(pouso, J.fis ? J.fis.passoJogador(pred, inp, h) : S.passoJogador(J.mapa, pred, inp, h)); rest -= h; }
     if (noChaoAntes && !pred.chao && pred.vz > 0) J.som('pulo', 1);
-    if (pouso > 90) { J.som('pouso', Math.min(1.2, pouso / 230)); if (vm) vm.pouso = 1; }
+    if (pouso > 90) {
+      J.som('pouso', Math.min(1.2, pouso / 230)); if (vm) vm.pouso = 1;
+      const euB = bonecos.get(J.meuId); if (euB && euB.real) { euB.squash = Math.min(1, 0.6 + pouso / 400); euB.landPeso = 1; if (euB.acts && euB.acts.land) { euB.acts.land.reset().play(); euB.acts.land.peso = 1; } }
+    }
     if (pred.correndo && pred.est < 30 && performance.now() > respiraEm) { respiraEm = performance.now() + 650; J.som('respira', 1); }
     const ax = me[1] + pred.vx * 0.09, ay = me[2] + pred.vy * 0.09, err = Math.hypot(ax - pred.x, ay - pred.y);
     if (err > 22) { const k = Math.min(1, dt * ((inp.mx || inp.my) ? 1.6 : 5)); pred.x += (ax - pred.x) * k; pred.y += (ay - pred.y) * k; }
@@ -639,11 +698,13 @@ function laco(agora) {
   // jogadores
   listaAtual = J.interpolados();
   for (const p of listaAtual) {
-    if (p.id === J.meuId) { if (pred) { p.x = pred.x; p.y = pred.y; p.z = pred.z; p.vpx = pred.vx; p.vpy = pred.vy; p.fl = (p.fl & ~1) | (pred.agach ? 1 : 0) | (inp.ads ? 4 : 0) | (pred.correndo ? 2 : 0) | (pred.chao ? 32 : 0); } p.ang = angMira; p.pitch = pitchMira; p.item = itemNaMao(); J.euAgora = p; }
-    if (p.carro) { const v = carrosAtual.find(c => c.id === p.carro); if (v) { const k = v.mot === p.id ? 0 : listaAtual.filter(q => q.carro === v.id && q.id !== v.mot).findIndex(q => q.id === p.id) + 1; const [ox, oy] = S.ASSENTOS[k] || [0, 0], ca = Math.cos(v.ang), sa = Math.sin(v.ang); p.x = v.x + ca * ox - sa * oy; p.y = v.y + sa * ox + ca * oy; p.z = 0; p.motorista = v.mot === p.id; if (p.id !== J.meuId || v.mot === p.id) p.ang = v.ang; } }
+    // local: corpo/braço usam o olhar da câmera DESTE quadro (não o angMira atrasado do frame anterior)
+    if (p.id === J.meuId) { if (pred) { p.x = pred.x; p.y = pred.y; p.z = pred.z; p.vpx = pred.vx; p.vpy = pred.vy; p.fl = (p.fl & ~1) | (pred.agach ? 1 : 0) | (inp.ads ? 4 : 0) | (pred.correndo ? 2 : 0) | (pred.chao ? 32 : 0); } p.ang = yaw; p.pitch = -(pitch - recuo); p.item = itemNaMao(); J.euAgora = p; }
+    if (p.carro) { const v = carrosAtual.find(c => c.id === p.carro); if (v) { const k = v.mot === p.id ? 0 : listaAtual.filter(q => q.carro === v.id && q.id !== v.mot).findIndex(q => q.id === p.id) + 1; const [ox, oy] = S.ASSENTOS[k] || [0, 0], ca = Math.cos(v.ang), sa = Math.sin(v.ang); p.x = v.x + ca * ox - sa * oy; p.y = v.y + sa * ox + ca * oy; p.z = v.z || 0; p.motorista = v.mot === p.id; if (p.id !== J.meuId || v.mot === p.id) p.ang = v.ang; } }
     // inimigo só conta como visto com linha de visão — dinheiro na mão não marca no mapa
     p.visto = p.team === meuTime || (Math.hypot(p.x - mx, p.y - my) < 1500 && visivel(mx, my, p.x, p.y));
   }
+  const sniperAds = !!(inp.ads && vivo && !estado && (S.ARMAS[itemNaMao()] || {}).cat === 'sniper' && !souMotorista);
   const vistos = new Set();
   for (const p of listaAtual) {
     vistos.add(p.id);
@@ -652,13 +713,28 @@ function laco(agora) {
     if (b && (b.cls !== p.cls || b.team !== p.team || b.real !== M3.real || (chaveV && b.lookKey !== chaveV))) { scene.remove(b.raiz); b = null; }
     if (!b) { b = M3.criarBoneco(p.id, p.team, p.cls, vis); scene.add(b.raiz); bonecos.set(p.id, b); }
     if (!p.vivo && b.queda >= 1) b.morto = (b.morto || 0) + dt; else b.morto = 0;
-    b.raiz.visible = b.morto < 5 && !(p.id === J.meuId && modoCam === '1p' && !meuCarro && vivo && !ctlTorre);
-    M3.animarBoneco(b, p, dt, tempo, p.id === J.meuId, p.carro ? 0.3 : 0);
-    if (p.id !== J.meuId && p.vivo && !p.carro && (p.fl & 32)) {
+    b.raiz.visible = b.morto < 5 && !(p.id === J.meuId && !meuCarro && vivo && !ctlTorre && (modoCam === '1p' || sniperAds));
+    M3.animarBoneco(b, p, dt, tempo, p.id === J.meuId, p.carro ? (S.ASSENTO_ALT || 0.12) : 0);
+    if (p.id !== J.meuId && p.vivo && !p.carro && (p.fl & 32) && !(p.fl & 1024)) {
       const vel = Math.hypot(b.vx, b.vz);
-      if (vel > 0.6) { b.passoO = (b.passoO || 0) + vel * dt / ((p.fl & 2) ? 1.55 : vel > 3.6 ? 1.3 : 0.75); if (Math.floor(b.passoO) !== b.passoNo) { b.passoNo = Math.floor(b.passoO); AU.somEm('passo', p.x, p.y, 4, (p.fl & 1) ? 0.12 : (p.fl & 2) ? 1.3 : 0.8, AU.superficie(p.x, p.y)); } }
+      if (vel > 0.6) { b.passoO = (b.passoO || 0) + vel * dt / ((p.fl & 2) ? 1.55 : vel > 3.6 ? 1.3 : 0.75); if (Math.floor(b.passoO) !== b.passoNo) { b.passoNo = Math.floor(b.passoO); AU.somEm('passo', p.x, p.y, 4, (p.fl & 1) ? 0.08 : (p.fl & 2) ? 0.65 : 0.4, AU.superficie(p.x, p.y)); } }
     }
     if (p.id !== J.meuId) { const fl = p.fl || 0; if ((fl & 8) && !(b.flAnt & 8)) AU.somEm('recarga', p.x, p.y, 45, 0.7); b.flAnt = fl; }
+  }
+  // preso no ombro do escolta (saco / fireman visual)
+  for (const p of listaAtual) {
+    if (!(p.fl & 1024) || p.carro || !p.vivo) { const bp = bonecos.get(p.id); if (bp) bp._noOmbro = false; continue; }
+    const esc = listaAtual.find(q => (q.fl & 4096) && Math.hypot(q.x - p.x, q.y - p.y) < 220);
+    const bp = bonecos.get(p.id), be = esc && bonecos.get(esc.id);
+    if (!bp || !be) continue;
+    const ang = esc.ang, lat = -0.22, atras = -0.05, alt = 1.38 + (be.sitSink || 0) * -0.2;
+    bp.raiz.position.set(
+      be.raiz.position.x + Math.cos(ang) * atras - Math.sin(ang) * lat,
+      be.raiz.position.y + alt,
+      be.raiz.position.z + Math.sin(ang) * atras + Math.cos(ang) * lat
+    );
+    bp.raiz.rotation.y = Math.PI / 2 - ang + 0.35;
+    bp._noOmbro = true;
   }
   for (const [id, b] of bonecos) if (!vistos.has(id)) { scene.remove(b.raiz); bonecos.delete(id); }
   // carros 3D
@@ -677,6 +753,26 @@ function laco(agora) {
     else if (!v.morto && v.hp < v.max * 0.35 && Math.random() < dt * 5) emitir(pNo, 1, px(v.x + Math.cos(v.ang) * 50), 1.0, px(v.y + Math.sin(v.ang) * 50), { vel: 0.3, dur: 1.8, s0: 0.3, s1: 1.2, c: C.fumaca, a: 0.35, sobe: 1.2 });
   }
   for (const [id, c] of carros3d) if (!vistosC.has(id)) { scene.remove(c.raiz); carros3d.delete(id); }
+  // motorista/passageiro colados no assento visual do carro (altura + inclinação do morro)
+  for (const p of listaAtual) {
+    const b = bonecos.get(p.id);
+    if (!b) continue;
+    if (!p.carro || !p.vivo) { b._bancoCarro = false; continue; }
+    const v = carrosAtual.find(c => c.id === p.carro), c3 = carros3d.get(p.carro);
+    if (!v || !c3 || v.morto) { b._bancoCarro = false; continue; }
+    const k = v.mot === p.id ? 0 : listaAtual.filter(q => q.carro === v.id && q.id !== v.mot).findIndex(q => q.id === p.id) + 1;
+    const [ox, oy] = S.ASSENTOS[k] || [0, 0], ca = Math.cos(v.ang), sa = Math.sin(v.ang);
+    const wx = px(v.x + ca * ox - sa * oy), wz = px(v.y + sa * ox + ca * oy);
+    const pitch = c3.corpo.rotation.x || 0, roll = c3.corpo.rotation.z || 0;
+    // sink + base baixa: cabeça dentro da cabine (~1,3–1,4 m); táticos (Duck) afundam mais
+    const sink = b.sitSink || (!b.real ? (b.sentado || 0) * 0.4 : 0);
+    const seatH = (b.tatico ? 0.10 : b.real === false ? 0.22 : 0.02) - sink;
+    const wy = c3.raiz.position.y + seatH + Math.sin(pitch) * (ox * S.ESC) - Math.sin(roll) * (oy * S.ESC);
+    b.raiz.position.set(wx, wy, wz);
+    b.raiz.rotation.y = Math.PI / 2 - v.ang;
+    if (!b._noOmbro) { b.giro.rotation.x = pitch; b.giro.rotation.z = (b.lean || 0) + roll * 0.55; }
+    b._bancoCarro = true;
+  }
   // objetos
   atualizarCaixas(Sn.C, tempo); sinc(objetos.S, Sn.S, criarSaco); sinc(objetos.O, Sn.O, criarBolsa);
   for (const g of objetos.S.values()) g.children[0].position.y = 0.24 + Math.sin(tempo * 3 + g.position.x) * 0.03;
@@ -713,20 +809,25 @@ function laco(agora) {
       if (renderer.compileAsync) renderer.compileAsync(scene, camera).then(fim, fim); else { renderer.compile(scene, camera); fim(); }
     } catch (e) { for (const o of tmp) scene.remove(o); }
   }
-  if (W3.cidadePronta && !W3.satelite && !G3.fotoFeita && tempoJogo > 1) { G3.fotoFeita = true; try { W3.fotoSatelite([...bonecos.values()].map(b => b.raiz).concat([fantasma, trMesh])); } catch (e) { console.warn(e); } }
+  if (W3.cidadePronta && !W3.satelite && !G3.fotoFeita && tempoJogo > 1) { G3.fotoFeita = true; try { W3.fotoSatelite([...bonecos.values()].map(b => b.raiz).concat([fantasma, trMesh, trGlow])); } catch (e) { console.warn(e); } }
   W3.atualizarBandeiras(Sn.tr, tempo);
   // grade das celas (aberta durante um resgate)
   if (Sn.ce) for (const tm of [0, 1]) { const ab = !!Sn.ce[tm]; for (const i of S.CELAS[tm].grade) { const s = ab ? 0 : 8; if (J.mapa.solid[i] !== s) { J.mapa.solid[i] = s; if (J.fis) J.fis.mudou(i); } } W3.grade && W3.grade(tm, ab, dt); }
 
   // ---------------- câmera ----------------
   const id = itemNaMao(), arma = S.ARMAS[id];
+  G3.atirando = !!(inp.f && vivo && !estado && !!arma);
   mirando = inp.ads && vivo && !estado && !!arma && !(souMotorista);
   const sniper = (S.ARMAS[id] || {}).cat === 'sniper';
-  if (mirando !== ultMirando) { ultMirando = mirando; J.som(mirando ? 'miraIn' : 'miraOut', 1); }
-  const F0 = J.cfg.fov, fovAlvo = ctlTorre ? (mouse.dir ? F0 * 0.55 : F0) : mirando ? (sniper ? 18 : F0 * 0.7) : (meuCarro ? F0 + 2 : pred && pred.correndo ? F0 + 6 : F0);
-  fov = lerp(fov, fovAlvo, Math.min(1, dt * 12)); if (Math.abs(camera.fov - fov) > 0.04) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  // recuo volta aos poucos (um pouco fica: é preciso puxar o mouse, como num fps)
-  const volta = Math.min(recuo, dt * 0.9 * (mouse.esq ? 0.4 : 1)); recuo -= volta; pitch = Math.max(-1.2, Math.min(1.3, pitch - volta * 0.0));
+  if (mirando !== ultMirando) ultMirando = mirando;
+  // FOV: andando cfg → correndo +3 → ADS 62 → sniper 32
+  const F0 = J.cfg.fov, fovAlvo = ctlTorre ? (mouse.dir ? F0 * 0.55 : F0) : mirando ? (sniper ? 32 : 62) : (meuCarro ? F0 + 2 : pred && pred.correndo ? F0 + 3 : F0);
+  fov = lerp(fov, fovAlvo, Math.min(1, dt * 10)); if (Math.abs(camera.fov - fov) > 0.04) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // punch visual (recuo) volta; a subida da mira (pitch) o jogador compensa — quase sem auto-retorno (padrão FPS)
+  const volta = Math.min(recuo, dt * 0.9 * (mouse.esq ? 0.35 : 1)); recuo -= volta;
+  if (!mouse.esq && !G3.atirando && !(G3.sprayT && performance.now() / 1000 - G3.sprayT < 0.2)) {
+    if (recuo > 0.001) pitch = Math.max(-1.2, Math.min(1.3, pitch + volta * 0.12));
+  }
   const pV = pitch - recuo;
   tremor = Math.max(0, tremor - dt * 2.5);
   const look = lookV.set(Math.cos(pV) * Math.cos(yaw), -Math.sin(pV), Math.cos(pV) * Math.sin(yaw));
@@ -739,7 +840,7 @@ function laco(agora) {
   } else if (meuCarro) {
     const cx = px(meuCarro.x), cz = px(meuCarro.y);
     if (souMotorista && Math.abs(meuCarro.vf || 0) > 120 && !mouse.dir) { let alvoY = meuCarro.ang, d = alvoY - yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; yaw += d * Math.min(1, dt * 1.6); }
-    const piv = new T3.Vector3(cx, 1.7 + J.altM(meuCarro.x, meuCarro.y), cz);
+    const piv = new T3.Vector3(cx, 1.7 + J.altM(meuCarro.x, meuCarro.y) + px(meuCarro.z || 0), cz);
     const des = piv.clone().addScaledVector(look, -(mirando ? 4.5 : 7.5)).add(new T3.Vector3(0, 0.9, 0));
     camera.position.copy(piv).lerp(des, livreAte(piv, des)); olho = piv;
   } else if (!vivo) {
@@ -748,20 +849,29 @@ function laco(agora) {
   } else {
     const agach = pred ? pred.agach : false, zz = pred ? px(pred.z) : 0;
     const altOlho = px(S.alturaOlho(agach, false)) + zz + J.altM(mx, my);
-    if (modoCam === '1p') {
+    // luneta: câmera no olho (esconde o corpo) — evita cabeça/ombro dentro do scope
+    if ((modoCam === '1p') || (sniper && mirando)) {
       const vel = pred ? Math.hypot(pred.vx, pred.vy) : 0;
-      vm.bob += vel * dt * 0.055 * (pred && pred.chao ? 1 : 0);
-      const bobY = Math.sin(vm.bob * 2) * 0.025 * Math.min(1, vel / 175) * (mirando ? 0.25 : 1);
-      camera.position.set(px(mx), altOlho + bobY - (vm.pouso || 0) * 0.08, px(my)); olho = camera.position.clone();
+      if (modoCam === '1p') {
+        vm.bob += vel * dt * 0.055 * (pred && pred.chao ? 1 : 0);
+        const bobY = Math.sin(vm.bob * 2) * 0.025 * Math.min(1, vel / 175) * (mirando ? 0.25 : 1);
+        camera.position.set(px(mx), altOlho + bobY - (vm.pouso || 0) * 0.08, px(my));
+      } else camera.position.set(px(mx), altOlho, px(my));
+      olho = camera.position.clone();
     } else {
       const piv = new T3.Vector3(px(mx), altOlho + 0.05, px(my));
       // dentro de casa a câmera chega mais perto e mais para o ombro (não fica brigando com parede e teto)
       const tI = Math.floor(my / S.TILE) * S.W + Math.floor(mx / S.TILE), fI = J.mapa.floor[tI], dentroCasa = fI === S.CHAO.CASA || fI === S.CHAO.BANCO;
       const D = J.cfg.camDist * (dentroCasa ? 0.62 : 1);
-      distCam = lerp(distCam, mirando ? D * 0.5 : agach ? D * 0.82 : D, Math.min(1, dt * (dentroCasa ? 6 : 10)));
-      const ombro = piv.clone().addScaledVector(lado, (mirando ? 0.5 : dentroCasa ? 0.45 : 0.6) * (J.cfg.camLado || 1));
-      const des = ombro.clone().addScaledVector(look, -distCam).add(new T3.Vector3(0, 0.12, 0));
-      camera.position.copy(ombro).lerp(des, livreAte(ombro, des)); olho = piv;
+      // ADS: não cola no eixo — mantém distância e vai pro ombro (libera o centro da mira)
+      distCam = lerp(distCam, mirando ? D * 0.62 : agach ? D * 0.82 : D, Math.min(1, dt * (dentroCasa ? 6 : 10)));
+      G3._ombro = lerp(G3._ombro == null ? (J.cfg.camLado || 1) : G3._ombro, J.cfg.camLado || 1, Math.min(1, dt * 8));
+      const lat = (mirando ? (dentroCasa ? 0.48 : 0.62) : dentroCasa ? 0.34 : 0.42) * G3._ombro;
+      const ombro = piv.clone().addScaledVector(lado, lat);
+      const des = ombro.clone().addScaledVector(look, -distCam).add(new T3.Vector3(0, mirando ? 0.28 : 0.12, 0));
+      camera.position.copy(ombro).lerp(des, livreAte(ombro, des));
+      // pivô de tiro no ombro em ADS (paralaxe bate com a câmera)
+      olho = mirando ? ombro.clone().add(new T3.Vector3(0, 0.08, 0)) : piv;
     }
   }
   if (!J.cfg.tremor) tremor = 0;
@@ -777,18 +887,38 @@ function laco(agora) {
   if (!(flMe & 16) && (ultFl & 16) && me[6] > 0) J.som('curado', 1);
   ultFl = flMe;
   mirarAssistido(dt, me, meuTime, !!arma && vivo && !estado && !souMotorista && !ctlTorre);
+  // sticky aim mexeu yaw/pitch: reaplica o olhar antes de calcular o tiro
+  {
+    const p2 = pitch - recuo;
+    look.set(Math.cos(p2) * Math.cos(yaw), -Math.sin(p2), Math.cos(p2) * Math.sin(yaw));
+    camera.lookAt(focoV.copy(camera.position).add(look));
+  }
   atualizarHudTorreta(tuCtl);
-  // ponto da mira (o que está no centro da tela) e direção do tiro
-  // raio da mira andando pela grade do mapa (bem mais leve que testar cada parede 3D)
+  // ponto da mira (centro da tela) → ângulo do tiro a partir do olho
   const dirM = new T3.Vector3(); camera.getWorldDirection(dirM);
-  const minD = camera.position.distanceTo(olho) * 0.9;
+  const minD = Math.max(0.35, camera.position.distanceTo(olho) * 0.85);
   const h = marcharMira(camera.position, dirM, minD, 160);
   if (h) pontoMira.copy(h); else pontoMira.copy(camera.position).addScaledVector(dirM, 140);
   if (J.obra && h) pontoMira.addScaledVector(dirM, -0.25);
   const eyeY = J.altM(mx, my) + (meuCarro ? px(44) : px(S.alturaOlho(pred ? pred.agach : false, false)) + (pred ? px(pred.z) : 0));
-  const ax = pontoMira.x - px(mx), az = pontoMira.z - px(my), hd = Math.hypot(ax, az);
-  angMira = hd > 0.6 ? Math.atan2(az, ax) : yaw;
-  pitchMira = Math.atan2(pontoMira.y - eyeY, Math.max(0.6, hd));
+  // 1ª pessoa: mira = olhar da câmera (sem paralaxe). 3ª: olho → ponto sob a retícula
+  if ((modoCam === '1p' || (sniper && mirando)) && !meuCarro && !ctlTorre) {
+    angMira = yaw; pitchMira = -(pitch - recuo);
+  } else {
+    const ax = pontoMira.x - px(mx), az = pontoMira.z - px(my), hd = Math.hypot(ax, az);
+    const ay = pontoMira.y - eyeY;
+    angMira = hd > 0.15 ? Math.atan2(az, ax) : yaw;
+    pitchMira = Math.atan2(ay, Math.max(0.35, hd));
+  }
+  // alinha o boneco local à mira real do tiro (mesmo quadro: yaw+pitch pós-mixer, updateMatrixWorld na ponta)
+  {
+    const bEu = bonecos.get(J.meuId), euP = listaAtual.find(q => q.id === J.meuId);
+    if (bEu && euP && vivo && !estado && !souMotorista) {
+      euP.ang = angMira; euP.pitch = pitchMira;
+      const forcar = !!(G3.atirando || mirando || S.ARMAS[euP.item]);
+      if (M3.alinharMira) M3.alinharMira(bEu, angMira, pitchMira, forcar);
+    }
+  }
   // fantasma de construção
   fantasma.visible = !!(J.obra && vivo && !meuCarro);
   if (fantasma.visible) {
@@ -805,16 +935,34 @@ function laco(agora) {
   vm.g.visible = usarVm;
   if (usarVm) {
     M3.vmItem(vm, id);
-    vm.recuo = Math.max(0, vm.recuo - dt * 7); vm.troca = Math.max(0, vm.troca - dt * 3); vm.pouso = Math.max(0, (vm.pouso || 0) - dt * 4);
-    vm.swayX = lerp(vm.swayX || 0, 0, Math.min(1, dt * 8)); vm.swayY = lerp(vm.swayY || 0, 0, Math.min(1, dt * 8));
-    vm.mira = lerp(vm.mira || 0, mirando ? 1 : 0, Math.min(1, dt * 14));
-    const rec = J.eu && J.eu.rec > 0 ? 1 : 0; vm.rec = lerp(vm.rec || 0, rec, Math.min(1, dt * 8));
+    // spring do recuo 1P a partir do perfil da arma + sway
+    const vpf = vm.kickPerfil || (S.ARMAS[id] && S.perfilRecoil(S.ARMAS[id], id)) || {};
+    const recup = Math.max(0.35, vpf.velocidadeRecuperacao || 1);
+    const sk = 70 * recup, sd = 12 * Math.sqrt(recup);
+    vm.recuoV = (vm.recuoV || 0) + (-sk * (vm.recuo || 0) - sd * (vm.recuoV || 0)) * dt;
+    vm.recuo = Math.max(0, (vm.recuo || 0) + vm.recuoV * dt); if (vm.recuo < 0.001 && Math.abs(vm.recuoV) < 0.01) { vm.recuo = 0; vm.recuoV = 0; }
+    if (vm.item && M3.atualizarRecoilArma) M3.atualizarRecoilArma(vm.item, dt, vpf);
+    // tremor contínuo de rajada no VM enquanto segura o gatilho
+    if (G3.atirando && (vpf.tremorRajada || 0) > 0.4) {
+      const t = performance.now() * 0.001, amp = vpf.tremorRajada * 0.012;
+      vm.swayX = (vm.swayX || 0) + Math.sin(t * 43) * amp;
+      vm.swayY = (vm.swayY || 0) + Math.cos(t * 31) * amp * 0.7;
+    }
+    vm.troca = Math.max(0, vm.troca - dt * 3); vm.pouso = Math.max(0, (vm.pouso || 0) - dt * 8);
     const vel = pred ? Math.hypot(pred.vx, pred.vy) / 175 : 0, corre = pred && pred.correndo ? 1 : 0;
+    const walkSwayX = Math.sin((vm.bob || 0) * 0.7) * 0.008 * vel, walkSwayY = Math.cos((vm.bob || 0) * 0.9) * 0.006 * vel;
+    vm.swayX = lerp((vm.swayX || 0) + walkSwayX * dt * 4, 0, Math.min(1, dt * 5));
+    vm.swayY = lerp((vm.swayY || 0) + walkSwayY * dt * 4, 0, Math.min(1, dt * 5));
+    vm.mira = lerp(vm.mira || 0, mirando ? 1 : 0, Math.min(1, dt * 14));
+    const rec = J.eu && J.eu.rec > 0 ? 1 : 0; vm.rec = lerp(vm.rec || 0, rec, Math.min(1, dt * (rec ? 12.5 : 4.5)));
     vm.g.position.copy(camera.position); vm.g.quaternion.copy(camera.quaternion);
     const bx = Math.cos(vm.bob) * 0.012 * vel * (1 - vm.mira * 0.8), by = Math.abs(Math.sin(vm.bob)) * 0.012 * vel * (1 - vm.mira * 0.8);
     const ag = vm.armaG, miraY = vm.item ? vm.item.userData.mira : 0.1;
-    ag.position.set(lerp(0.15, 0, vm.mira) + bx + vm.swayX, lerp(-0.13, -miraY + 0.0, vm.mira) - by + vm.swayY - vm.troca * 0.25 - vm.rec * 0.08 - vm.pouso * 0.04, lerp(-0.34, -0.3, vm.mira) + vm.recuo * 0.05);
-    ag.rotation.set(vm.recuo * 0.12 - vm.rec * 0.6 - corre * 0.35, Math.PI + corre * 0.5, -vm.rec * 0.3 + corre * 0.2);
+    // hipfire mais perto do centro: o cano acompanha a retícula (antes ficava 15 cm à direita)
+    const hipX = mouse.esq ? 0.04 : 0.1;
+    const kickZ = (vpf.coiceTraseiro || 0.5) * 0.04;
+    ag.position.set(lerp(hipX, 0, vm.mira) + bx + vm.swayX, lerp(-0.12, -miraY + 0.0, vm.mira) - by + vm.swayY - vm.troca * 0.25 - vm.rec * 0.08 - vm.pouso * 0.04, lerp(-0.32, -0.3, vm.mira) + vm.recuo * (0.04 + kickZ));
+    ag.rotation.set(vm.recuo * (0.1 + (vpf.coiceCima || 0.5) * 0.06) - vm.rec * 0.6 - corre * 0.35, Math.PI + corre * 0.5, -vm.rec * 0.3 + corre * 0.2 + vm.swayX * 0.8);
     const ponta = vm.item ? vm.item.userData.ponta : 0.2;
     vm.dir.position.copy(ag.position).add(new T3.Vector3(0.0, -0.04, 0.03)); vm.dir.rotation.set(0.25, 0.15, 0);
     vm.esq.position.copy(ag.position).add(new T3.Vector3(-0.03, -0.03, -Math.min(0.28, ponta * 0.45) + vm.rec * 0.1)); vm.esq.rotation.set(0.2, -0.35, 0);
@@ -824,11 +972,36 @@ function laco(agora) {
   pAd.update(dt); pNo.update(dt);
   const escala = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); pAd.m.uniforms.escala.value = pNo.m.uniforms.escala.value = escala;
   let n = 0;
-  for (let i = tracos.length - 1; i >= 0; i--) { const t = tracos[i]; t.d += t.v * dt; if (t.d - t.len > t.max) tracos.splice(i, 1); }
-  for (const t of tracos) { const fim = Math.min(t.d, t.max), ini = Math.max(0, t.d - t.len), L = fim - ini; if (L <= 0) continue;
-    dmy.position.set(t.x + t.dx * (ini + L / 2), t.y + t.dy * (ini + L / 2), t.z + t.dz * (ini + L / 2)); dmy.lookAt(dmy.position.x + t.dx, dmy.position.y + t.dy, dmy.position.z + t.dz); dmy.scale.set(t.lar, t.lar, L); dmy.updateMatrix(); trMesh.setMatrixAt(n++, dmy.matrix); }
-  trMesh.count = n; trMesh.instanceMatrix.needsUpdate = true;
-  for (const c of claroes) { c.t += dt; if (c.t >= c.dur) c.s.visible = false; }
+  for (let i = tracos.length - 1; i >= 0; i--) {
+    const t = tracos[i]; t.d += t.v * dt;
+    if (t.d - t.len > t.max) {
+      // faísca no fim do rastro
+      const fx = t.x + t.dx * t.max, fy = t.y + t.dy * t.max, fz = t.z + t.dz * t.max;
+      if (Math.random() < 0.55) emitir(pAd, 2, fx, fy, fz, { vel: 2.2, dur: 0.15, s0: 0.03, s1: 0.008, c: C.faisca, grav: 8, cone: 1.1 });
+      tracos.splice(i, 1);
+    }
+  }
+  for (const t of tracos) {
+    const fim = Math.min(t.d, t.max), ini = Math.max(0, t.d - t.len), L = fim - ini; if (L <= 0.05) continue;
+    const vida = 1 - Math.min(1, Math.max(0, (t.d - t.max) / Math.max(0.2, t.len))); // some no fim
+    const fade = Math.min(1, t.d / (t.len * 0.35)) * (0.55 + 0.45 * vida);
+    dmy.position.set(t.x + t.dx * (ini + L / 2), t.y + t.dy * (ini + L / 2), t.z + t.dz * (ini + L / 2));
+    dmy.lookAt(dmy.position.x + t.dx, dmy.position.y + t.dy, dmy.position.z + t.dz);
+    dmy.scale.set(t.lar, t.lar, L); dmy.updateMatrix(); trMesh.setMatrixAt(n, dmy.matrix);
+    trCor.setHex(t.cor || 0xffefc0).multiplyScalar(0.55 + 0.45 * fade); trMesh.setColorAt(n, trCor);
+    dmy.scale.set((t.glow || 0.07), (t.glow || 0.07), L * 1.05); dmy.updateMatrix(); trGlow.setMatrixAt(n, dmy.matrix);
+    trCor.setHex(t.gcor || 0xff9840).multiplyScalar(0.4 + 0.6 * fade); trGlow.setColorAt(n, trCor);
+    n++;
+  }
+  trMesh.count = n; trGlow.count = n;
+  trMesh.instanceMatrix.needsUpdate = true; trGlow.instanceMatrix.needsUpdate = true;
+  if (trMesh.instanceColor) trMesh.instanceColor.needsUpdate = true;
+  if (trGlow.instanceColor) trGlow.instanceColor.needsUpdate = true;
+  for (const c of claroes) {
+    c.t += dt;
+    if (c.t >= c.dur) c.s.visible = false;
+    else { const k = c.t / c.dur; c.s.material.opacity = 1 - k * k; c.s.scale.setScalar((c.s0 || 0.5) * (1 + k * 1.1)); }
+  }
   for (const L of luzes) { L.t += dt; L.l.intensity = L.t < L.dur ? L.max * (1 - L.t / L.dur) : 0; }
   for (const b of bolas) { b.t += dt; if (b.t >= b.dur) { b.m.visible = false; continue; } const k = b.t / b.dur; b.m.scale.setScalar(b.r * (0.3 + 0.7 * Math.sqrt(k))); b.m.material.opacity = 1 - k; b.m.material.color.setHex(k < 0.3 ? 0xffe08a : 0xff6a20); }
   for (const d of decs) { if (!d.m.visible) continue; d.t += dt; if (d.t > d.dur) d.m.visible = false; else d.m.material.opacity = d.op * Math.min(1, (d.dur - d.t) / 3); }
@@ -842,9 +1015,9 @@ function laco(agora) {
   if (fpsA > 3 && tempoJogo > 12) { const fps = fpsN / fpsA; fpsMostrado = fps; fpsA = 0; fpsN = 0; if (J.cfg.autoQualidade && fps < 38 && W3.qualidade() !== 'baixa' && !document.hidden && tempoJogo - (G3.ultBaixou || -99) > 40 && (G3.ultBaixou = tempoJogo)) J.aviso('Gráficos ajustados para ' + W3.trocarQualidade(W3.qualidade() === 'alta' ? 'media' : 'baixa').toUpperCase() + ' (P troca)'); }
   // abertura da mira
   const velN = pred ? Math.hypot(pred.vx, pred.vy) / 175 : 0;
-  const base = arma ? arma.disp * 260 * (mirando ? 0.45 : 1) * (pred && pred.agach ? 0.7 : 1) * (1 + Math.min(1.2, velN) * 0.9) * (pred && !pred.chao ? 2.5 : 1) : 4;
+  const base = arma ? arma.disp * 260 * (mirando ? 0.4 : 0.72) * (pred && pred.agach ? 0.7 : 1) * (1 + Math.min(1.2, velN) * 0.75) * (pred && !pred.chao ? 2.2 : 1) : 4;
   abertura = lerp(abertura, Math.max(3, base), Math.min(1, dt * 10));
-  sobreposicao(Sn, me, meuTime, tempo, dt, sniper && mirando && fov < 26);
+  sobreposicao(Sn, me, meuTime, tempo, dt, sniper && mirando && fov < 40);
   J.atualizarHUD(dt, me, { naMira: !!alvoMira, fps: G3.fpsReal || fpsMostrado, carro: meuCarro, abertura, mostrarMira: vivo && !(sniper && mirando) && !J.invAberto && !ctlTorre, prompt: contexto(Sn, me, meuTime), lista: listaAtual, carros: carrosAtual, yaw });
 }
 // mira Padrão: gruda no inimigo e, puxando o mouse para cima, sobe para a cabeça
@@ -888,7 +1061,7 @@ function marcharMira(o, d, ini, fim) {
     const hg = J.altM(p.x / ESC, p.z / ESC); if (p.y <= hg) return p.clone().setY(hg);
     if (W3.paredeEm(p.x, p.z, p.y)) return p.clone();
     const sx = p.x / ESC, sy = p.z / ESC, sz = p.y / ESC;
-    for (const q of outros) { if ((q.x - sx) ** 2 + (q.y - sy) ** 2 < 225) { const zz = sz - (q.z || 0) - S.alturaEm(J.mapa, q.x, q.y); if (zz > -3 && zz < (q.fl & 1 ? 42 : 62)) return p.clone(); } }
+    for (const q of outros) { if ((q.x - sx) ** 2 + (q.y - sy) ** 2 < 400) { const zz = sz - (q.z || 0) - S.alturaEm(J.mapa, q.x, q.y); if (zz > -5 && zz < (q.fl & 1 ? 46 : 66)) return p.clone(); } }
     for (const v of cs) { if (sz > 52) continue; const ex = sx - v.x, ey = sy - v.y, ca = Math.cos(v.ang), sa = Math.sin(v.ang); if (Math.abs(ex * ca + ey * sa) < 72 && Math.abs(-ex * sa + ey * ca) < 33) return p.clone(); }
     if (forte3d && forte3d.visible && J.ultimo.F && Math.abs(sx - J.ultimo.F[0]) < 66 && Math.abs(sy - J.ultimo.F[1]) < 30 && sz < 85) return p.clone();
   }
@@ -909,13 +1082,13 @@ function contexto(Sn, me, meuTime) {
     if (q) {
       const n = ((J.nomes.get(q.id) || {}).nick) || '';
       if (q.fl & 128) return q.team === meuTime ? `${kb('E')} segure para LEVANTAR ${n}` : `${kb('E')} segure para RENDER ${n} (pega metade da mochila) · ou atire para finalizar`;
-      if (q.fl & 256) return q.team === meuTime ? `${kb('E')} segure para tirar as algemas de ${n}` : `${kb('E')} ${q.fl & 1024 ? 'soltar o braço' : 'levar pelo braço'} · ${kb('F')} com ele junto põe no carro · leve até a cela da sua base`;
+      if (q.fl & 256) return q.team === meuTime ? `${kb('E')} segure para tirar as algemas de ${n}` : `${kb('E')} ${q.fl & 1024 ? 'baixar do ombro' : 'carregar no ombro'} · ${kb('F')} com ele junto põe no carro · leve até a cela da sua base`;
     }
     const cela = S.CELAS[1 - meuTime], presos = listaAtual.filter(o => o.team === meuTime && (o.fl & 512)).length;
     if (presos && Math.hypot(cela.porta.x - p0.x, cela.porta.y - p0.y) < 75) return `${kb('E')} segure para ABRIR A GRADE e soltar ${presos} amigo(s)`;
   }
   const p = { x: J.meuPos.x, y: J.meuPos.y, z: me[3] || 0 }, d = o => Math.hypot(o.x - p.x, o.y - p.y), cash = me[10];
-  if (meuCarro && meuCarro.gas <= 0) return `⛽ <b>Sem gasolina!</b> ${kb('F')} descer e ir a pé · abasteça no Posto, na garagem da base ou com um galão`;
+  if (meuCarro && meuCarro.gas <= 0) return `⛽ <b>Sem gasolina!</b> ${kb('F')} descer e ir a pé · abasteça no Posto Guilhon, na garagem da base ou com um galão`;
   if (meuCarro && meuCarro.abastecendo) return `⛽ Abastecendo… fique parado (${Math.ceil(meuCarro.gas)}/${meuCarro.tanque} L)`;
   if (meuCarro && J.eu && J.eu.assento === 0 && Math.hypot(meuCarro.x - S.TERRITORIOS[1].x, meuCarro.y - S.TERRITORIOS[1].y) < S.TERRITORIOS[1].r)
     return meuCarro.casa === 1 - meuTime ? `🔧 Pare o carro e segure ${kb('E')} para DESMANCHAR (${S.DESMANCHE.tempo} s, +$${S.DESMANCHE.cofre} no cofre). Os donos podem recuperar!` : '🔧 Desmanche: só aceita carro roubado da base inimiga';

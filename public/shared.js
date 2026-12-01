@@ -6,7 +6,7 @@
 const S = {};
 S.TILE = 40; S.W = 200; S.H = 120; S.TW = 96; S.TH = 64; S.OX = 52; S.OY = 28; S.R = 14; S.TICK = 30; S.DT = 1 / 30; S.ESC = 0.03; // 1 px = 3 cm → 200×120 tiles = 240×144 m
 S.MW = S.W * S.TILE; S.MH = S.H * S.TILE;
-S.MAPA_VER = 7;
+S.MAPA_VER = 9;
 // bases nos extremos Oeste/Leste: coluna absoluta onde começa a base da esquerda; a da direita é o espelho
 S.BX = 8;
 // POIs no eixo central (mesma distância das duas bases). Coordenadas locais da cidade (somar OX/OY).
@@ -21,8 +21,8 @@ S.NOMES_TIMES = ['Tubarões', 'Escorpiões'];
 // alturas em px (1 px = 3 cm)
 S.ALT = { 1: 140, 2: 83, 3: 83, 4: 30, 5: 140, 6: 110, 7: 0 };  // paredes de 4,2 m (pé-direito mais alto)  // 6 árvore, 7 água
 S.JANELA = [30, 78];  // a bala passa pela janela entre 0,9 m e 2,34 m (dá para atirar em pé e agachado)
-// ~40% das janelas ficam abertas (sem vidro): sorteio fixo pelo quadrado, igual no servidor e no navegador
-S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 2;
+// ~60% das janelas ficam abertas (sem vidro): dá para atirar pelo vão; sorteio fixo pelo tile
+S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 3;
 // chão: 0 grama, 1 rua, 2 casa, 3 base Tubarões, 4 base Escorpiões, 5 banco, 6 calçada, 7 posto, 8 desmanche, 9 garagem, 10 terra
 S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, POSTO: 7, DESMANCHE: 8, GARAGEM: 9, TERRA: 10, AGUA: 11, AREIA: 12, TUNEL: 13 };
 
@@ -39,13 +39,13 @@ S.ARMAS = {
   pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 14, cad: 0.09,  vel: 2500, pente: 20,  rec: 1.5, disp: 0.045, alc: 800,  balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
   smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 14, cad: 0.075, vel: 2600, pente: 30,  rec: 1.8, disp: 0.05,  alc: 900,  balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
   smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 16, cad: 0.08, vel: 2800, pente: 35,  rec: 2.0, disp: 0.036, alc: 1050, balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
-  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 12, cad: 0.9,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
-  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 8, cad: 0.38,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
+  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 12, cad: 0.9,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.11,  auto: false },
+  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 8, cad: 0.38,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.08,  auto: true },
   rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 25, cad: 0.12, vel: 3600, pente: 30,  rec: 2.2, disp: 0.03,  alc: 1500, balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
   fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 30, cad: 0.42,  vel: 3900, pente: 30,  rec: 2.3, disp: 0.02,  alc: 1800, balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
   sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 85, cad: 1.4,   vel: 6000, pente: 5,   rec: 2.8, disp: 0.002, alc: 3000, balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false },
   sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 115, cad: 2.0,  vel: 7000, pente: 4,   rec: 3.4, disp: 0.002, alc: 3600, balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false },
-  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 21, cad: 0.095, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
+  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 21, cad: 0.095, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.024, auto: true, pesada: true },
   dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 26, cad: 0.11,   vel: 3800, pente: 40,  rec: 1.9, disp: 0.024, alc: 1600, balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
 };
 // raridade: muda a cor e melhora a arma (dano, pente, precisão, recarga)
@@ -72,6 +72,80 @@ S.sortearRaridade = function (sorte = 0) {
   let x = Math.random() * tot; for (let i = 0; i < 5; i++) { x -= pesos[i]; if (x < 0) return i; } return 0;
 };
 S.novaArma = (id, r) => ({ id, q: 1, r: S.ARMAS[id].rarFixa != null ? S.ARMAS[id].rarFixa : r | 0, p: S.statsArma(id, r).pente });
+
+// ---------------- perfis cinéticos de coice (ombro / arma / mira / câmera) ----------------
+// Padrão FPS (CS/CoD/BF): miraSobe/miraLado em RADIANOS por tiro (independentes de coice).
+ // 1ºs tiros sobem; depois de ~4–6 a lateral cresce. coice = punch visual (VM/braço/retícula).
+S.RECOIL_ESCALA = { cam: 1.0, osso: 0.55, arma: 0.5, vm: 0.55, tremor: 0.55 };
+S.mulRecoil = function (coice) {
+  return 0.82 + Math.min(0.55, (coice == null ? 0.03 : coice) * 5.5);
+};
+S.PERFIS_RECOIL_ARMA = {
+  // miraSobe ≈ °/tiro: pistola~1.3° smg~0.8° fuzil~1.1° MG~1.6° doze~4° sniper~4.5°
+  doze: {
+    miraSobe: 0.070, miraLado: 0.012, spraySobe: 0.02, sprayLado: 0.02, sprayReset: 0.55,
+    coiceTraseiro: 0.55, coiceCima: 0.72, coiceLateral: 0.14, tremorRajada: 0.08,
+    velocidadeRecuperacao: 0.85, fatorAgachado: 0.78, fatorMira: 0.68,
+    stiff: 55, damp: 9.5, decay: 2.0, pesoAnim: 0.9, clip: 0.8,
+    camPunch: 1.0, tremorCam: 0.22, vmPunch: 14, vmKickV: 36, abertura: 120,
+  },
+  metralhadora: {
+    // LMG: maior subida sustentada da mira + balanço no braço (padrão CS/BF)
+    miraSobe: 0.028, miraLado: 0.010, spraySobe: 0.045, sprayLado: 0.038, sprayReset: 0.38,
+    coiceTraseiro: 0.22, coiceCima: 0.42, coiceLateral: 0.28, tremorRajada: 0.55,
+    velocidadeRecuperacao: 1.2, fatorAgachado: 0.8, fatorMira: 0.72,
+    stiff: 145, damp: 17, decay: 3.2, pesoAnim: 0.35, clip: 1.35,
+    camPunch: 0.95, tremorCam: 0.12, vmPunch: 9, vmKickV: 28, abertura: 95,
+  },
+  fuzil: {
+    // AR: sobe firme; após ~5 tiros começa o “sweep” lateral
+    miraSobe: 0.019, miraLado: 0.007, spraySobe: 0.038, sprayLado: 0.032, sprayReset: 0.30,
+    coiceTraseiro: 0.26, coiceCima: 0.45, coiceLateral: 0.16, tremorRajada: 0.22,
+    velocidadeRecuperacao: 1.2, fatorAgachado: 0.78, fatorMira: 0.68,
+    stiff: 115, damp: 15, decay: 2.6, pesoAnim: 0.48, clip: 1.08,
+    camPunch: 0.95, tremorCam: 0.07, vmPunch: 10, vmKickV: 26, abertura: 100,
+  },
+  smg: {
+    miraSobe: 0.013, miraLado: 0.009, spraySobe: 0.028, sprayLado: 0.034, sprayReset: 0.24,
+    coiceTraseiro: 0.18, coiceCima: 0.32, coiceLateral: 0.2, tremorRajada: 0.38,
+    velocidadeRecuperacao: 1.5, fatorAgachado: 0.82, fatorMira: 0.74,
+    stiff: 155, damp: 18, decay: 3.2, pesoAnim: 0.32, clip: 1.3,
+    camPunch: 0.9, tremorCam: 0.07, vmPunch: 8, vmKickV: 24, abertura: 88,
+  },
+  pistola: {
+    miraSobe: 0.023, miraLado: 0.008, spraySobe: 0.02, sprayLado: 0.02, sprayReset: 0.22,
+    coiceTraseiro: 0.3, coiceCima: 0.42, coiceLateral: 0.12, tremorRajada: 0.06,
+    velocidadeRecuperacao: 1.4, fatorAgachado: 0.84, fatorMira: 0.76,
+    stiff: 125, damp: 16, decay: 2.8, pesoAnim: 0.7, clip: 1.15,
+    camPunch: 0.95, tremorCam: 0.06, vmPunch: 11, vmKickV: 26, abertura: 95,
+  },
+  sniper: {
+    miraSobe: 0.078, miraLado: 0.010, spraySobe: 0.01, sprayLado: 0.01, sprayReset: 0.55,
+    coiceTraseiro: 0.62, coiceCima: 0.7, coiceLateral: 0.1, tremorRajada: 0.04,
+    velocidadeRecuperacao: 0.95, fatorAgachado: 0.75, fatorMira: 0.62,
+    stiff: 50, damp: 9.0, decay: 1.8, pesoAnim: 0.85, clip: 0.75,
+    camPunch: 1.05, tremorCam: 0.24, vmPunch: 13, vmKickV: 34, abertura: 110,
+  },
+  // --- overrides por arma (id) ---
+  escopeta: { miraSobe: 0.080, coiceTraseiro: 0.62, coiceCima: 0.78, vmPunch: 15, abertura: 130 },
+  escopetaAuto: { miraSobe: 0.055, miraLado: 0.014, coiceTraseiro: 0.48, coiceCima: 0.58, tremorRajada: 0.16, velocidadeRecuperacao: 0.95 },
+  revolver: { miraSobe: 0.032, coiceTraseiro: 0.42, coiceCima: 0.55, camPunch: 1.05, vmPunch: 13 },
+  pistolaAuto: { miraSobe: 0.014, tremorRajada: 0.22, coiceCima: 0.3, velocidadeRecuperacao: 1.45 },
+  sniperPesada: { miraSobe: 0.095, coiceTraseiro: 0.72, coiceCima: 0.82, velocidadeRecuperacao: 0.82, camPunch: 1.1, tremorCam: 0.28, vmPunch: 15 },
+  fuzilTatico: { miraSobe: 0.017, miraLado: 0.006, coiceCima: 0.4, tremorRajada: 0.14 },
+  dourada: { miraSobe: 0.016, coiceCima: 0.38, tremorRajada: 0.18, velocidadeRecuperacao: 1.28 },
+  smgTatica: { miraSobe: 0.011, miraLado: 0.007, coiceCima: 0.26, coiceLateral: 0.14, tremorRajada: 0.28, fatorMira: 0.68, abertura: 78 },
+};
+/** Perfil cinético da arma: override por id, senão categoria, senão fuzil. */
+S.perfilRecoil = function (armaOuId, idOpc) {
+  const id = typeof armaOuId === 'string' ? armaOuId : (idOpc || null);
+  const a = typeof armaOuId === 'string' ? S.ARMAS[armaOuId] : armaOuId;
+  const cat = (a && a.cat) || 'fuzil';
+  const base = S.PERFIS_RECOIL_ARMA[cat] || S.PERFIS_RECOIL_ARMA.fuzil;
+  const over = id && S.PERFIS_RECOIL_ARMA[id];
+  return over ? Object.assign({}, base, over) : Object.assign({}, base);
+};
+
 S.ITENS = {
   pistola:   { nome: 'Pistola 9mm', tipo: 'arma', pilha: 1, desc: 'Arma inicial, confiável. Munição de pistola.' },
   revolver:  { nome: 'Revólver .357', tipo: 'arma', pilha: 1, desc: 'Lento, mas cada tiro dói muito. Munição de pistola.' },
@@ -306,19 +380,32 @@ S.criarMapa = function () {
   predio(38, Ds.y0 + 1, 42, Ds.y1, S.CHAO.DESMANCHE, [[42, Ds.y0 + 3], [42, Ds.y0 + 4]], false, false);
   predio(53, Ds.y0 + 1, 57, Ds.y1, S.CHAO.DESMANCHE, [[53, Ds.y0 + 3], [53, Ds.y0 + 4]], false, false);
   for (const [x, y] of [[44, Ds.y0], [51, Ds.y0]]) setS(x, y, 4); // pneus nos cantos do fundo (fora do caminho)
-  // ---- bairros de transição (espelhados) + bloqueio de visão entre bases ----
-  P(2, 19, 15, 26, S.CHAO.CASA, [[8, 26], [9, 26], [15, 22], [2, 23]], true);
-  P(2, 37, 15, 44, S.CHAO.CASA, [[8, 37], [9, 37], [15, 40], [2, 41]], true);
-  P(3, 11, 10, 16, S.CHAO.CASA, [[6, 16], [7, 16]], true);
-  P(12, 11, 19, 16, S.CHAO.CASA, [[15, 16], [16, 16], [19, 13]], true);
-  P(3, 47, 10, 52, S.CHAO.CASA, [[6, 47], [7, 47]], true);
-  P(12, 47, 19, 52, S.CHAO.CASA, [[15, 47], [16, 47], [19, 50]], true);
-  P(29, 12, 35, 19, S.CHAO.CASA, [[32, 19], [33, 19], [29, 13]], true); // porta lateral no pé da escada (antes dava no topo)
-  parede(33, 17); parede(34, 17); // divisória fora do vão da escada (oeste)
-  P(29, 45, 35, 52, S.CHAO.CASA, [[32, 45], [33, 45], [29, 46]], true); // porta lateral no pé da escada
-  parede(33, 50); parede(34, 50); // divisória fora do vão da escada (oeste)
-  P(29, 21, 32, 24, S.CHAO.CASA, [[32, 22]], false);
-  P(29, 38, 32, 42, S.CHAO.CASA, [[32, 40]], false);
+  // ---- bairros (espelhados): casas com folga de 2–3 tiles entre si ----
+  // armazéns (sobrado)
+  P(2, 19, 14, 26, S.CHAO.CASA, [[7, 26], [8, 26], [14, 22], [2, 23]], true);
+  P(2, 37, 14, 44, S.CHAO.CASA, [[7, 37], [8, 37], [14, 40], [2, 41]], true);
+  // divisórias internas dos armazéns (fora do vão das escadas; buraco = porta)
+  for (const y of [23, 24, 25]) parede(8, y);
+  for (const y of [38, 39, 40]) parede(8, y);
+  parede(4, 23); parede(5, 23); parede(6, 23); parede(7, 23);
+  parede(4, 40); parede(5, 40); parede(6, 40); parede(7, 40);
+  // casas norte: folga x=9..12 entre elas
+  P(2, 11, 8, 16, S.CHAO.CASA, [[4, 16], [5, 16]], true);
+  P(13, 11, 19, 16, S.CHAO.CASA, [[15, 16], [16, 16], [19, 13]], true);
+  parede(5, 13); // divisória no sobrado pequeno
+  parede(17, 13); parede(17, 14); // cômodos na casa de terraço (fora da escada)
+  // casas sul
+  P(2, 47, 8, 52, S.CHAO.CASA, [[4, 47], [5, 47]], true);
+  P(13, 47, 19, 52, S.CHAO.CASA, [[15, 47], [16, 47], [19, 50]], true);
+  parede(5, 50);
+  parede(17, 49); parede(17, 50);
+  // coluna da avenida: sobrado + terraços (com folga vertical)
+  P(29, 12, 35, 18, S.CHAO.CASA, [[32, 18], [33, 18], [29, 13]], true);
+  parede(33, 15); parede(34, 15);
+  P(29, 22, 34, 26, S.CHAO.CASA, [[34, 24]], false); // terraço (escada externa + porta no telhado)
+  P(29, 39, 34, 43, S.CHAO.CASA, [[34, 41]], false);
+  P(29, 46, 35, 52, S.CHAO.CASA, [[32, 46], [33, 46], [29, 47]], true);
+  parede(33, 49); parede(34, 49);
   for (const [x, y] of [[18, 24], [18, 39]]) parede(x, y, 4); // sacos de areia na calçada (fora da rua)
   // Banco Central (adjacente à praça; no eixo E–O tapa visão entre portões)
   const Ba = S.BANCO_L;
@@ -333,18 +420,25 @@ S.criarMapa = function () {
       if (borda && !porta) gS(ax, yy, (yy === y && (xx === x + 2)) ? 5 : 1);
     }
   }
-  // ---- bosques e fardos ----
+  // ---- fardos + árvores só em pontos estratégicos (cobertura nas rotas/flancos; sem mata densa) ----
   let sem = 7; const rnd = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
   const livre = (x, y) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && floor[I(x, y)] === S.CHAO.GRAMA && !solid[I(x, y)];
-  for (let k = 0; k < 32; k++) { const x = 10 + Math.floor(rnd() * 80), y = 8 + Math.floor(rnd() * 100); if (livre(x, y) && livre(S.espelho(x), y)) { gS(x, y, 4); gS(S.espelho(x), y, 4); } }
+  // fardos (roda/feno amarelo): poucos pontos de cobertura — antes 32 tentativas lotavam o campo
+  for (let k = 0; k < 10; k++) { const x = 12 + Math.floor(rnd() * 76), y = 10 + Math.floor(rnd() * 96); if (livre(x, y) && livre(S.espelho(x), y)) { gS(x, y, 4); gS(S.espelho(x), y, 4); } }
   {
     const dist = new Int16Array(W * H).fill(99), q = [], D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (let i = 0; i < W * H; i++) if ((solid[i] && solid[i] !== 6) || (floor[i] !== S.CHAO.GRAMA && floor[i] !== S.CHAO.TERRA)) { dist[i] = 0; q.push(i); }
     for (let k = 0; k < q.length; k++) { const c = q[k], x = c % W, y = (c / W) | 0, d1 = dist[c] + 1; for (let di = 0; di < 4; di++) { const nx = x + D4[di][0], ny = y + D4[di][1]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const n = I(nx, ny); if (dist[n] > d1) { dist[n] = d1; q.push(n); } } }
-    const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-    const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy); return (h2(ix, iy) * (1 - ux) + h2(ix + 1, iy) * ux) * (1 - uy) + (h2(ix, iy + 1) * (1 - ux) + h2(ix + 1, iy + 1) * ux) * uy; };
-    const mata = (x, y) => vn(x * 0.11 + 3.1, y * 0.11 + 7.7) * 0.65 + vn(x * 0.27, y * 0.27) * 0.35;
-    // grade espaçada: "tem árvore perto?" sem varrer a lista inteira a cada quadrado
+    // focos (metade oeste): saída da base, flancos N/S, casebres e mid entre rotas — espelhados
+    const FOCOS = [
+      [22, 40], [28, 44], [27, 47],                         // saída base → campo
+      [35, 18], [46, 13], [60, 14], [72, 10],               // flanco norte (acima da avenida)
+      [35, 100], [48, 105], [65, 98], [78, 108],            // flanco sul / vale
+      [42, 55], [48, 48],                                  // mid entre rotas
+      [18, 22], [34, 95], [33, 74], [9, 10], [44, 18], [9, 114], [44, 103], // ao redor dos casebres
+      [26, 74], [24, 79], [12, 25], [15, 95],               // rotação campo / sniper longe
+    ];
+    const OFF = [[0, 0], [2, 1], [-1, 2], [1, -2], [3, -1], [-2, -1]];
     const pos = [], CEL = 4, grade = new Map();
     const perto = (x, y, r) => {
       const r2 = r * r, n = Math.ceil(r / CEL), cx = Math.floor(x / CEL), cy = Math.floor(y / CEL);
@@ -354,15 +448,19 @@ S.criarMapa = function () {
       }
       return false;
     };
-    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W / 2; x++) {
-      const e = S.espelho(x); if (!livre(x, y) || !livre(e, y)) continue;
-      if (Math.min(dist[I(x, y)], dist[I(e, y)]) < 2) continue;
-      const cidade = x >= OX - 1 && y >= OY - 1 && y <= OY + S.TH;
-      const m = mata(x, y), fechada = m > 0.62 && !cidade;
-      const prob = fechada ? 0.32 : cidade ? 0.035 : 0.04;
-      if (rnd() > prob || perto(x, y, fechada ? 2.7 : 4.6)) continue;
+    const plantar = (x, y) => {
+      const e = S.espelho(x); if (!livre(x, y) || !livre(e, y)) return false;
+      if (Math.min(dist[I(x, y)], dist[I(e, y)]) < 2) return false;
+      if (perto(x, y, 3.8)) return false;
       pos.push([x, y]); const gk = Math.floor(x / CEL) + ',' + Math.floor(y / CEL); let gl = grade.get(gk); if (!gl) grade.set(gk, gl = []); gl.push([x, y]);
-      gS(x, y, 6); gS(e, y, 6);
+      gS(x, y, 6); gS(e, y, 6); return true;
+    };
+    for (const [fx, fy] of FOCOS) {
+      let n = 0;
+      for (const [dx, dy] of OFF) {
+        if (n >= 2) break;
+        if (plantar(fx + dx, fy + dy)) n++;
+      }
     }
     S._arvoresCentro = pos.length;
   }
@@ -390,20 +488,21 @@ S.mobiliar = function (mapa) {
     // um cômodo: quadrados de casa livres ligados entre si
     const quarto = [], fila = [i0]; visto[i0] = 1;
     while (fila.length) { const c = fila.pop(); quarto.push(c); const x = c % W, y = (c / W) | 0; for (const [dx, dy] of D4) { const n = I(x + dx, y + dy); if (!visto[n] && fl[n] === S.CHAO.CASA && !sol[n]) { visto[n] = 1; fila.push(n); } } }
-    if (quarto.length < 8) continue;
+    if (quarto.length < 6) continue;
     // portas: quadrados livres do cômodo encostados em chão de fora
     const portas = quarto.filter(c => D4.some(([dx, dy]) => { const n = c + dx + dy * W; return fl[n] !== S.CHAO.CASA && !sol[n]; }));
     const alcancavel = () => { const v = new Set(), f2 = [...portas.filter(c => !sol[c])]; for (const c of f2) v.add(c); while (f2.length) { const c = f2.pop(); for (const [dx, dy] of D4) { const n = c + dx + dy * W; if (!v.has(n) && fl[n] === S.CHAO.CASA && !sol[n]) { v.add(n); f2.push(n); } } } return quarto.filter(c => !sol[c]).every(c => v.has(c)); };
-    const tipos = [1, 2, 3, 4, 5]; let postos = 0;
+    const tipos = [1, 2, 3, 5, 4]; let postos = 0;
+    const maxPostos = Math.max(2, Math.floor(quarto.length / 9));
     for (const c of quarto) {
-      if (postos >= Math.max(1, Math.floor(quarto.length / 6))) break;
+      if (postos >= maxPostos) break;
       const x = c % W, y = (c / W) | 0;
       if (an && an[c]) { if (an[c] === 2) continue; }
       // longe de escada (2 quadrados) e de porta (1 quadrado)
       let perto = false; for (let dy = -2; dy <= 2 && !perto; dy++) for (let dx = -2; dx <= 2; dx++) { const n = I(x + dx, y + dy), d = Math.max(Math.abs(dx), Math.abs(dy)); if ((an && an[n] === 2) || (d <= 1 && (portas.includes(n) || movel[n]))) { perto = true; break; } }
       if (perto) continue;
       const lados = D4.filter(([dx, dy]) => parede(I(x + dx, y + dy)));
-      if (lados.length !== 1 || rnd() > 0.6) continue;
+      if (lados.length < 1 || lados.length > 2 || rnd() > 0.48) continue;
       // espelho também precisa estar livre (o mapa é simétrico)
       const e = I(S.espelho(x), y);
       if (sol[e] || fl[e] !== S.CHAO.CASA) continue;
@@ -420,21 +519,21 @@ S.mobiliar = function (mapa) {
 S.LAJE = 140; // altura do piso de cima (px) = altura de um andar (4,2 m)
 // [prédio x0, y0, x1, y1] e [escada x0, y0, x1, y1, sobe para: 'x+','x-','y+','y-'] em coordenadas da cidade (o lado direito é o espelho)
 S.SOBRADOS = [
-  { r: [2, 19, 15, 26], e: [4, 20, 9, 21, 'x+'] },   // armazém
-  { r: [2, 37, 15, 44], e: [4, 42, 9, 43, 'x+'] },   // galpão
-  // escada no oeste: 1 tile de aproximação no pé + 4 de corrida + laje no topo (não cola na parede)
-  { r: [29, 12, 35, 19], e: [30, 14, 31, 17, 'y+'] },  // junto ao posto
-  { r: [29, 45, 35, 52], e: [30, 47, 31, 50, 'y+'] }, // junto ao desmanche
-  // casas: aproximação + corrida + desembarque (interior com 6 tiles de largura)
-  { r: [3, 11, 10, 16], e: [5, 12, 8, 13, 'x+'] },
-  { r: [12, 11, 19, 16], e: [14, 14, 17, 15, 'x+'] },
-  { r: [3, 47, 10, 52], e: [5, 50, 8, 51, 'x+'] },
-  { r: [12, 47, 19, 52], e: [14, 48, 17, 49, 'x+'] },
+  { r: [2, 19, 14, 26], e: [4, 20, 9, 21, 'x+'] },   // armazém
+  { r: [2, 37, 14, 44], e: [4, 42, 9, 43, 'x+'] },   // galpão
+  { r: [29, 12, 35, 18], e: [30, 13, 31, 16, 'y+'] },  // junto ao posto
+  { r: [29, 46, 35, 52], e: [30, 47, 31, 50, 'y+'] }, // junto ao desmanche
+  { r: [2, 11, 8, 16], e: [3, 12, 6, 13, 'x+'] },
+  { r: [2, 47, 8, 52], e: [3, 50, 6, 51, 'x+'] },
 ];
-// casas térreas com terraço: telhado plano onde dá para subir por uma escada de fora (bom para sniper)
+// terraços: telhado plano. `interno` = sobe por escada de dentro; senão escada de fora.
+// `porta` = vão na mureta do telhado (acesso / posição de tiro)
 S.TERRACOS = [
-  { r: [29, 21, 32, 24], e: [33, 23, 36, 24, 'x-'] },
-  { r: [29, 38, 32, 42], e: [33, 41, 36, 42, 'x-'] },
+  { r: [29, 22, 34, 26], e: [35, 24, 37, 25, 'x-'], porta: [34, 24] },
+  { r: [29, 39, 34, 43], e: [35, 41, 37, 42, 'x-'], porta: [34, 41] },
+  // casas com escada interna até o telhado (porta = vão na mureta em cima da porta do térreo)
+  { r: [13, 11, 19, 16], e: [14, 12, 15, 14, 'y+'], interno: 1, porta: [16, 16] },
+  { r: [13, 47, 19, 52], e: [14, 49, 15, 51, 'y-'], interno: 1, porta: [16, 47] },
 ];
 S.marcarSobrados = function (mapa) {
   const W = S.W, andar = new Uint8Array(W * S.H), esc = [], T = S.TILE;
@@ -460,11 +559,16 @@ S.marcarSobrados = function (mapa) {
       const i = y * W + x, s = mapa.solid[i], bordaP = x === x0 || x === x1 || y === y0 || y === y1;
       andar[i] = (s === 1 || s === 5) ? 5 : bordaP ? 6 : 1;
     }
+    // porta no terraço: abre a mureta (vão para sair / atirar)
+    if (tc.porta) {
+      const ax = X(tc.porta[0]), ay = Y(tc.porta[1]), i = ay * W + ax;
+      mapa.solid[i] = 0; andar[i] = 1;
+    }
     let [ea, eb, ec, ed, dir] = tc.e;
     if (lado && dir[0] === 'x') dir = dir === 'x+' ? 'x-' : 'x+';
     const ex0 = Math.min(X(ea), X(ec)), ex1 = Math.max(X(ea), X(ec)), ey0 = Y(eb), ey1 = Y(ed);
     for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) if (!mapa.solid[y * W + x]) andar[y * W + x] = 2;
-    esc.push({ x0: ex0 * T, y0: ey0 * T, x1: (ex1 + 1) * T, y1: (ey1 + 1) * T, dir, tx0: ex0, ty0: ey0, tx1: ex1, ty1: ey1, fora: 1 });
+    esc.push({ x0: ex0 * T, y0: ey0 * T, x1: (ex1 + 1) * T, y1: (ey1 + 1) * T, dir, tx0: ex0, ty0: ey0, tx1: ex1, ty1: ey1, fora: tc.interno ? 0 : 1 });
   }
   mapa.andar = andar; mapa.esc = esc;
 };
@@ -503,7 +607,7 @@ S.CELAS = [0, 1].map(t => {
 });
 S.ehCofre = (x, y) => (y === S.OY + 31 || y === S.OY + 32) && (x === S.BX + 5 || x === S.espelho(S.BX + 5));
 S.TERRITORIOS = [
-  Object.assign(C(S.POSTO_L.cx, S.POSTO_L.cy), { nome: 'Posto', icone: '⛽', r: 190, desc: '+$60 no cofre a cada 30 s e conserta carros' }),
+  Object.assign(C(S.POSTO_L.cx, S.POSTO_L.cy), { nome: 'Posto Guilhon', icone: '⛽', r: 190, desc: '+$60 no cofre a cada 30 s e conserta carros' }),
   Object.assign(C(S.DESM_L.cx, S.DESM_L.cy), { nome: 'Desmanche', icone: '🔧', r: 190, desc: '+$60 no cofre a cada 30 s e +20 de material' }),
 ];
 // casebres no campo (tiles absolutos no oeste; o leste é espelho)
@@ -778,7 +882,7 @@ S.empurrarArvores = function (mapa, p, r = S.R) {
     const vn = (p.vx || 0) * nx + (p.vy || 0) * ny; if (vn < 0) { p.vx -= vn * nx; p.vy -= vn * ny; }
   }
 };
-S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55, atirando: 0.82 }; // escolta: quem leva um preso pelo braço; atirando: segurando o gatilho
+S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55, atirando: 0.82 }; // escolta: quem carrega um preso no ombro; atirando: segurando o gatilho
 // multiplicador de velocidade: classe, peso do dinheiro, curando, segurando E
 S.mult = (cls, cash, curando, lento, adren, pesada) => (cls === 'assaltante' ? 1.06 : 1) * (1 - Math.min(0.25, cash / (cls === 'assaltante' ? 9000 : 6000))) * (curando ? 0.5 : 1) * (lento ? 0.45 : 1) * (adren ? S.ADREN.vel : 1) * (pesada ? 0.88 : 1);
 // pulo: gravidade de jogo (o real, 10 m/s², parecia lua): sobe ~1 m (passa saco e mureta) e volta em ~0,6 s.
@@ -861,6 +965,35 @@ S.moverCirculo = function (mapa, p, dx, dy, team, z) {
 
 // ---------------- física do carro ----------------
 S.CARRO_C = [-46, 0, 46]; S.CARRO_R = 31; // três círculos ao longo do carro (4,2 m x 1,9 m)
+// ar: g = gravidade (px/s²); no crest, se a pista cair mais que "gruda" e ainda havia embalo de subida, o carro voa
+S.CARRO_AR = { g: 720, grudaMin: 5, grudaMax: 48 };
+// depois do movimento no plano: acompanha o morro ou sai voando (c.z = folga acima do terreno, em px)
+S.passoCarroAltura = function (mapa, c, x0, y0, dt) {
+  const h0 = S.alturaEm(mapa, x0, y0), h1 = S.alturaEm(mapa, c.x, c.y);
+  c.z = c.z || 0; c.vz = c.vz || 0;
+  if (c.chao !== false) c.chao = true;
+  if (c.chao) {
+    const vzSeguir = dt > 1e-8 ? (h1 - h0) / dt : 0;
+    const drop = h0 - h1;
+    const vel = Math.hypot(c.vx || 0, c.vy || 0);
+    // parado/lento gruda; em alta velocidade aceita saltar no fim do morro
+    const gruda = S.CARRO_AR.grudaMin + Math.max(0, 1 - vel / 520) * (S.CARRO_AR.grudaMax - S.CARRO_AR.grudaMin);
+    if (drop > gruda && (c._vzSolo || 0) > 20) {
+      c.chao = false;
+      c.vz = c._vzSolo;
+      c.z = drop;
+      c._vzSolo = 0;
+    } else {
+      c.z = 0; c.vz = 0; c._vzSolo = vzSeguir;
+      return;
+    }
+  }
+  // no ar: integra em altura absoluta e reconverte para folga sobre o terreno
+  const abs = h0 + c.z + c.vz * dt - 0.5 * S.CARRO_AR.g * dt * dt;
+  c.vz -= S.CARRO_AR.g * dt;
+  c.z = abs - h1;
+  if (c.z <= 0.5) { c.z = 0; c.vz = 0; c.chao = true; c._vzSolo = 0; }
+};
 S.carroBateEm = function (mapa, c, x, y, ang) {
   const fx = Math.cos(ang), fy = Math.sin(ang), T = S.TILE, r = S.CARRO_R, team = c.motTeam;
   for (const o of S.CARRO_C) {
@@ -888,21 +1021,24 @@ S.carroBateEm = function (mapa, c, x, y, ang) {
 // c: {x,y,ang,vx,vy,w,tipo}; inp: {acel(-1..1), vira(-1..1), freio}
 S.passoCarro = function (mapa, c, inp, dt) {
   const d = S.CARROS[c.tipo] || S.CARROS.sedan;
+  const noAr = c.chao === false;
   const fx = Math.cos(c.ang), fy = Math.sin(c.ang);
   let vf = c.vx * fx + c.vy * fy, vl = -c.vx * fy + c.vy * fx;
-  const acel = inp.acel || 0, vira = inp.vira || 0;
+  let acel = inp.acel || 0, vira = inp.vira || 0;
+  if (noAr) { acel *= 0.25; vira *= 0.35; } // no ar: pouco controle
   if (acel > 0) { if (vf < -10) vf += 1100 * dt; else vf += d.acel * acel * dt * Math.max(0, 1 - vf / d.vel); }
   else if (acel < 0) { if (vf > 10) vf -= 1100 * dt; else vf -= d.acel * 0.7 * dt * Math.max(0, 1 + vf / 280); }
-  else { vf *= Math.pow(0.6, dt); vf -= Math.sign(vf) * Math.min(Math.abs(vf), 60 * dt); }
-  const freio = !!inp.freio;
+  else { vf *= Math.pow(noAr ? 0.92 : 0.6, dt); vf -= Math.sign(vf) * Math.min(Math.abs(vf), (noAr ? 10 : 60) * dt); }
+  const freio = !!inp.freio && !noAr;
   if (freio) vf *= Math.pow(0.45, dt);
-  vl *= Math.exp(-(freio ? 1.6 : 8.5) * dt);
+  vl *= Math.exp(-(freio ? 1.6 : noAr ? 1.2 : 8.5) * dt);
   const vel = Math.abs(vf), fator = Math.min(1, vel / 160) * (2.6 - 1.4 * Math.min(1, vel / d.vel)) * (freio ? 1.35 : 1);
   const wAlvo = vira * fator * (vf >= 0 ? 1 : -1);
   c.w += (wAlvo - c.w) * Math.min(1, dt * 10);
   c.ang += c.w * dt;
   const nfx = Math.cos(c.ang), nfy = Math.sin(c.ang);
   c.vx = nfx * vf - nfy * vl; c.vy = nfy * vf + nfx * vl;
+  const x0 = c.x, y0 = c.y;
   // movimento com colisão
   const passos = Math.max(1, Math.ceil(Math.hypot(c.vx, c.vy) * dt / 12));
   let batida = null;
@@ -924,12 +1060,16 @@ S.passoCarro = function (mapa, c, inp, dt) {
     c.ang -= c.w * dt; c.w = 0;
     if (S.carroBateEm(mapa, c, c.x, c.y, c.ang) !== -1) { c.x -= c.vx * dt * 0.5; c.y -= c.vy * dt * 0.5; }
   }
-  c.vf = vf;
+  S.passoCarroAltura(mapa, c, x0, y0, dt);
+  c.vf = c.vx * nfx + c.vy * nfy;
   return batida;
 };
 // gasolina: litros gastos por px andado (1 px = 3 cm) e por segundo com o motor ligado parado
 S.GAS = { porPx: 0.0028, parado: 0.02, posto: 9, garagem: 3, galao: 25 };
-S.ASSENTOS = [[12, -16], [12, 16], [-26, -16], [-26, 16]]; // frente/trás, esquerda/direita (px)
+// offsets no chão do carro (px): [frente, lateral]. Lateral menor = boneco dentro da cabine
+S.ASSENTOS = [[6, -9], [6, 9], [-20, -9], [-20, 9]];
+// Quaternius: raiz = pés; Driving_Loop deixa o quadril ~0,75–0,9 m acima → raiz fica abaixo do banco
+S.ASSENTO_ALT = 0.05;
 
 // ---------------- inventário ----------------
 S.novoInv = eq => Array(S.capInv(eq)).fill(null);
@@ -948,7 +1088,7 @@ S.tirar = function (inv, id, q) {
 
 // ---------------- visual do personagem (vestiário) ----------------
 S.VISUAL = {
-  corpo: ['masculino', 'feminino'],
+  corpo: ['masculino', 'feminino', 'swat', 'soldado'],
   pele: ['#ffdbac', '#f1c27d', '#e0ac69', '#c68642', '#a96f43', '#8d5524', '#6b4226', '#4a2c1a'],
   cabelo: ['repartido', 'raspado', 'longo', 'coque', 'careca'],
   corCabelo: ['#0f0f0f', '#241a12', '#3b2314', '#5a3a1e', '#7a5a32', '#c9a15a', '#b23a1f', '#e5e5e5'],
@@ -963,7 +1103,7 @@ S.VISUAL = {
   acessorio: ['nenhum', 'oculos', 'oculosSol', 'corrente', 'mascara', 'bandanaRosto', 'balaclava'],
 };
 S.NOMES_VISUAL = {
-  masculino: 'Masculino', feminino: 'Feminino', repartido: 'Repartido', raspado: 'Raspado', longo: 'Longo', coque: 'Coques', careca: 'Careca',
+  masculino: 'Masculino', feminino: 'Feminino', swat: 'SWAT', soldado: 'Soldado', repartido: 'Repartido', raspado: 'Raspado', longo: 'Longo', coque: 'Coques', careca: 'Careca',
   nenhuma: 'Sem barba', cheia: 'Barba cheia',
   jaqueta: 'Jaqueta', moletom: 'Moletom', camiseta: 'Camiseta', regata: 'Regata', colete: 'Colete tático', terno: 'Terno',
   jeans: 'Jeans', cargo: 'Cargo', bermuda: 'Bermuda',
@@ -971,7 +1111,7 @@ S.NOMES_VISUAL = {
   oculos: 'Óculos', oculosSol: 'Óculos escuros', corrente: 'Corrente de ouro', mascara: 'Máscara', bandanaRosto: 'Bandana no rosto', balaclava: 'Balaclava',
 };
 // peças que só liberam com nível
-S.NIVEL_VISUAL = { 'cabelo:longo': 2, 'cabelo:coque': 3, 'roupa:colete': 4, 'roupa:terno': 8, 'chapeu:chapeu': 6, 'acessorio:corrente': 5, 'acessorio:balaclava': 4, 'acessorio:oculosSol': 3, 'corRoupa:#d4a017': 12, 'tenis:#facc15': 10 };
+S.NIVEL_VISUAL = { 'corpo:swat': 5, 'corpo:soldado': 7, 'cabelo:longo': 2, 'cabelo:coque': 3, 'roupa:colete': 4, 'roupa:terno': 8, 'chapeu:chapeu': 6, 'acessorio:corrente': 5, 'acessorio:balaclava': 4, 'acessorio:oculosSol': 3, 'corRoupa:#d4a017': 12, 'tenis:#facc15': 10 };
 S.SKINS = [
   { id: 'padrao', nome: 'Cria da Vila', nivel: 1, look: { cabelo: 'repartido', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', acessorio: 'nenhum' } },
   { id: 'motoboy', nome: 'Motoboy', nivel: 2, look: { roupa: 'jaqueta', corRoupa: '#ea580c', calca: 'jeans', corCalca: '#1d2430', chapeu: 'boneTras', corChapeu: '#111111', acessorio: 'oculos', tenis: '#161616' } },
@@ -980,7 +1120,8 @@ S.SKINS = [
   { id: 'assaltante', nome: 'Assaltante', nivel: 5, look: { roupa: 'moletom', corRoupa: '#111111', calca: 'moletom', corCalca: '#2a2a2a', chapeu: 'nenhum', acessorio: 'balaclava', tenis: '#161616' } },
   { id: 'malandro', nome: 'Malandro', nivel: 6, look: { roupa: 'camiseta', corRoupa: '#facc15', calca: 'bermuda', corCalca: '#e5e7eb', chapeu: 'chapeu', corChapeu: '#e5e7eb', acessorio: 'corrente', tenis: '#f5f5f5' } },
   { id: 'chefao', nome: 'Chefão', nivel: 8, look: { roupa: 'terno', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#1d2430', chapeu: 'chapeu', corChapeu: '#111111', acessorio: 'corrente', cabelo: 'repartido', tenis: '#161616' } },
-  { id: 'tatico', nome: 'Operação Tática', nivel: 10, look: { roupa: 'colete', corRoupa: '#166534', calca: 'cargo', corCalca: '#4a5a3a', chapeu: 'bandana', corChapeu: '#166534', acessorio: 'bandanaRosto', tenis: '#3a2a1a' } },
+  { id: 'tatico', nome: 'Operação Tática', nivel: 10, look: { corpo: 'swat', roupa: 'colete', corRoupa: '#166534', calca: 'cargo', corCalca: '#4a5a3a', chapeu: 'bandana', corChapeu: '#166534', acessorio: 'bandanaRosto', tenis: '#3a2a1a' } },
+  { id: 'infante', nome: 'Infantaria', nivel: 7, look: { corpo: 'soldado', roupa: 'colete', corRoupa: '#3b4233', calca: 'cargo', corCalca: '#2a2a2a', chapeu: 'nenhum', acessorio: 'nenhum', tenis: '#3a2a1a' } },
   { id: 'dourado', nome: 'Lenda Dourada', nivel: 12, look: { roupa: 'terno', corRoupa: '#d4a017', calca: 'jeans', corCalca: '#111111', chapeu: 'nenhum', acessorio: 'oculosSol', tenis: '#facc15', cabelo: 'longo' } },
 ];
 S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });

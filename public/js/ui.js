@@ -21,11 +21,13 @@ J.altM = (x, y) => (J.mapa || J.base) ? S.alturaEm(J.mapa || J.base, x, y) * S.E
 // configurações (salvas neste computador)
 J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'control', agacharAlt: 'c', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p', torreta: 't' };
 J.nomeTecla = e => e.code === 'Space' ? ' ' : e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
-J.CFG_PADRAO = { versao: 2, mira: 'padrao', assist: 0.6, sens: 1, sensMira: 0.75, sensLuneta: 0.45, retic: 'ff', invY: false, agachar: 'segurar', camModo: '3p', fov: 72, camDist: 3.0, camLado: 1, tremor: true, volGeral: 0.9, volTiros: 1, volPassos: 1, volCarro: 0.8, volAmbiente: 0.6, volInterface: 0.8, qualidade: 'media', autoQualidade: true, brilho: 1, fps: true, suavizar: 0.15, escala: 1, sombras: true, grama: true, distancia: 'media', limiteFps: 144 };
+J.CFG_PADRAO = { versao: 2, mira: 'padrao', assist: 0.6, sens: 1, sensMira: 0.75, sensLuneta: 0.45, retic: 'ff', invY: false, agachar: 'segurar', camModo: '3p', fov: 72, camDist: 3.0, camLado: 1, tremor: true, volGeral: 0.9, volTiros: 0.85, volPassos: 1, volCarro: 0.8, volAmbiente: 0.6, volInterface: 0.8, qualidade: 'media', autoQualidade: true, brilho: 1, fps: true, suavizar: 0.15, escala: 1, sombras: true, grama: true, distancia: 'media', limiteFps: 144 };
 try { J.cfg = Object.assign({}, J.CFG_PADRAO, JSON.parse(localStorage.getItem('cerco_cfg') || '{}')); } catch (e) { J.cfg = Object.assign({}, J.CFG_PADRAO); }
 if (!J.cfg.versao) { J.cfg.fps = true; J.cfg.versao = 2; }
 // versão 3: "ilimitado" deixava a placa de vídeo no máximo o tempo todo (quadros irregulares); passa a 144 com ritmo fixo
 if (J.cfg.versao < 3) { if (!J.cfg.limiteFps) J.cfg.limiteFps = 144; J.cfg.versao = 3; localStorage.setItem('cerco_cfg', JSON.stringify(J.cfg)); }
+// versão 4: tiros estavam abafados demais (EQ + vol 0.55)
+if (J.cfg.versao < 4) { if ((J.cfg.volTiros ?? 1) <= 0.6) J.cfg.volTiros = 0.85; J.cfg.versao = 4; localStorage.setItem('cerco_cfg', JSON.stringify(J.cfg)); }
 J.cfg.teclas = Object.assign({}, J.TECLAS_PADRAO, J.cfg.teclas || {});
 J.salvarCfg = () => { localStorage.setItem('cerco_cfg', JSON.stringify(J.cfg)); if (window.AU) AU.atualizarVolumes(); if (window.W3) { if (W3.qualidade() !== J.cfg.qualidade) W3.trocarQualidade(J.cfg.qualidade); else W3.aplicarQualidade && W3.aplicarQualidade(); } };
 
@@ -119,52 +121,158 @@ function receberSnap(m) {
     const atraso = Math.min(0.4, Math.max(0, x - J.relOff));
     J.picoAtraso = Math.max(atraso, (J.picoAtraso || 0) * 0.996);
   }
-  J.snaps.push(m); if (J.snaps.length > 20) J.snaps.shift();
+  J.snaps.push(m); if (J.snaps.length > 40) J.snaps.shift();
   J.ultimo = m; J.eu = m.eu;
   for (const t of m.tc) aplicarTile(t);
   if (m.pl) for (const s of m.pl) J.stats.set(s[0], s);
   const me = m.P.find(p => p[0] === J.meuId);
   for (const f of m.fx) { processarFx(f, me); if (window.G3) try { G3.fx(f, me); } catch (e) { console.error(e); } }
 }
-// par de retratos em volta do "agora" do servidor menos a folga (100–300 ms, adaptativa) para a oscilação da internet
+// par de retratos em volta do "agora" do servidor menos a folga (80–280 ms, adaptativa)
 J.parSnaps = function () {
   const sn = J.snaps; if (!sn.length) return null;
   const usaTm = J.relOff != null && sn[sn.length - 1].tm != null;
-  // folga entre 100 e 300 ms, mudando suave (pulo brusco na folga = pulo no movimento)
-  const alvo = Math.min(0.3, Math.max(0.1, (J.picoAtraso || 0) + 0.06)), ag = performance.now();
+  // folga um pouco menor e mais rápida a acompanhar o pico → menos “filme travado”
+  const alvo = Math.min(0.28, Math.max(0.08, (J.picoAtraso || 0) + 0.05)), ag = performance.now();
   const passo = Math.min(0.1, (ag - (J.folgaT || ag)) / 1000); J.folgaT = ag;
-  J.folga = J.folga == null ? 0.1 : J.folga + (alvo - J.folga) * Math.min(1, passo * (alvo > J.folga ? 4 : 0.5));
+  J.folga = J.folga == null ? 0.1 : J.folga + (alvo - J.folga) * Math.min(1, passo * (alvo > J.folga ? 5 : 0.6));
   const agora = usaTm ? ag / 1000 - J.relOff - J.folga : ag - 70, tk = s => usaTm ? s.tm : s.rt;
-  let a = null, b = null;
-  for (let i = sn.length - 1; i >= 0; i--) if (tk(sn[i]) <= agora) { a = sn[i]; b = sn[i + 1] || sn[i]; break; }
-  if (!a) a = b = sn[0];
-  const al = a === b || tk(b) <= tk(a) ? 0 : Math.min(1, (agora - tk(a)) / (tk(b) - tk(a)));
-  return { a, b, al };
+  let a = null, b = null, iA = -1;
+  for (let i = sn.length - 1; i >= 0; i--) if (tk(sn[i]) <= agora) { a = sn[i]; iA = i; b = sn[i + 1] || null; break; }
+  if (!a) { a = sn[0]; b = sn[1] || sn[0]; iA = 0; }
+  let al = 0, extrap = 0;
+  if (b && tk(b) > tk(a)) {
+    al = Math.min(1, (agora - tk(a)) / (tk(b) - tk(a)));
+  } else {
+    // passou do último retrato: segura no fim do segmento e extrapola com velocidade (evita congelar)
+    if (iA > 0) { b = a; a = sn[iA - 1]; al = 1; }
+    else { b = a; al = 1; }
+    extrap = Math.min(0.14, Math.max(0, agora - tk(b)));
+  }
+  return { a, b, al, extrap, seg: (usaTm ? a.tm : a.rt) + '>' + (usaTm ? b.tm : b.rt) };
 };
-// jogadores com posição suavizada
+// Hermite cúbico + derivada (velocidade fiel ao arco, não só lerp linear dos extremos)
+const hermite = (p0, p1, m0, m1, t) => {
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
+};
+const hermiteV = (p0, p1, m0, m1, t) => {
+  const t2 = t * t;
+  return (6 * t2 - 6 * t) * p0 + (3 * t2 - 4 * t + 1) * m0 + (-6 * t2 + 6 * t) * p1 + (3 * t2 - 2 * t) * m1;
+};
+J._velCache = J._velCache || new Map();
 J.interpolados = function () {
   const ps = J.parSnaps(); if (!ps) return [];
-  const { a, b, al } = ps;
+  const { a, b, al, extrap, seg } = ps;
   const pa = new Map(a.P.map(p => [p[0], p]));
-  const L = (x, y) => x + (y - x) * al, LA = (x, y) => { let d = y - x; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return x + d * al; };
-  return b.P.map(q => {
-    const p = pa.get(q[0]) || q, tp = Math.hypot(q[1] - p[1], q[2] - p[2]) > 150;
-    return { id: q[0], x: tp ? q[1] : L(p[1], q[1]), y: tp ? q[2] : L(p[2], q[2]), z: L(p[3], q[3]), ang: LA(p[4], q[4]), pitch: L(p[5], q[5]), hp: q[6], colete: q[7], vivo: !!q[8], team: q[9], cash: q[10], item: q[11], acao: q[12], cls: q[13], fl: q[14], carro: q[15] };
+  const usaTm = a.tm != null && b.tm != null;
+  const dtSnap = Math.max(1e-3, usaTm ? Math.abs(b.tm - a.tm) : (Math.abs(b.rt - a.rt) / 1000));
+  const cache = J._velCache, vivos = new Set();
+  const out = b.P.map(q => {
+    const p = pa.get(q[0]) || q, id = q[0]; vivos.add(id);
+    const tp = Math.hypot(q[1] - p[1], q[2] - p[2]) > 150, morto = !q[8];
+    let x = q[1], y = q[2], z = q[3], vpx = 0, vpy = 0;
+    if (morto) {
+      x = q[1]; y = q[2]; z = q[3]; cache.set(id, { vx: 0, vy: 0, vz: 0, seg });
+    } else if (!tp) {
+      const prev = cache.get(id);
+      const vxB = (q[1] - p[1]) / dtSnap, vyB = (q[2] - p[2]) / dtSnap, vzB = (q[3] - p[3]) / dtSnap;
+      // entrada: no mesmo segmento reusa a tangente inicial; em segmento novo, a saída do anterior
+      let vxA, vyA, vzA;
+      if (prev && prev.seg === seg) { vxA = prev.vxA; vyA = prev.vyA; vzA = prev.vzA; }
+      else if (prev) { vxA = prev.vx; vyA = prev.vy; vzA = prev.vz; }
+      else { vxA = vxB; vyA = vyB; vzA = vzB; }
+      const m0x = vxA * dtSnap, m1x = vxB * dtSnap, m0y = vyA * dtSnap, m1y = vyB * dtSnap, m0z = vzA * dtSnap, m1z = vzB * dtSnap;
+      x = hermite(p[1], q[1], m0x, m1x, al);
+      y = hermite(p[2], q[2], m0y, m1y, al);
+      z = hermite(p[3], q[3], m0z, m1z, al);
+      vpx = hermiteV(p[1], q[1], m0x, m1x, al) / dtSnap;
+      vpy = hermiteV(p[2], q[2], m0y, m1y, al) / dtSnap;
+      const vpz = hermiteV(p[3], q[3], m0z, m1z, al) / dtSnap;
+      if (extrap > 0) { x += vpx * extrap; y += vpy * extrap; z += vpz * extrap; }
+      cache.set(id, { vx: vxB, vy: vyB, vz: vzB, vxA, vyA, vzA, seg });
+    } else cache.set(id, { vx: 0, vy: 0, vz: 0, vxA: 0, vyA: 0, vzA: 0, seg });
+    let dang = q[4] - p[4]; while (dang > Math.PI) dang -= Math.PI * 2; while (dang < -Math.PI) dang += Math.PI * 2;
+    // ângulo no mesmo ritmo da posição (antes saltava cedo e parecia “travado” na mira)
+    return {
+      id, x, y, z, vpx, vpy,
+      ang: p[4] + dang * al, pitch: p[5] + (q[5] - p[5]) * al,
+      hp: q[6], colete: q[7], vivo: !!q[8], team: q[9], cash: q[10], item: q[11], acao: q[12], cls: q[13], fl: q[14], carro: q[15],
+    };
   });
+  for (const id of cache.keys()) if (!vivos.has(id)) cache.delete(id);
+  return out;
 };
 J.carrosInterp = function () {
   const ps = J.parSnaps(); if (!ps) return [];
-  const { a, b, al } = ps;
+  const { a, b, al, extrap } = ps;
   const pa = new Map(a.V.map(v => [v[0], v]));
-  return b.V.map(q => { const p = pa.get(q[0]) || q; let d = q[3] - p[3]; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-    return { id: q[0], x: p[1] + (q[1] - p[1]) * al, y: p[2] + (q[2] - p[2]) * al, ang: p[3] + d * al, hp: q[4], max: q[5], tipo: q[6], mot: q[7], vf: q[8], vira: q[9], morto: !!q[10], team: q[11], gas: q[12], tanque: q[13], abastecendo: !!q[14], casa: q[15], desm: q[16] || 0, desmTime: q[17] }; });
+  const usaTm = a.tm != null && b.tm != null;
+  const dtSnap = Math.max(1e-3, usaTm ? Math.abs(b.tm - a.tm) : (Math.abs(b.rt - a.rt) / 1000));
+  return b.V.map(q => {
+    const p = pa.get(q[0]) || q;
+    let d = q[3] - p[3]; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    let x = p[1] + (q[1] - p[1]) * al, y = p[2] + (q[2] - p[2]) * al;
+    if (extrap > 0 && dtSnap > 0) { x += ((q[1] - p[1]) / dtSnap) * extrap; y += ((q[2] - p[2]) / dtSnap) * extrap; }
+    const z0 = p[18] || 0, z1 = q[18] || 0, vz1 = q[19] || 0;
+    return { id: q[0], x, y, ang: p[3] + d * al, hp: q[4], max: q[5], tipo: q[6], mot: q[7], vf: q[8], vira: q[9], morto: !!q[10], team: q[11], gas: q[12], tanque: q[13], abastecendo: !!q[14], casa: q[15], desm: q[16] || 0, desmTime: q[17], z: z0 + (z1 - z0) * al, vz: vz1, chao: z1 <= 1 };
+  });
 };
 
-// ---------------- efeitos de interface ----------------
-function aviso(txt, big, alerta) {
-  const d = document.createElement('div'); d.textContent = txt; if (big) d.className = 'big'; if (alerta) d.className = 'big alerta';
-  const box = $('#msgs'); box.appendChild(d); while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 450); }, big ? 4800 : 2800);
+// ---------------- efeitos de interface (avisos estilo shooter) ----------------
+const AVISO_ICO = { info: 'ℹ️', ok: '✓', warn: '!', danger: '⚠', event: '★' };
+function partirAviso(txt) {
+  const s = String(txt || '').trim();
+  const m = s.match(/^([\p{Extended_Pictographic}\uFE0F\u200D]{1,4})\s*(.+)$/u);
+  const icon = m ? m[1] : '';
+  let rest = m ? m[2] : s;
+  // "TÍTULO! resto" ou "TÍTULO: resto"
+  const p = rest.match(/^([^:!?\n]{2,32})([:!?])\s+(.+)$/);
+  if (p) return { icon, titulo: p[1].trim(), txt: p[3].trim() };
+  const p2 = rest.match(/^(.{2,28}?)\s*·\s+(.+)$/);
+  if (p2) return { icon, titulo: p2[1].trim(), txt: p2[2].trim() };
+  return { icon, titulo: '', txt: rest };
+}
+function tipoAviso(txt, big, alerta, tipo) {
+  if (tipo) return tipo;
+  if (alerta) return 'danger';
+  const t = String(txt || '').toLowerCase();
+  if (/sem gasolina|travou|alerta|perigo|caiu a conexão|desligada/.test(t)) return 'danger';
+  if (/reserva|acabando|combustível|reconect/.test(t)) return 'warn';
+  if (/eliminou|derrubou|rendeu|abastecido|copiado|nível/.test(t)) return 'ok';
+  if (/cofre|territór|evento|meta|domin/.test(t) || big) return 'event';
+  return 'info';
+}
+function aviso(txt, big, alerta, tipo) {
+  // compat: aviso(txt), aviso(txt, true, true), aviso(txt, false, false, 'ok'), aviso(txt, { tipo, big, titulo })
+  let opts = {};
+  if (big && typeof big === 'object') { opts = big; big = !!opts.big; alerta = !!opts.alerta; tipo = opts.tipo || tipo; }
+  else if (typeof big === 'string') { tipo = big; big = !!opts.big; }
+  const kind = tipoAviso(txt, big, alerta, tipo);
+  const { icon, titulo, txt: corpo } = partirAviso(opts.titulo ? `${opts.icon || ''} ${opts.titulo}: ${txt}` : txt);
+  const title = opts.titulo || titulo;
+  const body = opts.txt || corpo || String(txt || '');
+  const box = $('#msgs'); if (!box) return;
+  // evita spam: se o último aviso for igual, só reinicia a barra
+  const ultimo = box.lastElementChild;
+  if (ultimo && ultimo.dataset.key === body && !opts.force) {
+    ultimo.classList.remove('sai');
+    const bar = ultimo.querySelector('.aviso__bar');
+    if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
+    clearTimeout(+ultimo.dataset.tid); clearTimeout(+ultimo.dataset.tid2);
+    const dur = +(ultimo.dataset.dur || 2800);
+    ultimo.dataset.tid = setTimeout(() => { ultimo.classList.add('sai'); ultimo.dataset.tid2 = setTimeout(() => ultimo.remove(), 360); }, dur);
+    return;
+  }
+  const d = document.createElement('div');
+  const ehBig = !!(big || opts.big || alerta || kind === 'danger');
+  const dur = opts.dur || (alerta || kind === 'danger' ? 5200 : ehBig || kind === 'event' ? 4000 : 2600);
+  d.className = `aviso aviso--${kind}${ehBig || kind === 'event' ? ' aviso--big' : ''}${kind === 'danger' ? ' aviso--pulse' : ''}`;
+  d.dataset.key = body; d.dataset.dur = dur;
+  d.innerHTML = `<div class="aviso__icon">${icon || AVISO_ICO[kind] || '•'}</div><div class="aviso__body">${title ? `<b class="aviso__titulo">${esc(title)}</b>` : ''}<span class="aviso__txt">${esc(body)}</span></div><i class="aviso__bar" style="animation-duration:${dur}ms"></i>`;
+  box.appendChild(d);
+  while (box.children.length > 3) { const old = box.firstChild; old.classList.add('sai'); setTimeout(() => old.remove(), 280); }
+  d.dataset.tid = setTimeout(() => { d.classList.add('sai'); d.dataset.tid2 = setTimeout(() => d.remove(), 360); }, dur);
 }
 J.aviso = aviso;
 function volumeEm(x, y) { const d = Math.hypot(x - J.meuPos.x, y - J.meuPos.y); return Math.max(0, 1 - d / 1800) ** 1.6; }
@@ -175,7 +283,7 @@ function processarFx(f, me) {
     case 'tiro': if (f.id === J.meuId) som('tiro_' + f.w, 1); else if (window.AU) AU.somEm('tiro_' + f.w, f.x, f.y, f.z); break;
     // torreta remota
     case 'tiroT': if (window.AU) { if (J.eu && J.eu.torre === f.id) som('tiro_torreta', 0.9); else AU.somEm('tiro_torreta', f.x, f.y, f.z); } break;
-    case 'trava': if (window.AU) AU.somEm('travaBip', f.x, f.y, 50, 1.3); if (f.alvo === J.meuId) aviso('🎯 Uma torreta inimiga travou em você!', false, true); break;
+    case 'trava': if (window.AU) AU.somEm('travaBip', f.x, f.y, 50, 1.3); if (f.alvo === J.meuId) aviso('🎯 TRAVADO! Uma torreta inimiga mirando em você', true, true); break;
     case 'torretaMonta': if (window.AU) AU.somEm('montaTorreta', f.x, f.y, 30, 1); break;
     case 'torretaFim': if (window.AU) AU.somEm(f.boom ? 'torretaQuebra' : 'torretaDesliga', f.x, f.y, f.z, 1.2); break;
     case 'tablet': if (f.id === J.meuId) som('tablet', 1); break;
@@ -191,8 +299,8 @@ function processarFx(f, me) {
       break;
     case 'caiu': case 'rendeu': {
       const ic = f.k === 'caiu' ? '🩸' : '🔗', txt = f.k === 'caiu' ? 'derrubou' : 'rendeu';
-      J.feed.unshift({ html: `<span class="${f.ta ? 'b' : 'a'}">${esc(f.a || '?')}</span> ${ic} <small>${txt}</small> <span class="${f.tb ? 'b' : 'a'}">${esc(f.b)}</span>`, t: performance.now() }); J.feed = J.feed.slice(0, 6); desenharFeed();
-      if (f.ida === J.meuId) { som('kill', 1); aviso(f.k === 'caiu' ? `Você derrubou ${f.b}! Segure E perto dele para RENDER ou atire para finalizar` : `Você rendeu ${f.b}`); }
+      J.feed.unshift({ html: `<span class="${f.ta ? 'b' : 'a'}">${esc(f.a || '?')}</span><span class="ic">${ic}</span><small>${txt}</small><span class="${f.tb ? 'b' : 'a'}">${esc(f.b)}</span>`, t: performance.now() }); J.feed = J.feed.slice(0, 5); desenharFeed();
+      if (f.ida === J.meuId) { som('kill', 1); aviso(f.k === 'caiu' ? `🩸 DERRUBOU ${f.b} · Segure E para render ou finalize` : `🔗 Você rendeu ${f.b}`, true, false, 'ok'); }
       if (f.idb === J.meuId) { som('morte', 1); J.mortoPor = f.a || ''; }
       break;
     }
@@ -200,9 +308,9 @@ function processarFx(f, me) {
     case 'splash': AU.somEm('splash', f.x, f.y, 5, f.grande ? 1.4 : 1); break;
     case 'grade': AU.somEm('bauAbre', f.x, f.y, 40, 1.2); break;
     case 'kill': {
-      const lin = f.a ? `<span class="${f.ta ? 'b' : 'a'}">${esc(f.a)}</span> ${f.hs ? '🎯' : ''}${iconeMorte(f.w)} <span class="${f.tb ? 'b' : 'a'}">${esc(f.b)}</span>` : `${iconeMorte(f.w)} <span class="${f.tb ? 'b' : 'a'}">${esc(f.b)}</span>`;
-      J.feed.unshift({ html: lin, t: performance.now() }); J.feed = J.feed.slice(0, 6); desenharFeed();
-      if (f.ida === J.meuId) { som('kill', 1); aviso(`Você eliminou ${f.b}${f.hs ? ' (na cabeça!)' : ''}`); }
+      const lin = f.a ? `<span class="${f.ta ? 'b' : 'a'}">${esc(f.a)}</span><span class="ic">${f.hs ? '🎯' : ''}${iconeMorte(f.w)}</span><span class="${f.tb ? 'b' : 'a'}">${esc(f.b)}</span>` : `<span class="ic">${iconeMorte(f.w)}</span><span class="${f.tb ? 'b' : 'a'}">${esc(f.b)}</span>`;
+      J.feed.unshift({ html: lin, t: performance.now() }); J.feed = J.feed.slice(0, 5); desenharFeed();
+      if (f.ida === J.meuId) { som('kill', 1); aviso(f.hs ? `🎯 HEADSHOT · ${f.b}` : `✓ Você eliminou ${f.b}`, false, false, 'ok'); }
       if (f.idb === J.meuId) { som('morte', 1); J.mortoPor = f.a || ''; }
       break;
     }
@@ -214,7 +322,7 @@ function processarFx(f, me) {
     case 'buzina': AU.somEm('buzina', f.x, f.y, 30); break;
     case 'porta': AU.somEm('porta', f.x, f.y, 30); break;
     case 'vidro': AU.somEm('vidro', f.x, f.y, f.z, 0.7); break;
-    case 'renda': if (f.team === meuTime) aviso(`💵 ${f.nome}: +${din(f.v)} no cofre`); break;
+    case 'renda': if (f.team === meuTime) aviso(`💵 ${f.nome}: +${din(f.v)} no cofre`, false, false, 'event'); break;
     case 'reparo': AU.somEm('reparo', f.x, f.y); break;
     case 'abastece': AU.somEm('abastece', f.x, f.y); break;
     case 'placa': if (f.id === J.meuId) som('kit', 0.7); break;
@@ -222,20 +330,24 @@ function processarFx(f, me) {
     case 'fumaca': AU.somEm('fumacaSai', f.x, f.y, 10, 1); break;
     case 'gas':
       if (f.id !== J.meuId) break;
-      if (f.nivel === 2) { aviso('⛽ Combustível acabando! Procure o Posto ou um galão', true); som('alertaGas', 0.8); }
-      else if (f.nivel === 1) { aviso('⛽ RESERVA! O carro vai parar logo', true, true); som('alertaGas', 1); }
-      else if (f.nivel === 0) { aviso('⛽ SEM GASOLINA! Desça e vá a pé (F) ou abasteça: Posto ⛽, garagem da base ou galão', true, true); som('motorMorre', 1); }
-      else if (f.nivel === 4) aviso('⛽ Tanque abastecido');
+      if (f.nivel === 2) { aviso('⛽ COMBUSTÍVEL BAIXO · Posto Guilhon ou galão', true, false, 'warn'); som('alertaGas', 0.8); }
+      else if (f.nivel === 1) { aviso('⛽ RESERVA · O carro vai parar logo', true, true); som('alertaGas', 1); }
+      else if (f.nivel === 0) { aviso('⛽ SEM GASOLINA · F para descer · Posto Guilhon / garagem / galão', true, true); som('motorMorre', 1); }
+      else if (f.nivel === 4) aviso('⛽ Tanque abastecido', false, false, 'ok');
       break;
     case 'joga': AU.som('granada', f.id === J.meuId ? 1 : 0); break;
   }
 }
 function iconeMorte(w) { return { torreta: '🛰️', carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
 function desenharFeed() {
-  const agora = performance.now(); J.feed = J.feed.filter(f => agora - f.t < 7000);
-  $('#feed').innerHTML = J.feed.map(f => `<div>${f.html}</div>`).join('');
+  const agora = performance.now(), box = $('#feed'); if (!box) return;
+  J.feed = J.feed.filter(f => agora - f.t < 6500);
+  box.innerHTML = J.feed.map(f => {
+    const age = agora - f.t, sai = age > 5600 ? ' sai' : '';
+    return `<div class="kf${sai}">${f.html}</div>`;
+  }).join('');
 }
-setInterval(desenharFeed, 1000);
+setInterval(desenharFeed, 400);
 
 // ---------------- ícones dos itens (desenhados por código) ----------------
 const ICONES = {};
@@ -321,14 +433,16 @@ function som(nome, vol, extra) {
     case 'passo': ruido(380 + Math.random() * 260, 0.07, V * 0.35); break;
     case 'pulo': ruido(500, 0.1, V * 0.3); break;
     case 'pouso': ruido(300, 0.14, V * 0.5); break;
-    case 'recarga': tom(900, 0.04, V * 0.5, 'square'); setTimeout(() => tom(600, 0.05, V * 0.5, 'square'), 120); break;
+    case 'recarga': tom(900, 0.04, V * 0.5, 'square'); break;
+    case 'recargaFase': if ((extra | 0) === 1) { ruido(1400, 0.07, V * 0.5, 'bandpass', 3); tom(720, 0.04, V * 0.4, 'square'); } else if ((extra | 0) === 2) { tom(600, 0.05, V * 0.55, 'square'); ruido(2200, 0.05, V * 0.4, 'highpass'); } break;
     case 'clique': tom(1500, 0.03, V * 0.4, 'square'); break;
     case 'batida': ruido(260, 0.45, V * 1.6); tom(70, 0.25, V, 'square', 40); break;
     case 'buzina': tom(410, 0.45, V * 0.7, 'square'); tom(520, 0.45, V * 0.5, 'square'); break;
     case 'porta': ruido(900, 0.08, V * 0.6); setTimeout(() => ruido(500, 0.12, V * 0.6), 90); break;
     case 'vidro': ruido(5200, 0.25, V, 'highpass'); tom(3200, 0.08, V * 0.3, 'triangle'); break;
     case 'reparo': for (let i = 0; i < 3; i++) setTimeout(() => ruido(1800, 0.06, V * 0.6, 'bandpass', 4), i * 110); break;
-    case 'item': tom(700, 0.05, V * 0.5, 'triangle'); break;
+    case 'item': tom(520, 0.03, V * 0.25, 'sine', 380); setTimeout(() => tom(980, 0.05, V * 0.4, 'triangle'), 20); setTimeout(() => tom(1480, 0.07, V * 0.28, 'sine'), 45); break;
+    case 'troca': ruido(700, 0.07, V * 0.35, 'bandpass', 2); tom(220, 0.05, V * 0.28, 'triangle', 160); setTimeout(() => ruido(2800, 0.04, V * 0.18, 'highpass'), 40); break;
   }
 }
 J.som = som;
@@ -502,12 +616,36 @@ J.atualizarHUD = function (dt, me, info) {
   // mira dinâmica
   const ab = info.abertura;
   const mira = $('#mira'); mira.style.display = info.mostrarMira ? 'block' : 'none';
-  mira.className = (J.cfg.retic || 'ff') + (info.naMira ? ' alvo' : ''); const an = mira.children[5], ra = Math.round(ab * 1.6 + 12); an.style.width = an.style.height = ra * 2 + 'px'; an.style.left = an.style.top = -ra + 'px';
+  const recando = !!(eu.rec > 0);
+  mira.className = (J.cfg.retic || 'ff') + (info.naMira ? ' alvo' : '') + (recando ? ' recarregando' : '');
+  const an = mira.querySelector('.anel'), ra = Math.round(ab * 1.6 + 12); if (an) { an.style.width = an.style.height = ra * 2 + 'px'; an.style.left = an.style.top = -ra + 'px'; }
+  // arco de progresso da recarga (0→100%)
+  {
+    const circ = mira.querySelector('.recArco circle');
+    if (circ) {
+      if (recando) {
+        if (!J._recTot || eu.rec > (J._recRest || 0) + 0.05) {
+          const s = J.inv[J.sel], st = s && S.ARMAS[s.id] ? S.statsArma(s.id, s.r) : null;
+          J._recTot = Math.max(eu.rec, st ? st.rec : eu.rec);
+        }
+        J._recRest = eu.rec;
+        const k = Math.max(0, Math.min(1, 1 - eu.rec / Math.max(0.05, J._recTot)));
+        const C = 2 * Math.PI * 20;
+        circ.style.strokeDasharray = C; circ.style.strokeDashoffset = String(C * (1 - k));
+        // áudio em camadas sincronizado ao progresso (1=encaixar, 2=ferrolho; 0=tirar no início)
+        const fase = k < 0.05 ? 0 : k < 0.55 ? 1 : 2;
+        if (J._recFase !== fase) {
+          const ant = J._recFase; J._recFase = fase;
+          if (fase === 0 || (ant >= 0 && fase > ant)) som('recargaFase', 0.85, fase);
+        }
+      } else { J._recTot = 0; J._recRest = 0; J._recFase = -1; circ.style.strokeDashoffset = '125.6'; }
+    }
+  }
   $('#fps').textContent = J.cfg.fps && info.fps ? Math.round(info.fps) + ' FPS' : '';
   mira.children[0].style.top = (-ab - 8) + 'px'; mira.children[1].style.top = ab + 'px'; mira.children[2].style.left = (-ab - 8) + 'px'; mira.children[3].style.left = ab + 'px';
   J.hit = Math.max(0, J.hit - dt * 4); const hm = $('#hitmarker'); hm.style.opacity = J.hit; hm.classList.toggle('hs', J.hitHs);
   // ação em andamento
-  const prog = me[12] >= 0 ? me[12] : eu.cura ? 1 - eu.cura[0] / eu.cura[1] : eu.rec ? -1 : -1;
+  const prog = me[12] >= 0 ? me[12] : eu.cura ? 1 - eu.cura[0] / eu.cura[1] : -1;
   $('#progresso').style.display = prog >= 0 ? 'block' : 'none'; if (prog >= 0) $('#progresso i').style.width = Math.min(100, prog * 100) + '%';
   const pr = $('#prompt'); pr.style.display = info.prompt ? 'block' : 'none'; if (info.prompt) pr.innerHTML = info.prompt;
   $('#modoObra').style.display = J.obra ? 'block' : 'none';
@@ -517,7 +655,7 @@ J.atualizarHUD = function (dt, me, info) {
   const tela = $('#morte'); tela.style.display = morto || est ? 'flex' : 'none'; tela.classList.toggle('leve', !!est);
   if (morto) { $('#morte h2').textContent = 'VOCÊ FOI ELIMINADO'; $('#morteTxt').textContent = J.mortoPor ? `Quem te pegou: ${J.mortoPor}` : ''; $('#morteVolta').textContent = `Voltando na base em ${Math.ceil(eu.renasce || 0)} s…`; $('#morte small').textContent = 'Sua mochila ficou numa bolsa onde você caiu.'; }
   else if (est === 'caido') { $('#morte h2').textContent = '🩸 VOCÊ FOI DERRUBADO'; $('#morteTxt').textContent = `${eu.porQuem ? 'Por ' + eu.porQuem + ' · ' : ''}sangrando: ${Math.max(0, eu.estT)} s`; $('#morteVolta').textContent = 'Arraste-se para um lugar seguro (W A S D). Um amigo pode te levantar segurando E.'; $('#morte small').textContent = 'Se o inimigo te render, ele leva metade da mochila e te prende na base dele.'; }
-  else if (est === 'preso') { $('#morte h2').textContent = '🔗 VOCÊ FOI RENDIDO'; $('#morteTxt').textContent = `Algemado. Sem inimigo por perto, você foge em ${Math.max(0, eu.estT)} s`; $('#morteVolta').textContent = 'Seus amigos podem tirar as algemas segurando E perto de você.'; $('#morte small').textContent = `Se chegar na base deles, você vai para a cela por ${(J.sala && J.sala.cfg.prisao) || 5} minutos.`; }
+  else if (est === 'preso') { $('#morte h2').textContent = '🔗 VOCÊ FOI RENDIDO'; $('#morteTxt').textContent = `Algemado / no ombro do inimigo. Sem inimigo por perto, você foge em ${Math.max(0, eu.estT)} s`; $('#morteVolta').textContent = 'Seus amigos podem tirar as algemas segurando E perto de você.'; $('#morte small').textContent = `Se chegar na base deles, você vai para a cela por ${(J.sala && J.sala.cfg.prisao) || 5} minutos.`; }
   else if (est === 'cela') { $('#morte h2').textContent = '⛓️ PRESO NA CELA INIMIGA'; $('#morteTxt').textContent = `Falta ${mmss(Math.max(0, eu.estT))} para sair`; $('#morteVolta').textContent = 'Seus amigos podem invadir a base e abrir a grade (segurando E).'; $('#morte small').textContent = ''; }
   $('#cliqueJogar').style.display = !J.travado && !J.invAberto && !morto && !J.mapaAberto ? 'block' : 'none';
   if (J.placarAberto && pesado) desenharPlacar(me);

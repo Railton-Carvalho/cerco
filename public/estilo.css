@@ -93,17 +93,51 @@ kbd{background:#0e131b;border:1px solid var(--borda);border-bottom-width:3px;bor
 .terr.disp{animation:pisca .5s infinite alternate}
 @keyframes pisca{to{background:rgba(250,204,21,.6)}}
 #minimapa{position:absolute;top:10px;right:10px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.4)}
-#feed{position:absolute;top:180px;right:12px;width:320px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:13px}
-#feed div{background:rgba(8,12,18,.7);border-radius:8px;padding:4px 10px}
-#feed .a{color:#93c5fd}#feed .b{color:#fca5a5}
-#msgs{position:absolute;top:96px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:90vw}
-#msgs div{background:rgba(8,12,18,.78);border-radius:10px;padding:6px 16px;font-size:15px;transition:opacity .4s}
-#msgs div.big{font-size:19px;border:1px solid rgba(250,204,21,.4);color:#fef3c7}
-#msgs div.alerta{background:rgba(127,29,29,.85);color:#fff;border-color:#f87171}
+#feed{position:absolute;top:168px;right:14px;width:min(340px,46vw);display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:13px;pointer-events:none;z-index:4}
+#feed .kf{display:flex;align-items:center;gap:8px;max-width:100%;padding:6px 11px 6px 10px;border-radius:4px;background:linear-gradient(90deg,rgba(6,10,16,.55),rgba(8,12,18,.82));border-left:3px solid rgba(255,255,255,.18);box-shadow:0 6px 18px rgba(0,0,0,.28);backdrop-filter:blur(6px);animation:kfIn .22s ease-out;opacity:.95}
+#feed .kf.sai{animation:kfOut .28s ease-in forwards}
+#feed .a{color:#93c5fd;font-weight:700}#feed .b{color:#fca5a5;font-weight:700}
+#feed .kf small{color:rgba(232,237,243,.55);font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+#feed .kf .ic{font-size:14px;line-height:1;filter:drop-shadow(0 1px 1px #000)}
+@keyframes kfIn{from{opacity:0;transform:translateX(14px)}to{opacity:.95;transform:none}}
+@keyframes kfOut{to{opacity:0;transform:translateX(18px)}}
+
+/* avisos de partida — estilo banner de shooter (centro-topo) */
+#msgs{position:absolute;top:88px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:min(520px,92vw);pointer-events:none;z-index:5}
+.aviso{position:relative;display:flex;align-items:center;gap:12px;width:100%;max-width:480px;padding:10px 16px 12px;border-radius:6px;background:rgba(8,12,18,.88);border:1px solid rgba(255,255,255,.08);box-shadow:0 10px 28px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04);backdrop-filter:blur(8px);overflow:hidden;animation:avisoIn .28s cubic-bezier(.2,.8,.2,1);opacity:1;transition:opacity .35s,transform .35s}
+.aviso.sai{opacity:0;transform:translateY(-8px) scale(.98)}
+.aviso__icon{flex:0 0 auto;width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:18px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.aviso__body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.aviso__titulo{font-size:13px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;line-height:1.15}
+.aviso__txt{font-size:14px;font-weight:600;line-height:1.25;color:rgba(232,237,243,.92)}
+.aviso__bar{position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left center;background:currentColor;opacity:.55;animation:avisoBar linear forwards}
+.aviso--info{color:#93c5fd;border-color:rgba(59,130,246,.28)}
+.aviso--info .aviso__icon{background:rgba(59,130,246,.15)}
+.aviso--ok{color:#86efac;border-color:rgba(34,197,94,.3)}
+.aviso--ok .aviso__icon{background:rgba(34,197,94,.15)}
+.aviso--warn{color:#fde68a;border-color:rgba(250,204,21,.35)}
+.aviso--warn .aviso__icon{background:rgba(250,204,21,.12)}
+.aviso--warn .aviso__titulo{color:#fef3c7}
+.aviso--danger{color:#fecaca;border-color:rgba(248,113,113,.45);background:rgba(80,16,16,.9)}
+.aviso--danger .aviso__icon{background:rgba(239,68,68,.22)}
+.aviso--danger .aviso__titulo{color:#fff}
+.aviso--event{color:#fde68a;border-color:rgba(250,204,21,.4);background:linear-gradient(180deg,rgba(40,32,10,.92),rgba(12,14,20,.9))}
+.aviso--event .aviso__icon{background:rgba(250,204,21,.14)}
+.aviso--event .aviso__titulo{color:#facc15}
+.aviso--big{padding:12px 18px 14px}
+.aviso--big .aviso__titulo{font-size:15px;letter-spacing:1.6px}
+.aviso--big .aviso__txt{font-size:15px}
+.aviso--pulse{animation:avisoIn .28s cubic-bezier(.2,.8,.2,1),avisoPulse 1.1s ease-in-out 2}
+@keyframes avisoIn{from{opacity:0;transform:translateY(-12px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes avisoBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes avisoPulse{0%,100%{box-shadow:0 10px 28px rgba(0,0,0,.45)}50%{box-shadow:0 10px 28px rgba(239,68,68,.35),0 0 0 1px rgba(248,113,113,.35)}}
 #mira{position:absolute;left:50%;top:50%;width:0;height:0}
 #mira i{position:absolute;background:#fff;box-shadow:0 0 2px #000;border-radius:1px}
 #mira .t,#mira .b{width:2px;height:8px;left:-1px}#mira .l,#mira .r{height:2px;width:8px;top:-1px}
 #mira .p{width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%}
+#mira .recArco{position:absolute;left:-24px;top:-24px;width:48px;height:48px;pointer-events:none;opacity:0;transform:rotate(-90deg);overflow:visible}
+#mira .recArco circle{fill:none;stroke:rgba(255,255,255,.75);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:125.6;stroke-dashoffset:125.6;filter:drop-shadow(0 0 1px #000)}
+#mira.recarregando .recArco{opacity:1}
 #hitmarker{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;background:
  linear-gradient(45deg,transparent 46%,#fff 46%,#fff 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#fff 46%,#fff 54%,transparent 54%);
  -webkit-mask:radial-gradient(circle,transparent 5px,#000 6px);mask:radial-gradient(circle,transparent 5px,#000 6px)}
