@@ -23,28 +23,65 @@ S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, 
 
 // ---------------- itens ----------------
 // cat = categoria (munição própria); base = modelo 3D de partida; rajada = tiros por clique
+// m = metros (1 px = 3 cm). ideal = até onde dá 100% do dano; max = onde chega no dano mínimo (minPct);
+// depois do max fica no mínimo (as dozes zeram). alc = até onde a bala voa. hs = multiplicador de cabeça.
+// cad = segundos entre tiros (tiros/s = 1/cad). Referência: Free Fire, Fortnite, CS2, Battlefield.
+const M = m => Math.round(m / 0.03);
 S.ARMAS = {
-  pistola:      { nome: 'Pistola 9mm',          cat: 'pistola', base: 'pistola',  dmg: 24, cad: 0.24,  vel: 2600, pente: 12,  rec: 1.3, disp: 0.022, alc: 1000, balas: 1, mun: 'leve',       coice: 0.035, auto: false },
-  revolver:     { nome: 'Revólver .357',        cat: 'pistola', base: 'revolver', dmg: 46, cad: 0.55,  vel: 3000, pente: 6,   rec: 2.2, disp: 0.012, alc: 1200, balas: 1, mun: 'leve',       coice: 0.08,  auto: false },
-  pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 16, cad: 0.08,  vel: 2500, pente: 20,  rec: 1.5, disp: 0.045, alc: 800,  balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
-  smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 15, cad: 0.075, vel: 2600, pente: 30,  rec: 1.8, disp: 0.05,  alc: 900,  balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
-  smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 18, cad: 0.085, vel: 2800, pente: 35,  rec: 2.0, disp: 0.036, alc: 1050, balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
-  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 13, cad: 0.85,  vel: 2200, pente: 6,   rec: 2.4, disp: 0.11,  alc: 450,  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
-  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 10, cad: 0.3,   vel: 2200, pente: 8,   rec: 2.8, disp: 0.13,  alc: 380,  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
-  rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 27, cad: 0.115, vel: 3600, pente: 30,  rec: 2.2, disp: 0.03,  alc: 1500, balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
-  fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 31, cad: 0.36,  vel: 3900, pente: 30,  rec: 2.3, disp: 0.02,  alc: 1800, balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
-  sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 90, cad: 1.3,   vel: 6000, pente: 5,   rec: 2.8, disp: 0.002, alc: 3000, balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false },
-  sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 125, cad: 1.9,  vel: 7000, pente: 4,   rec: 3.4, disp: 0.002, alc: 3600, balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false },
-  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 23, cad: 0.09, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, alc: 1400, balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
-  dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 33, cad: 0.1,   vel: 3800, pente: 40,  rec: 1.9, disp: 0.024, alc: 1600, balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
+  pistola:      { nome: 'Pistola 9mm',          cat: 'pistola', base: 'pistola',  dmg: 22, cad: 1 / 4.5,  vel: 2600,  pente: 12,  rec: 1.3, disp: 0.022, ideal: 16,  max: 36,  minPct: 0.55, alc: M(200), balas: 1, mun: 'leve',       coice: 0.035, auto: false },
+  revolver:     { nome: 'Revólver .357',        cat: 'pistola', base: 'revolver', dmg: 45, cad: 1 / 1.8,  vel: 3000,  pente: 6,   rec: 2.2, disp: 0.012, ideal: 22,  max: 45,  minPct: 0.65, alc: M(200), balas: 1, mun: 'leve',       coice: 0.08,  auto: false, hs: 2.1 },
+  pistolaAuto:  { nome: 'Pistola Automática',   cat: 'pistola', base: 'pistola',  dmg: 15, cad: 1 / 11.5, vel: 2500,  pente: 20,  rec: 1.5, disp: 0.045, ideal: 12,  max: 28,  minPct: 0.45, alc: M(200), balas: 1, mun: 'leve',       coice: 0.02,  auto: true },
+  smg:          { nome: 'Submetralhadora',      cat: 'smg',     base: 'smg',      dmg: 15, cad: 1 / 12.8, vel: 2600,  pente: 30,  rec: 1.8, disp: 0.05,  ideal: 15,  max: 34,  minPct: 0.45, alc: M(200), balas: 1, mun: 'mun_smg',    coice: 0.016, auto: true },
+  smgTatica:    { nome: 'Submetralhadora Tática', cat: 'smg',   base: 'smg',      dmg: 17, cad: 1 / 11.5, vel: 2800,  pente: 35,  rec: 2.0, disp: 0.036, ideal: 20,  max: 40,  minPct: 0.50, alc: M(200), balas: 1, mun: 'mun_smg',    coice: 0.015, auto: true },
+  escopeta:     { nome: 'Doze de Bomba',        cat: 'doze',    base: 'escopeta', dmg: 12, cad: 1 / 1.1,  vel: 2200,  pente: 6,   rec: 2.4, disp: 0.11,  ideal: 7,   max: 15,  minPct: 0,    alc: M(15),  balas: 8, mun: 'cartucho',   coice: 0.09,  auto: false },
+  escopetaAuto: { nome: 'Doze Automática',      cat: 'doze',    base: 'escopeta', dmg: 9,  cad: 1 / 2.8,  vel: 2200,  pente: 8,   rec: 2.8, disp: 0.13,  ideal: 6,   max: 13,  minPct: 0,    alc: M(13),  balas: 8, mun: 'cartucho',   coice: 0.07,  auto: true },
+  rifle:        { nome: 'Fuzil de Assalto',     cat: 'fuzil',   base: 'rifle',    dmg: 26, cad: 1 / 8.5,  vel: 3600,  pente: 30,  rec: 2.2, disp: 0.03,  ideal: 42,  max: 85,  minPct: 0.75, alc: M(230), balas: 1, mun: 'pesada',     coice: 0.024, auto: true },
+  fuzilTatico:  { nome: 'Fuzil Tático (rajada)', cat: 'fuzil',  base: 'rifle',    dmg: 29, cad: 1 / 2.8,  vel: 3900,  pente: 30,  rec: 2.3, disp: 0.02,  ideal: 52,  max: 98,  minPct: 0.80, alc: M(230), balas: 1, mun: 'pesada',     coice: 0.02,  auto: false, rajada: 3, intervalo: 0.07 },
+  sniper:       { nome: 'Sniper de Ferrolho',   cat: 'sniper',  base: 'sniper',   dmg: 90, cad: 1 / 0.8,  vel: 0,     pente: 5,   rec: 2.8, disp: 0.002, ideal: 140, max: 260, minPct: 0.90, alc: M(300), balas: 1, mun: 'mun_sniper', coice: 0.12,  auto: false, hs: 2.0, quadril: 0.06 },
+  sniperPesada: { nome: 'Sniper Pesada',        cat: 'sniper',  base: 'sniper',   dmg: 115, cad: 1 / 0.5, vel: 0,     pente: 4,   rec: 3.4, disp: 0.002, ideal: 160, max: 280, minPct: 0.95, alc: M(320), balas: 1, mun: 'mun_sniper', coice: 0.16,  auto: false, hs: 2.0, quadril: 0.07 },
+  metralhadora: { nome: 'Metralhadora',         cat: 'metralhadora', base: 'rifle', dmg: 23, cad: 1 / 10.5, vel: 3400, pente: 100, rec: 5.0, disp: 0.055, ideal: 38,  max: 78,  minPct: 0.70, alc: M(230), balas: 1, mun: 'mun_mg',     coice: 0.02,  auto: true, pesada: true },
+  dourada:      { nome: 'Fuzil Dourado',        cat: 'fuzil',   base: 'rifle',    dmg: 36, cad: 1 / 9.5,  vel: 3800,  pente: 40,  rec: 1.9, disp: 0.024, ideal: 55,  max: 105, minPct: 0.80, alc: M(230), balas: 1, mun: 'pesada',     coice: 0.02,  auto: true, rarFixa: 4 },
 };
+// sniper: vel 0 = instantânea (o tiro percorre todo o alcance no mesmo passo do servidor, igual ao traçante)
+for (const a of Object.values(S.ARMAS)) if (!a.vel) a.vel = a.alc / S.DT;
+// dano pela distância (metros): 100% até o ideal, cai em linha reta até o mínimo no max; depois fica no mínimo
+// (dozes: os chumbos se espalham e não ferem mais depois do max)
+S.calcularDanoPorDistancia = function (arma, m) {
+  const a = typeof arma === 'string' ? S.ARMAS[arma] : arma; if (!a || a.ideal == null) return 1;
+  if (m <= a.ideal) return 1;
+  if (m >= a.max) return a.cat === 'doze' ? 0 : a.minPct;
+  return 1 - (1 - a.minPct) * (m - a.ideal) / (a.max - a.ideal);
+};
+// precisão por movimento e mira, por categoria: ads = mirando (sniper parada mirando é exata),
+// anda/corre/ar = penalidade andando, correndo e no ar
+S.DISP_CAT = {
+  sniper:       { ads: 0,    anda: 1.6,  corre: 2.2, ar: 2.2 },
+  fuzil:        { ads: 0.30, anda: 1.35, corre: 1.9, ar: 2.0 },
+  metralhadora: { ads: 0.40, anda: 1.4,  corre: 2.0, ar: 2.2 },
+  smg:          { ads: 0.45, anda: 1.15, corre: 1.4, ar: 1.4 },
+  pistola:      { ads: 0.45, anda: 1.2,  corre: 1.5, ar: 1.6 },
+  doze:         { ads: 0.80, anda: 1.0,  corre: 1.1, ar: 1.2 },
+};
+// abertura da mira (radianos) de quem atira agora. p: { inp.ads, vx, vy, chao, agach, correndo, bloom, ultTiroT }
+S.dispersao = function (a, p, agora) {
+  const c = S.DISP_CAT[a.cat] || S.DISP_CAT.fuzil, vel = Math.hypot(p.vx || 0, p.vy || 0), ads = !!(p.inp && p.inp.ads);
+  const parado = vel < 40 && p.chao !== false;
+  if (a.cat === 'sniper' && ads && parado) return 0; // luneta parada: 100% no centro da cruz
+  let mov = 1;
+  if (p.chao === false) mov = c.ar; else if (p.correndo) mov = c.corre; else if (vel >= 40) mov = 1 + (c.anda - 1) * Math.min(1, vel / 200);
+  const base = a.cat === 'sniper' && !ads ? (a.quadril || 0.06) : a.disp * (ads ? c.ads : 1);
+  const descansado = agora - (p.ultTiroT ?? -9) > S.RAJADA.janela;
+  return base * mov * (p.agach ? 0.7 : 1) * (descansado ? 0.5 : 1) + (a.cat === 'sniper' ? 0 : (p.bloom || 0));
+};
+// margem do corpo para o acerto (px além do raio do boneco)
+S.MARGEM_HIT = { sniper: 5, padrao: 8 };
 // raridade: muda a cor e melhora a arma (dano, pente, precisão, recarga)
 S.RARIDADES = [
   { nome: 'Comum',    cor: '#9ca3af', m: 1 },
-  { nome: 'Incomum',  cor: '#22c55e', m: 1.07 },
-  { nome: 'Raro',     cor: '#3b82f6', m: 1.14 },
-  { nome: 'Épico',    cor: '#a855f7', m: 1.22 },
-  { nome: 'Lendário', cor: '#f59e0b', m: 1.32 },
+  { nome: 'Incomum',  cor: '#22c55e', m: 1.05 },
+  { nome: 'Raro',     cor: '#3b82f6', m: 1.10 },
+  { nome: 'Épico',    cor: '#a855f7', m: 1.15 },
+  { nome: 'Lendário', cor: '#f59e0b', m: 1.20 },
 ];
 S.rarDe = s => { if (!s) return 0; const a = S.ARMAS[s.id]; if (a && a.rarFixa != null) return a.rarFixa; return Math.max(0, Math.min(4, s.r | 0)); };
 const cacheStats = {};
@@ -53,7 +90,7 @@ S.statsArma = function (id, r) {
   const a = S.ARMAS[id]; if (!a) return null; r = a.rarFixa != null ? a.rarFixa : Math.max(0, Math.min(4, r | 0));
   const k = id + r; if (cacheStats[k]) return cacheStats[k];
   const m = S.RARIDADES[r].m;
-  return (cacheStats[k] = Object.assign({}, a, { r, dmg: a.dmg * m, pente: Math.round(a.pente * (1 + (m - 1) * 1.4)), disp: a.disp / m, coice: a.coice / m, rec: a.rec / Math.sqrt(m), alc: a.alc * (1 + (m - 1) * 0.5) }));
+  return (cacheStats[k] = Object.assign({}, a, { r, dmg: a.dmg * m, pente: Math.round(a.pente * (1 + (m - 1) * 1.4)), disp: a.disp / m, coice: a.coice / m, rec: a.rec / Math.sqrt(m) }));
 };
 // sorteia a raridade: sorte 0 = perto de casa (quase tudo comum), 1 = lugar perigoso (muito mais raro)
 S.sortearRaridade = function (sorte = 0) {
@@ -88,9 +125,11 @@ S.ITENS = {
   mochila:   { nome: 'Mochila', tipo: 'equip', pilha: 1, desc: 'Nível 1/2/3: +4/+8/+12 espaços para carregar. Vestir: clique direito.' },
   placa:     { nome: 'Placa de proteção', tipo: 'placa', pilha: 4, desc: 'Conserta o colete que você está vestindo (+50).' },
   adrenalina:{ nome: 'Adrenalina', tipo: 'adrenalina', pilha: 3, desc: 'Corre 25% mais rápido por 12 s e cura +20 aos poucos.' },
-  granada:   { nome: 'Granada', tipo: 'arremesso', pilha: 4, desc: 'Clique para jogar. Quica e explode em 3 s.' },
+  granada:   { nome: 'Granada', tipo: 'arremesso', pilha: 4, desc: 'Segure o clique para mirar (o arco mostra onde cai) e solte para jogar. Botão direito joga curto. Segurando, o pavio corre: solte antes de acabar!' },
   fumaca:    { nome: 'Granada de fumaça', tipo: 'arremesso', pilha: 4, desc: 'Cortina de fumaça por 15 s. Ninguém enxerga através dela.' },
-  c4:        { nome: 'C4', tipo: 'explosivo', pilha: 3, desc: 'Clique para armar no chão. Derruba paredes.' },
+  c4:        { nome: 'C4', tipo: 'explosivo', pilha: 3, desc: 'Clique: gruda no chão à frente. Botão direito: joga e gruda na 1ª parede, portão ou carro. Derruba paredes e arromba portões.' },
+  sensor:    { nome: 'Sensor de movimento', tipo: 'sensor', pilha: 4, desc: 'Clique para instalar na sua base. Avisa o time quando um inimigo passa correndo perto (agachado passa).' },
+  armadilha: { nome: 'Armadilha de choque', tipo: 'armadilha', pilha: 4, desc: 'Clique para instalar na sua base. Quem pisa fica lento e marcado no mapa por alguns segundos.' },
   material:  { nome: 'Material', tipo: 'recurso', pilha: 300, desc: 'Para construir (tecla B).' },
   reparo:    { nome: 'Kit de reparo', tipo: 'reparo', pilha: 3, desc: 'Conserta o carro perto de você (+300).' },
   galao:     { nome: 'Galão de gasolina', tipo: 'combustivel', pilha: 2, desc: 'Clique perto de um carro: +25 litros. Salva quem ficou sem gasolina no meio do caminho.' },
@@ -101,7 +140,7 @@ S.LOJA = [
   ['leve', 60, 60, 1], ['mun_smg', 60, 60, 1], ['cartucho', 16, 70, 1], ['pesada', 45, 100, 1], ['mun_sniper', 10, 100, 1], ['mun_mg', 100, 150, 1],
   ['bandagem', 3, 80, 1], ['kit', 1, 160, 1], ['placa', 2, 150, 2], ['adrenalina', 1, 200, 3],
   ['colete', 1, 320, 2, 1], ['colete', 1, 650, 6, 2], ['capacete', 1, 220, 2, 1], ['capacete', 1, 480, 6, 2], ['mochila', 1, 300, 2, 1], ['mochila', 1, 700, 5, 2],
-  ['granada', 1, 220, 3], ['fumaca', 1, 150, 2], ['c4', 1, 420, 4], ['material', 50, 120, 1], ['reparo', 1, 180, 1], ['galao', 1, 140, 1],
+  ['granada', 1, 220, 3], ['fumaca', 1, 150, 2], ['c4', 1, 420, 4], ['sensor', 2, 180, 2], ['armadilha', 2, 220, 3], ['material', 50, 120, 1], ['reparo', 1, 180, 1], ['galao', 1, 140, 1],
 ]; // [item, quantidade, preço, nível, raridade/nível do item]
 // proteção: o nível vem no campo r do item (1, 2 ou 3; item antigo sem r = nível 2)
 S.ARMADURA = {
@@ -114,17 +153,120 @@ S.ADREN = { tempo: 12, vel: 1.25, cura: 20 };
 S.FUMACA = { tempo: 15, raio: 150 };
 // granada: arremesso (servidor e o arco de mira da tela usam a mesma conta)
 // v = força (px/s), sobe = quanto o braço levanta acima da mira, g = gravidade, raio/dano da explosão, pavio (s)
-S.GRANADA = { v: 640, sobe: 0.3, g: 340, raio: 175, dano: 115, pavio: 2.6 };
-S.lancarGranada = (x, y, z, ang, pitch, vx, vy) => {
-  const G = S.GRANADA, pt = Math.max(-0.5, Math.min(1.2, pitch + G.sobe)), cp = Math.cos(pt);
-  return { x: x + Math.cos(ang) * 20, y: y + Math.sin(ang) * 20, z: z + 50, vx: cp * Math.cos(ang) * G.v + vx * 0.5, vy: cp * Math.sin(ang) * G.v + vy * 0.5, vz: Math.sin(pt) * G.v };
+// barreira tática (tecla B, estilo parede de gel): sobe na hora a 2,2 m na sua frente, de lado para a mira
+// dist (px) · custo de material · hp por bloco · cooldown (s) · largura em blocos · engenheiro paga metade e ganha +30% de vida
+S.BARREIRA = { dist: 73, custo: 15, hp: 220, cd: 0.6, larg: 3, tipo: 2, engCusto: 0.5, engHp: 1.3, ajuste: 17 };
+// blocos (índices do mapa) que a barreira ocupa: linha de 3 blocos atravessada na frente de quem planta.
+// lado/recuo (px) deslocam um pouco quando o lugar exato está ocupado.
+S.tilesBarreira = function (x, y, ang, lado = 0, recuo = 0) {
+  const B = S.BARREIRA, c = Math.cos(ang), s = Math.sin(ang), d = B.dist - recuo;
+  const cx = x + c * d - s * lado, cy = y + s * d + c * lado, T = S.TILE;
+  const tx = Math.floor(cx / T), ty = Math.floor(cy / T), r = (B.larg - 1) / 2, out = [];
+  // olhando mais para os lados (x) a barreira fica em pé no eixo y, e vice-versa: sem buracos na diagonal
+  for (let k = -r; k <= r; k++) { const ax = Math.abs(c) >= Math.abs(s) ? tx : tx + k, ay = Math.abs(c) >= Math.abs(s) ? ty + k : ty; if (ax >= 1 && ay >= 1 && ax < S.W - 1 && ay < S.H - 1) out.push(ay * S.W + ax); }
+  return out;
 };
+// rajada: os 3 primeiros tiros seguidos saem fechados; do 4º em diante a mira abre aos poucos.
+// janela = intervalo máximo entre tiros para contar como a mesma rajada; recupera = tempo para a mira fechar ao soltar
+S.RAJADA = { livres: 3, janela: 0.3, recupera: 0.18, bloomMax: 0.03 };
+S.GRANADA = { v: 640, sobe: 0.3, g: 340, raio: 175, dano: 115, pavio: 2.6,
+  curto: { v: 310, sobe: 0.15 },          // botão direito: joga por baixo, cai perto (~12 m)
+  restParede: 0.42, restChao: 0.32,       // quanto volta no quique (parede/concreto e chão)
+  atritoParede: 0.8, atritoChao: 0.7,     // quanto perde de velocidade de lado ao bater
+  arrasto: 0.12,                          // freio do ar por segundo (leve)
+  rolar: 0.86,                            // freio rolando no chão, por passo
+  preparo: 0.4,                           // segurando a granada de fragmentação: depois disso o pavio começa a correr
+  c4v: 380 };                             // C4 jogada: curta, gruda no que bater
+// saída da mão: altura do ombro (50 px), 20 px à frente, na direção da mira. modo: '' longo, 'curto', 'c4'
+S.lancarGranada = (x, y, z, ang, pitch, vx, vy, modo) => {
+  const G = S.GRANADA, v = modo === 'curto' ? G.curto.v : modo === 'c4' ? G.c4v : G.v, sobe = modo === 'curto' ? G.curto.sobe : G.sobe;
+  const pt = Math.max(-0.5, Math.min(1.2, pitch + sobe)), cp = Math.cos(pt);
+  return { x: x + Math.cos(ang) * 20, y: y + Math.sin(ang) * 20, z: z + 50, vx: cp * Math.cos(ang) * v + (vx || 0) * 0.5, vy: cp * Math.sin(ang) * v + (vy || 0) * 0.5, vz: Math.sin(pt) * v, quiques: 0 };
+};
+// a granada bate em algo sólido neste ponto (gz = altura acima do terreno)? Árvore: só o tronco; janela: passa pelo vão
+S.granadaBate = function (m, x, y, gz) {
+  const T = S.TILE, tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= S.W || ty >= S.H) return true;
+  const i = ty * S.W + tx, s = m.solid[i], an = m.andar ? m.andar[i] : 0;
+  if (s === 6) return gz < S.ALT[6] && (x - tx * T - T / 2) ** 2 + (y - ty * T - T / 2) ** 2 < (S.TRONCO + 3) ** 2;
+  if (an === 3 && gz > S.LAJE) return true;
+  if (!s || s === 7 || s === 8) return false;
+  const al = an === 4 ? 2 : 1, gj = al === 2 && gz >= S.LAJE ? gz - S.LAJE : gz;
+  if (s === 4) return gz < 30;
+  if (s === 2 || s === 3) return gz < S.ALT[2];
+  if (s === 5) return (gj < 33 || gj > 70) && gz < S.ALT[5] * al;
+  return gz < S.ALT[1] * al;
+};
+// um passo de física (o mesmo no servidor e no arco da tela). g: {x,y,z,vx,vy,vz,quiques,fumaca,c4,preso}
+// devolve '' / 'parede' / 'chao' (para o som do quique)
+S.passoGranada = function (m, g, dt) {
+  if (g.preso) return '';
+  const G = S.GRANADA;
+  g.vz -= G.g * dt; const ar = 1 - G.arrasto * dt; g.vx *= ar; g.vy *= ar;
+  const gz = g.z - S.alturaEm(m, g.x, g.y);
+  let ev = '';
+  const nx = g.x + g.vx * dt, ny = g.y + g.vy * dt;
+  if (S.granadaBate(m, nx, g.y, gz)) { if (g.c4) { g.preso = 1; g.vx = g.vy = g.vz = 0; return 'parede'; } if (Math.abs(g.vx) > 30) ev = 'parede'; g.vx *= -G.restParede; g.vy *= G.atritoParede; g.quiques++; } else g.x = nx;
+  if (S.granadaBate(m, g.x, ny, gz)) { if (g.c4) { g.preso = 1; g.vx = g.vy = g.vz = 0; return 'parede'; } if (Math.abs(g.vy) > 30) ev = 'parede'; g.vy *= -G.restParede; g.vx *= G.atritoParede; g.quiques++; } else g.y = ny;
+  g.z += g.vz * dt;
+  const ter = S.alturaEm(m, g.x, g.y), hg = ter + S.pisoEm(m, g.x, g.y, g.z - ter + 8);
+  if (g.z <= hg) {
+    g.z = hg;
+    if (g.c4) { g.preso = 1; g.vx = g.vy = g.vz = 0; return 'chao'; }
+    if (Math.abs(g.vz) > 40) { ev = ev || 'chao'; g.quiques++; }
+    g.vz = -g.vz * G.restChao; g.vx *= G.atritoChao; g.vy *= G.atritoChao;
+    if (g.fumaca && g.quiques >= 1) { g.vx *= 0.35; g.vy *= 0.35; } // fumaça para logo onde caiu
+    if (Math.abs(g.vz) < 25) { g.vz = 0; g.vx *= G.rolar; g.vy *= G.rolar; }
+  }
+  return ev;
+};
+// trajetória completa (pontos a cada passo do servidor). seg: 0 até a 1ª batida em parede, 1 depois
+S.simularTrajetoriaGranada = function (m, g0, tempoMax, dt) {
+  dt = dt || S.DT; const g = Object.assign({}, g0), pts = []; let seg = 0, parou = 0;
+  for (let t = 0; t < tempoMax; t += dt) {
+    const ev = S.passoGranada(m, g, dt);
+    if (ev === 'parede') seg = 1;
+    pts.push([g.x, g.y, g.z, seg]);
+    if (g.preso || (g.vz === 0 && Math.hypot(g.vx, g.vy) < 4)) { if (++parou > 2) break; }
+  }
+  return { pts, fim: { x: g.x, y: g.y, z: g.z } };
+};
+// ---------------- portões da base: abertos no começo; o time tranca/destranca com E (por dentro) ----------------
+// trancado = porta do time (o time passa, o inimigo não). Tem vida: tiro, granada e C4 arrombam. O cadeado
+// (bloco do meio) é o ponto fraco: dano em dobro. hp cresce com a melhoria "muro" (400 normal, até 800).
+S.PORTAO = { hp: 400, hpPorMuro: 200, cd: 6, fraco: 2, voltaQuebrado: 20 };
+// [nome, blocos relativos à base (x, y)] — o lado direito é o espelho
+S.PORTOES_REL = [
+  ['portão da garagem', [[17, 30], [17, 31], [17, 32], [17, 33]]],
+  ['portão dos fundos', [[2, 23], [2, 24], [2, 25]]],
+  ['porta leste de cima', [[17, 23], [17, 24]]],
+  ['porta leste de baixo', [[17, 39], [17, 40]]],
+  ['porta norte', [[9, 18], [10, 18]]],
+  ['porta sul', [[9, 45], [10, 45]]],
+];
+S.portoesDoTime = team => S.PORTOES_REL.map(([nome, rel], k) => {
+  const tiles = rel.map(([x, y]) => { const ax = S.BX + x; return (S.OY + y) * S.W + (team ? S.espelho(ax) : ax); });
+  const cx = tiles.reduce((a, i) => a + (i % S.W), 0) / tiles.length, cy = tiles.reduce((a, i) => a + ((i / S.W) | 0), 0) / tiles.length;
+  return { k, nome, team, tiles, x: (cx + 0.5) * S.TILE, y: (cy + 0.5) * S.TILE, fraco: tiles[(tiles.length - 1) >> 1] };
+});
+// ---------------- sensores e armadilhas leves (informação e atraso, não matam) ----------------
+// sensor: avisa o time quando um inimigo passa RÁPIDO perto (agachado/devagar passa); vida baixa, dá para atirar nele.
+// armadilha: choque que deixa o invasor lento e marcado no mapa por alguns segundos; some ao disparar.
+S.SENSOR = { raio: 150, velMin: 140, hp: 35, aviso: 8, max: 6, marca: 5 };
+S.ARMADILHA = { raio: 34, lento: 2.5, fator: 0.45, marca: 4, max: 6 };
 S.CLASSES = {
-  atirador:   { nome: 'Atirador',   nivel: 1, icone: '🎯', desc: '+12% de dano e começa com mais munição' },
-  engenheiro: { nome: 'Engenheiro', nivel: 1, icone: '🔧', desc: 'Constrói pela metade do preço, paredes 50% mais fortes e conserta carro mais rápido' },
-  medico:     { nome: 'Médico',     nivel: 2, icone: '➕', desc: 'Cura mais rápido, regenera vida e cura aliados por perto' },
-  assaltante: { nome: 'Assaltante', nivel: 4, icone: '💰', desc: 'Rouba 2x mais rápido, carrega mais dinheiro e corre mais' },
+  atirador:   { nome: 'Vini Malvadeza',  nivel: 1, icone: '😈', desc: '+12% de dano e pente 20% maior em todas as armas' },
+  engenheiro: { nome: 'Engenheiro',      nivel: 1, icone: '🔧', desc: 'Constrói pela metade do preço, paredes 50% mais fortes e conserta carro mais rápido' },
+  medico:     { nome: 'Padre Curador',   nivel: 2, icone: '🙏', desc: 'Cura e usa kit médico bem mais rápido; cada cura dá +20 de vida aos aliados por perto' },
+  hacker:     { nome: 'Railtú Hacker',   nivel: 3, icone: '💻', desc: 'Inimigo que você acerta fica marcado no mapa do seu time por 10 s' },
+  assaltante: { nome: 'Nathã do Camino', nivel: 4, icone: '💰', desc: 'Rouba o cofre inimigo 2x mais rápido, carrega mais dinheiro e corre mais' },
+  blindado:   { nome: 'Mestre Raul',     nivel: 5, icone: '🛡️', desc: 'Colete e capacete gastam 40% menos: duram bem mais' },
+  silencioso: { nome: 'Diogo Lua',       nivel: 6, icone: '🌙', desc: 'Fuzis e snipers com silenciador: o tiro quase não faz barulho e não te mostra no mapa' },
 };
+// armas de longa distância (as que ganham silenciador com o Diogo Lua)
+S.LONGA = new Set(['fuzil', 'sniper']);
+S.silenciado = (cls, armaId) => cls === 'silencioso' && !!S.ARMAS[armaId] && S.LONGA.has(S.ARMAS[armaId].cat);
+// pente com o bônus de classe (Vini Malvadeza: +20%)
+S.penteDe = (a, cls) => cls === 'atirador' ? Math.round(a.pente * 1.2) : a.pente;
 S.CARROS = {
   sedan:  { nome: 'Sedã',     max: 620, vel: 800, acel: 470, assentos: 4, tanque: 60, consumo: 1 },
   suv:    { nome: 'SUV',      max: 900, vel: 700, acel: 400, assentos: 4, tanque: 70, consumo: 1.3 },
@@ -230,10 +372,11 @@ S.criarMapa = function () {
   // ---- prédios de loot dos dois lados (espelhados), cheios de caixas ----
   P(2, 19, 15, 26, S.CHAO.CASA, [[8, 26], [9, 26], [15, 22], [2, 23]], true);   // armazéns
   P(2, 37, 15, 44, S.CHAO.CASA, [[8, 37], [9, 37], [15, 40], [2, 41]], true);   // galpões
-  P(3, 11, 9, 16, S.CHAO.CASA, [[6, 16], [7, 16]], true);
-  P(11, 11, 18, 16, S.CHAO.CASA, [[14, 16], [15, 16], [18, 13]], true);
-  P(3, 47, 9, 52, S.CHAO.CASA, [[6, 47], [7, 47]], true);
-  P(11, 47, 18, 52, S.CHAO.CASA, [[14, 47], [15, 47], [18, 50]], true);
+  P(3, 12, 9, 16, S.CHAO.CASA, [[6, 16], [7, 16]], true);
+  P(11, 12, 18, 16, S.CHAO.CASA, [[14, 16], [15, 16], [18, 13]], true);
+  P(3, 47, 9, 51, S.CHAO.CASA, [[6, 47], [7, 47]], true);
+  P(11, 47, 18, 51, S.CHAO.CASA, [[14, 47], [15, 47], [18, 50]], true);
+  R(2, 11, 19, 11, S.CHAO.CALCADA); R(2, 52, 19, 52, S.CHAO.CALCADA); // calçada de 2 quadrados até a avenida
   P(29, 12, 35, 19, S.CHAO.CASA, [[32, 19], [33, 19], [29, 15]], true);
   parede(32, 15); parede(33, 15);
   P(29, 44, 35, 51, S.CHAO.CASA, [[32, 44], [33, 44], [29, 48]], true);
@@ -292,15 +435,15 @@ S.criarMapa = function () {
 S.LAJE = 120; // altura do piso de cima (px) = altura de um andar (3,6 m)
 // [prédio x0, y0, x1, y1] e [escada x0, y0, x1, y1, sobe para: 'x+','x-','y+','y-'] em coordenadas da cidade (o lado direito é o espelho)
 S.SOBRADOS = [
-  { r: [2, 19, 15, 26], e: [4, 20, 9, 21, 'x+'] },   // armazém
-  { r: [2, 37, 15, 44], e: [4, 42, 9, 43, 'x+'] },   // galpão
-  { r: [29, 12, 35, 19], e: [34, 13, 34, 18, 'y-'] },
-  { r: [29, 44, 35, 51], e: [34, 45, 34, 50, 'y+'] },
+  { r: [2, 19, 15, 26], e: [4, 20, 9, 22, 'x+'] },   // armazém
+  { r: [2, 37, 15, 44], e: [4, 41, 9, 43, 'x+'] },   // galpão
+  { r: [29, 12, 35, 19], e: [30, 16, 34, 17, 'x+'] },
+  { r: [29, 44, 35, 51], e: [30, 46, 34, 47, 'x+'] },
   // casas da cidade viraram sobrados também (escada de 2 quadrados encostada na parede sem porta)
-  { r: [3, 11, 9, 16], e: [4, 12, 7, 13, 'x+'] },
-  { r: [11, 11, 18, 16], e: [12, 12, 15, 13, 'x+'] },
-  { r: [3, 47, 9, 52], e: [4, 50, 7, 51, 'x+'] },
-  { r: [11, 47, 18, 52], e: [12, 50, 15, 51, 'x+'] },
+  { r: [3, 12, 9, 16], e: [4, 13, 7, 14, 'x+'] },
+  { r: [11, 12, 18, 16], e: [12, 13, 15, 14, 'x+'] },
+  { r: [3, 47, 9, 51], e: [4, 49, 7, 50, 'x+'] },
+  { r: [11, 47, 18, 51], e: [12, 49, 15, 50, 'x+'] },
 ];
 S.marcarSobrados = function (mapa) {
   const W = S.W, andar = new Uint8Array(W * S.H), esc = [], T = S.TILE;
@@ -360,7 +503,7 @@ S.TERRITORIOS = [
   Object.assign(C(S.DESM_L.cx, 45), { nome: 'Desmanche', icone: '🔧', r: 190, desc: '+$60 no cofre a cada 30 s e +20 de material' }),
 ];
 // casebres no campo (canto de cima à esquerda, em tiles absolutos; o lado direito é o espelho)
-S.CASEBRES = [[26, 13], [36, 84], [4, 60], [5, 5], [43, 12], [13, 82], [27, 90]];
+S.CASEBRES = [[26, 13], [36, 84], [17, 69], [3, 3], [40, 13], [16, 80], [22, 86]]; // nenhum em cima de estrada
 // áreas que ficam planas (bases e casebres), em tiles absolutos [x0, y0, x1, y1]
 S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- farm ----------------
@@ -407,7 +550,27 @@ S.CAIXAS = (() => {
   for (const [x, y] of [[4, 21], [7, 24], [11, 21], [13, 24], [4, 39], [7, 42], [11, 39], [13, 42]]) cid(x, y);
   return l;
 })();
-S.N_CAIXAS = 64; // quantas caixas sorteadas por partida (bem espalhadas)
+S.N_CAIXAS = 16; // caixas especiais por partida: só épicas (roxas) e lendárias (douradas), abrem com E
+S.CAIXA_LENDARIA = 0.3; // chance de uma caixa nascer lendária (o resto é épica)
+// loot no chão (estilo battle royale): espalhado pelo mapa todo e dentro das casas; chegue perto e aperte F
+// n = itens na partida · casa = parte dentro das casas · dist = distância mínima entre itens (px) · volta = segundos
+// para um item pego nascer de novo em outro lugar · raio = distância para pegar (px)
+S.LOOT_CHAO = { n: 260, casa: 0.5, dist: 110, volta: 45, raio: 60 };
+// sorteia um item de chão. sorte 0..1 (longe de casa, alto, fora da cidade = mais raro)
+S.sortearLootChao = function (sorte) {
+  const r = Math.random(), mun = { leve: 30, pesada: 30, cartucho: 10, mun_smg: 40, mun_sniper: 6, mun_mg: 50 };
+  if (r < 0.22) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada'), id = ids[Math.floor(Math.random() * ids.length)], rr = Math.min(3, S.sortearRaridade(sorte * 0.6)); const a = S.novaArma(id, rr); return { id, q: 1, r: a.r, p: a.p }; }
+  if (r < 0.48) { const k = Object.keys(mun)[Math.floor(Math.random() * 6)]; return { id: k, q: mun[k] }; }
+  if (r < 0.60) return { id: 'bandagem', q: 2 };
+  if (r < 0.65) return { id: 'kit', q: 1 };
+  if (r < 0.74) { const id = ['colete', 'capacete', 'mochila'][Math.floor(Math.random() * 3)]; return { id, q: 1, r: Math.random() < 0.25 + sorte * 0.3 ? 2 : 1 }; }
+  if (r < 0.79) return { id: 'granada', q: 1 };
+  if (r < 0.83) return { id: 'fumaca', q: 1 };
+  if (r < 0.89) return { id: 'placa', q: 1 };
+  if (r < 0.96) return { id: 'material', q: 20 + Math.floor(Math.random() * 16) };
+  if (r < 0.98) return { id: 'adrenalina', q: 1 };
+  return { id: Math.random() < 0.5 ? 'galao' : 'reparo', q: 1 };
+};
 S.SPAWNS = (mapa) => {
   const r = [[], []];
   for (let y = 19; y <= 44; y++) for (let x = 9; x <= 15; x++) {
@@ -421,11 +584,11 @@ S.SPAWNS = (mapa) => {
 // ---------------- estradas curvas, lago e morros ----------------
 const espX = p => p.map(([x, y]) => [S.W - x, y]);
 S.CURVAS = (() => {
-  const anel = { fechada: true, larg: 5, pts: [[24, 6], [40, 8.5], [56, 5], [80, 7], [104, 5], [120, 8.5], [136, 6], [148, 14], [151, 30], [149, 52], [151, 74], [148, 90], [136, 97.5], [120, 95], [104, 98], [80, 96.5], [56, 98], [40, 95], [24, 97.5], [12, 90], [9, 74], [11, 52], [9, 30], [12, 14]] };
+  const anel = { fechada: true, larg: 6, pts: [[24, 6], [40, 8.5], [56, 5], [80, 7], [104, 5], [120, 8.5], [136, 6], [148, 14], [151, 30], [151.5, 52], [151, 74], [148, 90], [136, 97.5], [120, 95], [104, 98], [80, 96.5], [56, 98], [40, 95], [24, 97.5], [12, 90], [9, 74], [8.5, 52], [9, 30], [12, 14]] };
   const lado = [
-    { larg: 5, pts: [[56.5, 26], [56, 20], [52, 14], [53, 9], [56, 6]] },
-    { larg: 4, pts: [[52, 78], [49, 83], [51.5, 88.5], [55, 88.5]] },
-    { larg: 4, pts: [[51.5, 88.5], [49.5, 93], [53, 97.5]] },
+    { larg: 6, pts: [[56.5, 26], [56, 20], [52, 14], [53, 9], [56, 6]] },
+    { larg: 5, pts: [[52, 78], [49, 83], [51.5, 88.5], [55, 88.5]] },
+    { larg: 5, pts: [[51.5, 88.5], [49.5, 93], [53, 97.5]] },
   ];
   return [anel, ...lado, ...lado.map(c => ({ larg: c.larg, pts: espX(c.pts) }))];
 })();

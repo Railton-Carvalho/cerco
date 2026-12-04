@@ -226,6 +226,7 @@ function acessorios(v, esq, b, team) {
   if (v.acessorio === 'bandanaRosto') add(geo('bandRostoR', () => new T3.SphereGeometry(1, 18, 10, -Math.PI * 0.6, Math.PI * 1.2, Math.PI * 0.5, Math.PI * 0.4)), mChap, 0, b.y.olho - 0.02, b.z.olho - 0.075, R * 0.92, R * 0.95, R * 1.0);
   if (v.acessorio === 'balaclava') add(geo('balaR', () => new T3.SphereGeometry(1, 22, 16)), mat('balaclava', { color: 0x141414, roughness: 0.95 }), 0, hy + b.cabeca * 0.45, cz - 0.01, R * 1.04, b.cabeca * 0.62, R * 1.12);
   if (v.acessorio === 'corrente') { const o = add(geo('correnteR', () => new T3.TorusGeometry(0.09, 0.008, 6, 24)), mat('ouro', { color: 0xd4a017, roughness: 0.25, metalness: 1 }), 0, b.y.neck - 0.05, 0.03); o.rotation.x = Math.PI / 2.4; }
+  try { mascaraCofre(v, add, b, hy, cz, R); } catch (e) { console.warn('máscara', e); }
   // capacete do jogo
   const capMil = add(geo('capMilR', () => new T3.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.55)), mat('capMil', { color: 0x44503c, roughness: 0.7 }), 0, topo - R * 0.6, cz - 0.005, R * 1.12, R * 1.0, R * 1.18);
   capMil.visible = false;
@@ -236,10 +237,90 @@ function acessorios(v, esq, b, team) {
   colete.scale.set(b.x.upper * 0.95, 0.42, 0.15); colete.position.set(0, b.y.pelvis + 0.36, 0.0); colete.castShadow = true; colete.visible = false; t.add(colete);
   const saco = new T3.Mesh(geo('sacoR', () => new T3.SphereGeometry(0.17, 16, 12)), mat('saco', { color: 0x7a5a2a, roughness: 0.95 })); saco.position.set(0, b.y.pelvis + 0.35, -0.22); saco.castShadow = true; saco.visible = false; t.add(saco);
   if (team >= 0) for (const s of [-1, 1]) { const ba = new T3.Mesh(geo('bracR', () => new T3.CylinderGeometry(0.058, 0.058, 0.05, 12)), mat('bracadeira' + team, { color: team ? 0xef4444 : 0x3b82f6, emissive: team ? 0x7f1d1d : 0x1e3a8a, emissiveIntensity: 0.6 })); ba.rotation.z = Math.PI / 2; ba.position.set(s * (b.x.upper + 0.12), b.y.ombro, -0.06); const hh = prender(esq, s > 0 ? 'upperarm_l' : 'upperarm_r', ba); }
+  try { mochilaCofre(v, t, b); } catch (e) { console.warn('mochila', e); }
   prender(esq, 'spine_02', t);
   return { capMil, chapeu, colete, saco };
 }
+// ---------- peças do Cofre: máscaras (rosto inteiro), mochilas nas costas e pintura das armas ----------
+// placa do rosto: pedaço de elipsoide virado para a frente (+z), da testa ao queixo
+const geoRosto = () => geo('rostoCofre', () => new T3.SphereGeometry(1, 24, 16, Math.PI * 0.5 - Math.PI * 0.36, Math.PI * 0.72, Math.PI * 0.2, Math.PI * 0.62));
+function mascaraCofre(v, add, b, hy, cz, R) {
+  const tipo = v.mascara; if (!tipo || tipo === 'nenhuma') return;
+  const cy = hy + b.cabeca * 0.45, sx = R * 1.1, sy = b.cabeca * 0.66, sz = R * 1.2, frente = cz + sz * 0.93;
+  const placa = m => { const o = add(geoRosto(), m, 0, cy, cz, sx, sy, sz); o.material.side = T3.DoubleSide; return o; };
+  const olhos = (m, w, h) => { for (const s of [-1, 1]) add(geo('olhoMasc', () => new T3.SphereGeometry(1, 12, 8)), m, 0.036 * s, b.y.olho, frente - 0.006, w, h, 0.012); };
+  const preto = mat('mascPreto', { color: 0x050505, roughness: 0.9 });
+  if (tipo === 'branca') {
+    placa(mat('mascBranca', { color: 0xf4f6f8, roughness: 0.55 }));
+    olhos(preto, 0.022, 0.012);
+    add(geo('bocaBranca', () => new T3.BoxGeometry(1, 1, 1)), preto, 0, b.y.olho - 0.075, frente - 0.014, 0.03, 0.004, 0.01);
+  } else if (tipo === 'bandana') {
+    const o = add(geo('rostoBaixo', () => new T3.SphereGeometry(1, 24, 10, Math.PI * 0.5 - Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.5, Math.PI * 0.34)), mat('mascBandana', M3.texTecido ? { map: M3.texTecido('#a11d1d'), roughness: 0.9, side: T3.DoubleSide } : { color: 0xa11d1d, roughness: 0.9, side: T3.DoubleSide }), 0, cy, cz, sx * 1.02, sy, sz * 1.02);
+    const n = add(geo('noBandana', () => new T3.ConeGeometry(1, 1, 8)), mat('mascBandana', {}), 0, b.y.olho - 0.1, cz - sz * 0.9, 0.03, 0.08, 0.02); n.rotation.x = Math.PI;
+  } else if (tipo === 'caveira') {
+    placa(mat('mascCaveira', { color: 0xeeeae0, roughness: 0.7 }));
+    olhos(preto, 0.026, 0.024);
+    add(geo('narizCav', () => new T3.ConeGeometry(1, 1, 3)), preto, 0, b.y.olho - 0.04, frente, 0.012, 0.022, 0.006).rotation.z = Math.PI;
+    for (let i = -3; i <= 3; i++) add(geo('denteCav', () => new T3.BoxGeometry(1, 1, 1)), preto, i * 0.012, b.y.olho - 0.078, frente - 0.012, 0.003, 0.02, 0.01);
+  } else if (tipo === 'gas') {
+    placa(mat('mascGas', { color: 0x2b2f33, roughness: 0.6, metalness: 0.2 }));
+    for (const s of [-1, 1]) { const l = add(geo('lenteGas', () => new T3.CylinderGeometry(1, 1, 1, 18)), mat('vidroGas', { color: 0x9bd3c8, roughness: 0.05, metalness: 0.5, emissive: 0x0b3b34, emissiveIntensity: 0.6 }), 0.037 * s, b.y.olho, frente + 0.004, 0.026, 0.012, 0.026); l.rotation.x = Math.PI / 2; }
+    const f = add(geo('filtroGas', () => new T3.CylinderGeometry(1, 1.1, 1, 18)), mat('filtroGas', { color: 0x4b5563, roughness: 0.45, metalness: 0.6 }), 0, b.y.olho - 0.075, frente + 0.02, 0.03, 0.05, 0.03); f.rotation.x = Math.PI / 2;
+  } else if (tipo === 'visor') {
+    placa(mat('mascVisor', { color: 0x0b0f17, roughness: 0.4, metalness: 0.3 }));
+    const faixa = add(geo('faixaVisor', () => new T3.TorusGeometry(1, 0.09, 6, 30, Math.PI * 0.62)), mat('neonVisor', { color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 2.2, toneMapped: false }), 0, b.y.olho, cz, sx * 1.02, sz * 1.03, 0.14);
+    faixa.rotation.x = Math.PI / 2; faixa.rotation.z = Math.PI * 0.19;
+  } else if (tipo === 'oni') {
+    placa(mat('mascOni', { color: 0xa11d1d, roughness: 0.45 }));
+    olhos(mat('olhoOni', { color: 0xfff1c1, emissive: 0xffd166, emissiveIntensity: 1.4 }), 0.024, 0.01);
+    for (const s of [-1, 1]) { const c = add(geo('chifre', () => new T3.ConeGeometry(1, 1, 10)), mat('chifreOni', { color: 0xf5f0e6, roughness: 0.5 }), 0.05 * s, cy + sy * 0.78, cz + sz * 0.45, 0.016, 0.06, 0.016); c.rotation.z = -s * 0.35; }
+    for (const s of [-1, 1]) add(geo('presa', () => new T3.ConeGeometry(1, 1, 6)), mat('chifreOni', {}), 0.022 * s, b.y.olho - 0.07, frente - 0.006, 0.007, 0.022, 0.007).rotation.z = Math.PI;
+  } else if (tipo === 'dourada') {
+    placa(mat('mascOuro', { color: 0xd4a017, roughness: 0.2, metalness: 1, emissive: 0x2a1c00, emissiveIntensity: 0.6 }));
+    olhos(preto, 0.024, 0.014);
+    add(geo('bocaOuro', () => new T3.BoxGeometry(1, 1, 1)), preto, 0, b.y.olho - 0.075, frente - 0.012, 0.035, 0.005, 0.01);
+  }
+}
+let texGrana = null;
+function mochilaCofre(v, t, b) {
+  const d = S.MOCHILAS && S.MOCHILAS[v.mochila]; if (!d) return;
+  const add = (g, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new T3.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; t.add(o); return o; };
+  const extra = d.metal ? { metalness: 0.9, roughness: 0.25 } : {};
+  const mCorpo = d.metal ? mat('moch' + v.mochila, Object.assign({ color: d.cor }, extra)) : matPeca(d.cor, 0.8);
+  const mDet = d.brilho ? mat('mochDetN' + v.mochila, { color: d.detalhe, emissive: d.detalhe, emissiveIntensity: 2, toneMapped: false }) : mat('mochDet' + v.mochila, Object.assign({ color: d.detalhe, roughness: 0.7 }, extra));
+  const y0 = b.y.pelvis + 0.36, z0 = -0.2;
+  if (d.grana) {
+    if (!texGrana && M3.tela2d) texGrana = M3.tex(M3.tela2d(128, 128, (g, w, h) => { g.fillStyle = d.cor; g.fillRect(0, 0, w, h); g.fillStyle = d.detalhe; g.font = 'bold 90px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', w / 2, h / 2 + 4); }), 1, 1);
+    add(geo('sacoGrana', () => new T3.SphereGeometry(1, 18, 14)), texGrana ? mat('sacoGranaM', { map: texGrana, roughness: 0.9 }) : mCorpo, 0, y0, z0 - 0.02, 0.17, 0.2, 0.13);
+    add(geo('noGrana', () => new T3.CylinderGeometry(1, 1.4, 1, 12)), mDet, 0, y0 + 0.21, z0 - 0.02, 0.035, 0.05, 0.035);
+  } else {
+    add(geo('mochCorpo', () => new T3.BoxGeometry(1, 1, 1, 2, 2, 2)), mCorpo, 0, y0, z0, 0.3, 0.38, 0.15);
+    add(geo('mochTampa', () => new T3.CylinderGeometry(1, 1, 1, 16, 1, false, 0, Math.PI)), mCorpo, 0, y0 + 0.19, z0, 0.15, 0.3, 0.075).rotation.set(0, Math.PI / 2, Math.PI / 2);
+    add(geo('mochBolso', () => new T3.BoxGeometry(1, 1, 1)), mDet, 0, y0 - 0.07, z0 - 0.085, 0.22, 0.15, 0.04);
+    if (v.mochila === 'tatica') for (const s of [-1, 1]) add(geo('mochBolsoLado', () => new T3.BoxGeometry(1, 1, 1)), mDet, s * 0.17, y0 - 0.03, z0, 0.05, 0.16, 0.11);
+    if (d.brilho) for (const s of [-1, 1]) add(geo('mochFaixa', () => new T3.BoxGeometry(1, 1, 1)), mDet, s * 0.152, y0, z0 - 0.02, 0.008, 0.34, 0.012);
+  }
+  // alças por cima dos ombros
+  const mAlca = mat('mochAlca', { color: 0x1a1a1a, roughness: 0.8 });
+  for (const s of [-1, 1]) {
+    add(geo('alcaTopo', () => new T3.BoxGeometry(1, 1, 1)), mAlca, s * 0.1, b.y.ombro + 0.035, -0.02, 0.045, 0.02, 0.24);
+    add(geo('alcaFrente', () => new T3.BoxGeometry(1, 1, 1)), mAlca, s * 0.1, b.y.ombro - 0.1, 0.105, 0.04, 0.25, 0.015);
+  }
+}
+// pinta a arma com a skin escolhida no Cofre (vale para a arma na mão e para a de 1ª pessoa)
+M3.pintarArma = function (obj, skin) {
+  const d = obj && S.SKINS_ARMA && S.SKINS_ARMA[skin]; if (!d) return;
+  obj.traverse(o => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material) || o.material.transparent) return;
+    const m = o.material.clone(); m.color && m.color.set(d.cor);
+    if (m.map) m.color.multiplyScalar(1.6);
+    if ('roughness' in m) m.roughness = d.rough; if ('metalness' in m) m.metalness = d.metal;
+    if (d.emis && m.emissive) { m.emissive.set(d.emis); m.emissiveIntensity = d.ei || 0.5; }
+    o.material = m;
+  });
+};
 
+const LOCO_PE = ['walk', 'jog', 'sprint', 'cWalk']; // animações de passo: o tempo é controlado à mão (pé sincronizado)
 M3.criarBoneco = function (id, team, cls, look) {
   if (!pronto) { const b = procedural.criar(id, team, cls, look); b.real = false; return b; }
   const v = Object.assign(S.visualPadrao(), look && typeof look === 'object' ? look : S.visualAleatorio(id * 31 + 7));
@@ -273,14 +354,20 @@ M3.criarBoneco = function (id, team, cls, look) {
   const LOC = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', cIdle: 'Crouch_Idle_Loop', cWalk: 'Crouch_Fwd_Loop', jump: 'Jump_Loop', drive: 'Driving_Loop', sit: 'Sitting_Idle_Loop' };
   for (const [k, n] of Object.entries(LOC)) { ac1(n, k); ac1(n, k + '_low', false); }
   ac1('Pistol_Idle_Loop', 'hold', true); ac1('Pistol_Aim_Neutral', 'aimN', true); ac1('Pistol_Aim_Up', 'aimU', true); ac1('Pistol_Aim_Down', 'aimD', true);
-  ac1('Pistol_Reload', 'reload', true); ac1('Interact', 'cura', true);
+  ac1('Pistol_Reload', 'reload', true, true); ac1('Interact', 'cura', true);
   ac1('Death01', 'morte', undefined, true); ac1('Pistol_Shoot', 'tiro', true, true);
   ac1('Idle_Talking_Loop', 'conversa'); ac1('Dance_Loop', 'danca');
   // caído esperando socorro: corpo deitado de bruços + braçada/perna do nado = rastejando no chão
   ac1('Swim_Fwd_Loop', 'rasteja'); ac1('Swim_Idle_Loop', 'rastejaP');
   const mao = esq.bones.find(b => b.name === 'hand_r');
   const holder = prender(esq, 'hand_r', new T3.Group());
-  const b = { raiz, giro, modelo, mixer, acts, esq, hit, med, holder, maoGrupo: holder.children[0], item: null, itemK: '', queda: 0, ultTiro: -9, team, cls, real: true, passo: 0, fase: 0, x: 0, z: 0, vx: 0, vz: 0, giroV: 0, up: 0, lookKey: JSON.stringify(v), mortoAnim: false, ...ac };
+  // ossos que recebem ajuste por código depois da animação (mira, recuo, inclinação, quadril)
+  const osso = n => esq.bones.find(o => o.name === n) || null;
+  const ossos = { pelvis: osso('pelvis'), s1: osso('spine_01'), s2: osso('spine_02'), s3: osso('spine_03'), clav: osso('clavicle_r'), braco: osso('upperarm_r') };
+  // movimento: o tempo das animações de passo é controlado à mão (todas no mesmo passo, sem patinar)
+  for (const k of LOCO_PE) for (const s of ['', '_low']) if (acts[k + s]) acts[k + s].timeScale = 0;
+  const b = { raiz, giro, modelo, mixer, acts, esq, hit, med, holder, maoGrupo: holder.children[0], item: null, itemK: '', queda: 0, ultTiro: -9, team, cls, real: true, passo: 0, fase: 0, x: 0, z: 0, vx: 0, vz: 0, giroV: 0, up: 0, lookKey: JSON.stringify(v), mortoAnim: false, ossos,
+    armaSkin: v.armaSkin, fasePe: 0, upM: 0, quota: { hold: 0, aimN: 0, aimU: 0, aimD: 0, reload: 0, cura: 0 }, rcX: 0, rcV: 0, inclina: 0, miraP: 0, pouso: 0, noAr: 0, headAnt: null, giroRate: 0, recAnt: false, ...ac };
   return b;
 };
 // arma na mão: na pose de T a mão direita aponta para -x
@@ -289,6 +376,7 @@ function trocarItemReal(b, k) {
   if (b.itemK === k) return;
   if (b.item) b.maoGrupo.remove(b.item.userData.piv);
   b.itemK = k; b.item = k ? M3.criarItemMao(k) : null;
+  if (b.item && b.armaSkin && S.ARMAS[k]) M3.pintarArma(b.item, b.armaSkin);
   if (b.item) {
     const A = M3.armaAjuste;
     const piv = new T3.Group(); piv.position.set(-(b.med.x.hand + A.x), b.med.y.ombro + A.y, A.z); piv.quaternion.set(0.5, -0.5, -0.5, 0.5);
@@ -296,9 +384,41 @@ function trocarItemReal(b, k) {
   }
 }
 const lerp = (a, c, t) => a + (c - a) * t;
-function pesos(b, alvos, dt) {
-  for (const [k, a] of Object.entries(b.acts)) { const alvo = alvos[k] || 0; a.peso = lerp(a.peso || 0, alvo, Math.min(1, dt * 10)); a.setEffectiveWeight(a.peso); }
+const clamp = (x, a, c) => Math.max(a, Math.min(c, x));
+const difAng = (a, c) => { let d = c - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+// pesos: cada animação vai para o alvo; as da lista "diretos" já chegam suavizadas (recebem o valor na hora)
+const TAXA_PESO = { idle: 14, walk: 14, jog: 14, sprint: 14, cIdle: 14, cWalk: 14, idle_low: 14, walk_low: 14, jog_low: 14, sprint_low: 14, cIdle_low: 14, cWalk_low: 14, jump: 12, jump_low: 12 };
+function pesos(b, alvos, dt, diretos) {
+  for (const k in b.acts) {
+    const a = b.acts[k], alvo = alvos[k] || 0;
+    a.peso = diretos && diretos.has(k) ? alvo : lerp(a.peso || 0, alvo, Math.min(1, dt * (TAXA_PESO[k] || 10)));
+    a.setEffectiveWeight(a.peso);
+  }
 }
+// ---- ajuste de ossos depois da animação (gira no espaço do mundo, sem alocar nada por quadro) ----
+const _qp = new T3.Quaternion(), _qa = new T3.Quaternion(), _qt = new T3.Quaternion();
+const EIXO_Y = new T3.Vector3(0, 1, 0), _dir = new T3.Vector3(), _lado = new T3.Vector3();
+function girarOsso(o, eixo, ang) {
+  if (!o || !o.parent || Math.abs(ang) < 1e-5) return;
+  o.parent.getWorldQuaternion(_qp);
+  _qa.setFromAxisAngle(eixo, ang);
+  _qt.copy(_qp).invert().multiply(_qa).multiply(_qp); // giro do mundo levado para o espaço do pai
+  o.quaternion.premultiply(_qt);
+}
+// ---- movimento: mistura contínua por velocidade (m/s de referência de cada animação) ----
+const PE_EM_PE = [['idle', 0], ['walk', 1.9], ['jog', 5.4], ['sprint', 8.2]];
+const PE_AGACHADO = [['cIdle', 0], ['cWalk', 2.6]];
+const DIRETOS = new Set(['hold', 'aimN', 'aimU', 'aimD', 'reload', 'cura', 'tiro']);
+function misturaVel(tabela, v, w) {
+  for (const [k] of tabela) w[k] = 0;
+  if (v <= 0) { w[tabela[0][0]] = 1; return; }
+  for (let i = 0; i < tabela.length - 1; i++) {
+    const [ka, va] = tabela[i], [kb, vb] = tabela[i + 1];
+    if (v < vb) { const t = (v - va) / (vb - va); w[ka] = 1 - t; w[kb] = t; return; }
+  }
+  w[tabela[tabela.length - 1][0]] = 1;
+}
+const _w = {};
 M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   if (!b.real) return procedural.animar(b, p, dt, agora, ehEu, alturaChao);
   const x = p.x * S.ESC, z = p.y * S.ESC, y = (p.z || 0) * S.ESC + (alturaChao || 0) + (J.altM ? J.altM(p.x, p.y) : 0);
@@ -307,60 +427,126 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   if (p.vpx !== undefined) { b.vx = p.vpx * S.ESC; b.vz = p.vpy * S.ESC; } else { b.vx = lerp(b.vx, vx, Math.min(1, dt * 10)); b.vz = lerp(b.vz, vz, Math.min(1, dt * 10)); }
   b.x = x; b.z = z;
   b.raiz.position.set(x, y, z);
-  const fl = p.fl || 0, caidoE = fl & 128, presoE = fl & 256, celaE = fl & 512, escoltadoE = fl & 1024, agach = fl & 1, correndo = fl & 2, ads = fl & 4, recarregando = fl & 8, curando = fl & 16, noChao = (fl & 32) || !p.z;
+  const fl = p.fl || 0, caidoE = fl & 128, presoE = fl & 256, celaE = fl & 512, escoltadoE = fl & 1024, agach = fl & 1, ads = fl & 4, recarregando = fl & 8, curando = fl & 16, noChao = (fl & 32) || !p.z;
   b.capMil.visible = !!(fl & 64); b.chapeu.visible = !(fl & 64); b.colete.visible = p.colete > 0;
   b.saco.visible = p.cash >= 250;
   const sentado = !!p.carro, motorista = sentado && p.motorista;
   const vel = sentado ? 0 : Math.hypot(b.vx, b.vz);
-  const fw = b.vx * Math.cos(p.ang) + b.vz * Math.sin(p.ang), st = -b.vx * Math.sin(p.ang) + b.vz * Math.cos(p.ang);
-  let giro = vel > 0.6 ? Math.atan2(st, Math.abs(fw)) * 0.7 : 0; giro = Math.max(-0.9, Math.min(0.9, giro));
-  b.giroV = lerp(b.giroV, giro, Math.min(1, dt * 8));
-  b.raiz.rotation.y = Math.PI / 2 - p.ang; b.giro.rotation.y = -b.giroV;
   const comArma = !!S.ARMAS[p.item], atirando = agora - b.ultTiro < 1.0;
-  // locomoção
-  let loc = 'idle', esc = 1;
   const rastejando = p.vivo && caidoE && !sentado;
-  if (!p.vivo || caidoE) loc = null;
-  else if (presoE && !escoltadoE && !sentado) loc = 'cIdle'; // na cela anda normal (sem arma na mão)
-  else if (sentado) loc = motorista ? 'drive' : 'sit';
-  else if (!noChao) loc = 'jump';
-  else if (agach) { loc = vel > 0.5 ? 'cWalk' : 'cIdle'; esc = Math.max(0.6, vel / 2.6); }
-  else if (vel > 7.0) { loc = 'sprint'; esc = vel / 8.2; }
-  else if (vel > 3.4) { loc = 'jog'; esc = vel / 5.4; }
-  else if (vel > 0.4) { loc = 'walk'; esc = vel / 1.9; }
-  const tras = fw < -0.4 && vel > 0.4 ? -1 : 1;
-  // parte de cima: segurando arma, mirando, recarregando, curando
-  let up = 0; const alvos = {};
-  if (p.vivo && !caidoE && !presoE && !celaE && !motorista && loc !== 'sprint') {
-    if (curando) { up = 1; alvos.cura = 1; }
-    else if (comArma && recarregando) { up = 1; alvos.reload = 1; }
+  const emPe = p.vivo && !caidoE && !sentado && !(presoE && !escoltadoE);
+  // movimento livre (estilo battle royale de celular): andando sem mirar nem atirar, o corpo encara a direção
+  // do movimento na hora (indo para a câmera, mostra o rosto); mirando/atirando/recarregando, encara a mira.
+  // Parado e sem combate, fica virado para onde estava.
+  const combate = comArma && (ads || atirando || recarregando);
+  const livre = emPe && !combate && vel > 0.6;
+  if (b.angS === undefined) b.angS = p.ang;
+  const alvoAng = livre ? Math.atan2(b.vz, b.vx) : (combate || !emPe || sentado || rastejando) ? p.ang : b.angS;
+  if (ehEu && combate) b.angS = p.ang; // a sua mira é direta
+  else b.angS += difAng(b.angS, alvoAng) * (1 - Math.exp(-dt * (livre ? 30 : 18))); // ~0,1 s para virar: sem atraso visível
+  const angV = b.angS, ca = Math.cos(angV), sa = Math.sin(angV);
+  const fw = b.vx * ca + b.vz * sa, st = -b.vx * sa + b.vz * ca; // velocidade para a frente e para o lado (em relação ao corpo)
+  // ---------- parte de cima: segurar, mirar, recarregar, curar (entra rápido 0,08 s, sai devagar 0,22 s) ----------
+  let upAlvo = 0; const q = b.quota, qa = { hold: 0, aimN: 0, aimU: 0, aimD: 0, reload: 0, cura: 0 };
+  const correndoForte = vel > 3.4 && noChao && !combate;
+  if (p.vivo && !caidoE && !presoE && !celaE && !motorista && !correndoForte) {
+    if (curando) { upAlvo = 1; qa.cura = 1; }
+    else if (comArma && recarregando) { upAlvo = 1; qa.reload = 1; }
     else if (comArma && (ads || atirando)) {
-      up = 1; const pt = Math.max(-1, Math.min(1, (p.pitch || 0) / 0.9));
-      alvos.aimU = Math.max(0, pt); alvos.aimD = Math.max(0, -pt); alvos.aimN = 1 - Math.abs(pt);
-    } else if (comArma) { up = 1; alvos.hold = 1; }
+      upAlvo = 1; const pt = clamp((p.pitch || 0) / 0.9, -1, 1);
+      qa.aimU = Math.max(0, pt); qa.aimD = Math.max(0, -pt); qa.aimN = 1 - Math.abs(pt);
+    } else if (comArma) { upAlvo = 1; qa.hold = 1; }
   }
-  if (loc) { alvos[loc] = up ? 0 : 1; alvos[loc + '_low'] = up ? 1 : 0; }
-  if (rastejando && b.acts.rasteja) {
-    // anda devagar de bruços: braçadas mais rápidas quando se mexe, respiração parada quando não
-    if (vel > 0.25) { alvos.rasteja = 1; b.acts.rasteja.timeScale = Math.max(0.45, Math.min(1.2, vel / 1.1)); } else { alvos.rastejaP = 1; b.acts.rastejaP && (b.acts.rastejaP.timeScale = 0.35); }
-  } else if (!p.vivo || caidoE) alvos.morte = 1;
-  // a animação de nado já vem deitada (quadril a -8 cm): sobe o boneco para o peito encostar no chão
-  b.deita = lerp(b.deita || 0, rastejando ? 1 : 0, Math.min(1, dt * 6));
-  b.giro.position.y = b.deita * 0.26;
-  if (rastejando) { b.giroV = 0; b.giro.rotation.y = 0; }
-  if (alvos.tiro === undefined && b.acts.tiro) alvos.tiro = b.tiroPeso || 0;
+  b.upM = upAlvo > b.upM ? Math.min(upAlvo, b.upM + dt / 0.08) : Math.max(upAlvo, b.upM - dt / 0.22);
+  // recarga: começa no início do clipe e na velocidade exata da recarga da arma; cancelou = sai em 0,08 s
+  if (recarregando && !b.recAnt && b.acts.reload) {
+    const dur = (ehEu && J.eu && J.eu.recDur) || (S.ARMAS[p.item] ? S.statsArma(p.item, 0).rec : 1.5);
+    b.acts.reload.reset().play(); b.acts.reload.timeScale = b.acts.reload.getClip().duration / Math.max(0.3, dur);
+  }
+  b.recAnt = !!recarregando;
+  for (const k in q) {
+    const alvo = qa[k];
+    if (k === 'reload' || k === 'cura') q[k] = alvo > q[k] ? Math.min(alvo, q[k] + dt / 0.08) : Math.max(alvo, q[k] - dt / 0.08);
+    else q[k] = lerp(q[k], alvo, Math.min(1, dt * 14));
+  }
+  const soma = q.hold + q.aimN + q.aimU + q.aimD + q.reload + q.cura || 1;
+  // ---------- pernas: mistura por velocidade + passo sincronizado com o deslocamento real ----------
+  const alvos = {};
+  let pernas = null;
+  if (!p.vivo || caidoE) pernas = null;
+  else if (presoE && !escoltadoE && !sentado) pernas = 'cIdle';
+  else if (sentado) pernas = motorista ? 'drive' : 'sit';
+  else if (!noChao) pernas = 'jump';
+  const tabela = agach ? PE_AGACHADO : PE_EM_PE;
+  if (pernas) { alvos[pernas] = 1 - b.upM; alvos[pernas + '_low'] = b.upM; }
+  else if (emPe) {
+    misturaVel(tabela, vel, _w);
+    let cps = 0, wm = 0;
+    for (const [k, ref] of tabela) { const w = _w[k]; alvos[k] = w * (1 - b.upM); alvos[k + '_low'] = w * b.upM; if (ref > 0 && w > 0 && b.acts[k]) { cps += w * (vel / ref) / b.acts[k].getClip().duration; wm += w; } }
+    if (wm > 0) cps /= wm;
+    const tras = fw < -0.4 && vel > 0.4 ? -1 : 1;
+    b.fasePe = (b.fasePe + cps * dt * tras + 1000) % 1;
+    for (const [k, ref] of tabela) if (ref > 0) for (const s of ['', '_low']) { const a = b.acts[k + s]; if (a) a.time = b.fasePe * a.getClip().duration; }
+  }
+  // tronco por cima das pernas, com a fatia de cada pose
+  for (const k in q) alvos[k] = b.upM * q[k] / soma;
+  if (b.acts.tiro) alvos.tiro = (b.tiroPeso || 0) * b.upM * 0.6;
   b.tiroPeso = Math.max(0, (b.tiroPeso || 0) - dt * 4);
-  pesos(b, alvos, dt);
-  for (const k of ['walk', 'jog', 'sprint', 'cWalk']) for (const s of ['', '_low']) { const a = b.acts[k + s]; if (a) a.timeScale = (k === loc ? esc : 1) * tras; }
+  if (rastejando && b.acts.rasteja) {
+    if (vel > 0.25) { alvos.rasteja = 1; b.acts.rasteja.timeScale = clamp(vel / 1.1, 0.45, 1.2); } else { alvos.rastejaP = 1; b.acts.rastejaP && (b.acts.rastejaP.timeScale = 0.35); }
+  } else if (!p.vivo || caidoE) alvos.morte = 1;
+  // ---------- quadril: andando de lado/diagonal as pernas viram até 45° e o tronco continua na mira ----------
+  let giro = vel > 0.6 && emPe ? Math.atan2(st, Math.abs(fw)) * 0.7 : 0; giro = clamp(giro, -0.8, 0.8);
+  if (rastejando) giro = 0;
+  b.giroV = lerp(b.giroV, giro, Math.min(1, dt * 8));
+  b.raiz.rotation.y = Math.PI / 2 - angV; b.giro.rotation.y = -b.giroV;
+  // ---------- pouso: os joelhos dobram de leve por 0,12 s ----------
+  if (!noChao && emPe) b.noAr += dt; else { if (b.noAr > 0.25 && emPe) b.pouso = 1; b.noAr = 0; }
+  b.pouso = Math.max(0, b.pouso - dt / 0.16);
+  const agach2 = Math.sin(Math.PI * (1 - b.pouso)) * (b.pouso > 0 ? 1 : 0);
+  b.deita = lerp(b.deita || 0, rastejando ? 1 : 0, Math.min(1, dt * 6));
+  b.giro.position.y = b.deita * 0.26 - agach2 * 0.07;
+  pesos(b, alvos, dt, DIRETOS);
   const noChaoMorto = !p.vivo || (caidoE && !rastejando);
   if (noChaoMorto && !b.mortoAnim) { b.mortoAnim = true; b.acts.morte && b.acts.morte.reset().play(); }
   if (!noChaoMorto) b.mortoAnim = false;
   b.mixer.update(dt);
+  // ---------- ajustes por código depois da animação ----------
+  const o = b.ossos;
+  if (emPe && o.s1) {
+    _dir.set(ca, 0, sa); _lado.set(-sa, 0, ca); // frente e direita do boneco no mundo
+    b.raiz.updateMatrixWorld(true);
+    // tronco volta para a mira quando o quadril gira (combate)
+    const contra = b.giroV * b.upM;
+    girarOsso(o.s1, EIXO_Y, contra * 0.3); girarOsso(o.s2, EIXO_Y, contra * 0.35); girarOsso(o.s3, EIXO_Y, contra * 0.35);
+    // inclinação nas curvas e no strafe (3° a 6°), suave
+    const head = vel > 1 ? Math.atan2(b.vz, b.vx) : null;
+    if (head !== null && b.headAnt !== null) b.giroRate = lerp(b.giroRate, clamp(difAng(b.headAnt, head) / Math.max(dt, 1e-3), -6, 6), Math.min(1, dt * 8));
+    else b.giroRate = lerp(b.giroRate, 0, Math.min(1, dt * 8));
+    b.headAnt = head;
+    const incAlvo = noChao ? clamp(b.giroRate * vel * 0.006 + (st / Math.max(vel, 1)) * Math.min(1, vel / 6) * 0.06, -0.105, 0.105) : 0;
+    b.inclina = lerp(b.inclina, incAlvo, Math.min(1, dt * 6));
+    girarOsso(o.s1, _dir, b.inclina * 0.6); girarOsso(o.s2, _dir, b.inclina * 0.4);
+    // mira: a coluna acompanha o olhar para cima/baixo além do que a animação já faz
+    b.miraP = lerp(b.miraP, comArma ? clamp(p.pitch || 0, -1.1, 1.1) * 0.28 * b.upM : 0, Math.min(1, dt * 14));
+    girarOsso(o.s2, _lado, b.miraP * 0.45); girarOsso(o.s3, _lado, b.miraP * 0.55);
+    // recuo: mola com amortecimento (sobe o braço, joga o ombro para trás, volta elástico), vale correndo também
+    b.rcV += (-260 * b.rcX - 26 * b.rcV) * dt; b.rcX += b.rcV * dt;
+    if (Math.abs(b.rcX) > 1e-4) { girarOsso(o.s3, _lado, b.rcX * 0.35); girarOsso(o.clav, _lado, b.rcX * 0.25); girarOsso(o.braco, _lado, b.rcX * 0.9); }
+    // pouso: tronco dobra um pouco para a frente
+    if (agach2 > 0) girarOsso(o.s1, _lado, -agach2 * 0.12);
+  } else { b.rcX = 0; b.rcV = 0; b.inclina = 0; b.miraP = 0; b.headAnt = null; }
   b.queda = p.vivo ? 0 : Math.min(1, b.queda + dt * 1.2);
   trocarItemReal(b, (p.vivo && !caidoE && !presoE && !celaE && !motorista && !curando) ? (p.item || '') : '');
-  if (ehEu && vel > 0.5 && noChao && !sentado) { b.fase += vel * dt / (loc === 'sprint' ? 1.55 : loc === 'jog' ? 1.3 : 0.75); const passo = Math.floor(b.fase); if (passo !== b.passo) { b.passo = passo; J.som && J.som('passo', agach ? 0.25 : loc === 'sprint' ? 1.15 : loc === 'jog' ? 0.95 : 0.7, window.AU ? AU.superficie(p.x, p.y) : ''); } }
+  // passos: um som por pisada, no compasso da animação
+  if (ehEu && vel > 0.5 && noChao && !sentado) { const passo = Math.floor(b.fasePe * 2); if (passo !== b.passo) { b.passo = passo; J.som && J.som('passo', agach ? 0.25 : vel > 7.6 ? 1.15 : vel > 3.4 ? 0.95 : 0.7, window.AU ? AU.superficie(p.x, p.y) : ''); } }
 };
-M3.disparou = function (b) { if (!b || !b.real || !b.acts.tiro) return; b.acts.tiro.reset().play(); b.tiroPeso = 1; };
+// tiro: animação curta + chute da mola (mais forte nas armas de coice alto)
+M3.disparou = function (b) {
+  if (!b || !b.real) return;
+  if (b.acts.tiro) { b.acts.tiro.reset().play(); b.tiroPeso = 1; }
+  const a = S.ARMAS[b.itemK]; b.rcV += 5 + (a ? a.coice : 0.04) * 70;
+};
 M3.trocarItem = function (b, k) { if (b.real) trocarItemReal(b, k); else if (procedural.trocar) procedural.trocar(b, k); };
 M3.poseLobby = function (b, t, fase, dt, anim) {
   if (!b.real) return procedural.pose(b, t, fase);

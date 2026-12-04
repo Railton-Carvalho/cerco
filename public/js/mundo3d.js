@@ -838,7 +838,8 @@ function construirGrama() {
     }
   }));
   tg.colorSpace = T3.SRGBColorSpace;
-  const g1 = new T3.PlaneGeometry(0.6, 0.42); g1.translate(0, 0.21, 0); // capim baixo (~40 cm): não esconde ninguém deitado demais const g2 = g1.clone(); g2.rotateY(Math.PI / 3); const g3 = g1.clone(); g3.rotateY(-Math.PI / 3);
+  // capim baixo (~40 cm)
+  const g1 = new T3.PlaneGeometry(0.6, 0.42); g1.translate(0, 0.21, 0); const g2 = g1.clone(); g2.rotateY(Math.PI / 3); const g3 = g1.clone(); g3.rotateY(-Math.PI / 3);
   const gg = T3.BufferGeometryUtils.mergeGeometries([g1, g2, g3]);
   // em blocos de 12x12 quadrados: só os blocos perto da câmera e na frente dela são desenhados
   const mat0 = new T3.MeshStandardMaterial({ map: tg, alphaTest: 0.42, side: T3.DoubleSide, roughness: 0.95 }), d = new T3.Object3D(), blocos = new Map(), B = 12 * TM;

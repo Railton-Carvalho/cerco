@@ -19,7 +19,8 @@ J.corAliado = (id, time) => { const l = (J.ultimo ? J.ultimo.P : []).filter(p =>
 // altura do chão em metros num ponto (x, y em px do servidor)
 J.altM = (x, y) => (J.mapa || J.base) ? S.alturaEm(J.mapa || J.base, x, y) * S.ESC : 0;
 // configurações (salvas neste computador)
-J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'control', agacharAlt: 'c', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p' };
+J.teclaRoubar = () => ((J.cfg && J.cfg.teclas && J.cfg.teclas.roubar) || 't').toUpperCase();
+J.TECLAS_PADRAO = { frente: 'w', tras: 's', esq: 'a', dir: 'd', correr: 'shift', agachar: 'control', agacharAlt: 'c', pular: ' ', recarregar: 'r', curar: 'h', usarE: 'e', roubar: 't', carro: 'f', buzina: 'g', construir: 'b', trocaObra: 'q', ombro: 'z', camera: 'v', mochila: 'tab', loja: 'l', mapa: 'm', placar: 'x', graficos: 'p' };
 J.nomeTecla = e => e.code === 'Space' ? ' ' : e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
 J.CFG_PADRAO = { versao: 2, mira: 'padrao', assist: 0.6, sens: 1, sensMira: 0.75, sensLuneta: 0.45, retic: 'ff', invY: false, agachar: 'segurar', camModo: '3p', fov: 72, camDist: 3.0, camLado: 1, tremor: true, volGeral: 0.9, volTiros: 1, volPassos: 1, volCarro: 0.8, volAmbiente: 0.6, volInterface: 0.8, qualidade: 'media', autoQualidade: true, brilho: 1, fps: true, suavizar: 0.15, escala: 1, sombras: true, grama: true, distancia: 'media', limiteFps: 144 };
 try { J.cfg = Object.assign({}, J.CFG_PADRAO, JSON.parse(localStorage.getItem('cerco_cfg') || '{}')); } catch (e) { J.cfg = Object.assign({}, J.CFG_PADRAO); }
@@ -83,8 +84,12 @@ function mostrarTela(t) {
   $('#hud').classList.toggle('on', t === 'jogo');
   if (t !== 'jogo') { fecharInv(); if (document.pointerLockElement) document.exitPointerLock(); }
 }
+// a física 3D (1,6 MB) já vem carregando enquanto a pessoa está no lobby: a partida começa sem esperar
+setTimeout(() => { if (window.FIS && !J.rapier) FIS.carregar().then(R => { J.rapier = J.rapier || R; }).catch(() => { }); }, 2500);
 function iniciarJogo(m) {
   J.meuId = m.id; J.horario = m.horario;
+  // loot do chão: a lista inteira chega aqui; depois o servidor só avisa o que some e o que aparece
+  J.chao = new Map((m.chao || []).map(l => [l[0], l])); J.chaoVer = (J.chaoVer || 0) + 1;
   if (!J.base) { J.base = S.criarMapa(); }
   J.mapa = { W: S.W, H: S.H, solid: J.base.solid.slice(), floor: J.base.floor, alt: J.base.alt, curva: J.base.curva, andar: J.base.andar, esc: J.base.esc, tTeam: new Int8Array(S.W * S.H).fill(-1), prep: false };
   J.built.clear();
@@ -119,20 +124,23 @@ J.parSnaps = function () {
   const usaTm = J.relOff != null && sn[sn.length - 1].tm != null;
   const agora = usaTm ? performance.now() / 1000 - J.relOff - 0.1 : performance.now() - 70, tk = s => usaTm ? s.tm : s.rt;
   let a = null, b = null;
-  for (let i = sn.length - 1; i >= 0; i--) if (tk(sn[i]) <= agora) { a = sn[i]; b = sn[i + 1] || sn[i]; break; }
-  if (!a) a = b = sn[0];
+  let ia = -1; for (let i = sn.length - 1; i >= 0; i--) if (tk(sn[i]) <= agora) { a = sn[i]; b = sn[i + 1] || sn[i]; ia = i; break; }
+  if (!a) { a = b = sn[0]; ia = 0; }
   const al = a === b || tk(b) <= tk(a) ? 0 : Math.min(1, (agora - tk(a)) / (tk(b) - tk(a)));
-  return { a, b, al };
+  return { a, b, al, a0: sn[ia - 1] || a, b1: sn[ia + 2] || b };
 };
 // jogadores com posição suavizada
 J.interpolados = function () {
   const ps = J.parSnaps(); if (!ps) return [];
-  const { a, b, al } = ps;
-  const pa = new Map(a.P.map(p => [p[0], p]));
+  const { a, b, al, a0, b1 } = ps;
+  const pa = new Map(a.P.map(p => [p[0], p])), p0m = new Map(a0.P.map(p => [p[0], p])), p3m = new Map(b1.P.map(p => [p[0], p]));
+  // curva Catmull-Rom (posição + velocidade dos retratos vizinhos): sem quina nas mudanças de direção
+  const al2 = al * al, al3 = al2 * al, CR = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (p2 - p0) * al + (2 * p0 - 5 * p1 + 4 * p2 - p3) * al2 + (3 * p1 - p0 - 3 * p2 + p3) * al3);
   const L = (x, y) => x + (y - x) * al, LA = (x, y) => { let d = y - x; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return x + d * al; };
   return b.P.map(q => {
     const p = pa.get(q[0]) || q, tp = Math.hypot(q[1] - p[1], q[2] - p[2]) > 150;
-    return { id: q[0], x: tp ? q[1] : L(p[1], q[1]), y: tp ? q[2] : L(p[2], q[2]), z: L(p[3], q[3]), ang: LA(p[4], q[4]), pitch: L(p[5], q[5]), hp: q[6], colete: q[7], vivo: !!q[8], team: q[9], cash: q[10], item: q[11], acao: q[12], cls: q[13], fl: q[14], carro: q[15] };
+    let p0 = p0m.get(q[0]) || p, p3 = p3m.get(q[0]) || q; if (Math.hypot(p0[1] - p[1], p0[2] - p[2]) > 150) p0 = p; if (Math.hypot(p3[1] - q[1], p3[2] - q[2]) > 150) p3 = q;
+    return { id: q[0], x: tp ? q[1] : CR(p0[1], p[1], q[1], p3[1]), y: tp ? q[2] : CR(p0[2], p[2], q[2], p3[2]), z: L(p[3], q[3]), ang: LA(p[4], q[4]), pitch: L(p[5], q[5]), hp: q[6], colete: q[7], vivo: !!q[8], team: q[9], cash: q[10], item: q[11], acao: q[12], cls: q[13], fl: q[14], carro: q[15] };
   });
 };
 J.carrosInterp = function () {
@@ -155,10 +163,15 @@ function processarFx(f, me) {
   const meuTime = me ? me[9] : 0;
   switch (f.k) {
     case 'msg': if ((f.id && f.id !== J.meuId) || (f.soTime !== undefined && f.soTime !== meuTime)) break; aviso(f.txt, f.big, f.alerta); if (f.alerta) som('alerta', 1); else if (f.evento) som('evento', 1); break;
-    case 'tiro': if (f.id === J.meuId) som('tiro_' + f.w, 1); else if (window.AU) AU.somEm('tiro_' + f.w, f.x, f.y, f.z); break;
+    case 'tiro': if (f.id === J.meuId) som('tiro_' + f.w, f.sil ? 0.3 : 1); else if (window.AU) AU.somEm('tiro_' + f.w, f.x, f.y, f.z, f.sil ? 0.18 : 1);
+      if (!f.sil) (J.tiroMapa || (J.tiroMapa = new Map())).set(f.id, performance.now()); break; // tiro sem silenciador mostra quem atirou no mapa por 3 s
     case 'hit':
-      if (f.by === J.meuId) { J.hit = 1; J.hitHs = !!f.hs; som(f.hs ? 'cabeca' : 'hit', 1); J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, hs: f.hs }); }
-      if (f.alvo === J.meuId) { J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1); }
+      if (f.by === J.meuId) {
+        J.hit = 1; J.hitHs = !!f.hs; som(f.qb ? 'quebraColete' : f.hs ? 'cabeca' : f.ab ? 'colete' : 'hit', 1);
+        if (f.d > 0) J.numeros.push({ x: f.x, y: f.y, z: f.z, txt: String(f.d), t: 0, hs: f.hs });
+        if (f.ab > 0) J.numeros.push({ x: f.x, y: f.y, z: f.z + 8, txt: String(f.ab), t: 0, az: 1, dx: 22 });
+      }
+      if (f.alvo === J.meuId) { J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1); if (f.ax != null && f.by !== J.meuId) (J.setasDano = J.setasDano || []).push({ x: f.ax, y: f.ay, t: 0 }); }
       break;
     case 'caiu': case 'rendeu': {
       const ic = f.k === 'caiu' ? '🩸' : '🔗', txt = f.k === 'caiu' ? 'derrubou' : 'rendeu';
@@ -189,6 +202,13 @@ function processarFx(f, me) {
     case 'reparo': AU.somEm('reparo', f.x, f.y); break;
     case 'abastece': AU.somEm('abastece', f.x, f.y); break;
     case 'placa': if (f.id === J.meuId) som('kit', 0.7); break;
+    case 'sensor': if (f.soTime === undefined || f.soTime === meuTime) { (J.alertasMapa = J.alertasMapa || []).push({ x: f.x, y: f.y, t: performance.now() }); som('alerta', 0.7); } break;
+    case 'pino': if (f.id !== J.meuId && window.AU) AU.somEm('pino', f.x, f.y, 10, 0.8); break;
+    case 'portao': if (window.AU) AU.somEm(f.tr ? 'tranca' : 'destranca', f.x, f.y, 20, 0.9); break;
+    case 'lootRem': if (J.chao) { J.chao.delete(f.id); J.chaoVer++; } if (f.por === J.meuId) som('pegar', 1); break;
+    case 'lootAdd': if (J.chao) { J.chao.set(f.l[0], f.l); J.chaoVer++; } break;
+    case 'barreira': if (f.id === J.meuId) som('barreira', 1); else if (window.AU) AU.somEm('barreira', f.x, f.y, 30, 0.8); break;
+    case 'barreiraNao': if (f.id === J.meuId) som('semBala', 1); break;
     case 'adren': if (f.id === J.meuId) { som('curado', 1); J.vinheta = 0.6; } break;
     case 'fumaca': AU.somEm('fumacaSai', f.x, f.y, 10, 1); break;
     case 'gas':
@@ -374,8 +394,10 @@ function quando(ms) { const m = (Date.now() - ms) / 60000; if (m < 60) return `h
 function renderSala() {
   const s = J.sala; if (!s || J.tela !== 'sala') return;
   $('#salaNome').textContent = s.nome; $('#salaCodigo').textContent = s.codigo;
-  $('#salaInfo').textContent = `Criado por ${s.criador} · guerra nº ${s.mundo.guerra} · ${s.cfg.tam} contra ${s.cfg.tam}`;
-  const linha = p => `<div class="jog ${p.id === J.meuId ? 'eu' : ''}">${p.bot ? '🤖' : (S.CLASSES[p.cls] || {}).icone || ''} <b>${esc(p.nick)}</b>${p.bot ? '' : `<span class="nv">Nv ${p.nivel}</span>`}${p.naPartida ? ' <span class="sub">🎮 jogando</span>' : ''}<span class="tit">${esc(p.titulo)}</span></div>`;
+  const host = s.host || s.criador, souHost = !!J.nick && host.toLowerCase() === J.nick.toLowerCase();
+  $('#salaInfo').textContent = `Criada por ${s.criador} · guerra nº ${s.mundo.guerra} · ${s.cfg.tam === 1 ? '1 contra 1 (duelo)' : s.cfg.tam + ' contra ' + s.cfg.tam}${s.cfg.modo === 'treino' ? ' · 🎯 treino' : ''}`;
+  $('#salaHost').innerHTML = `👑 HOST: ${esc(host)} <small>${souHost ? '(você manda nas regras)' : '(só ele muda as regras e começa)'}</small>`;
+  const linha = p => `<div class="jog ${p.id === J.meuId ? 'eu' : ''}">${p.bot ? '🤖' : (S.CLASSES[p.cls] || {}).icone || ''} <b>${esc(p.nick)}</b>${!p.bot && p.nick === host ? ' <span class="coroa" title="Host da sala">👑 HOST</span>' : ''}${p.bot ? '' : `<span class="nv">Nv ${p.nivel}</span>`}${p.naPartida ? ' <span class="sub">🎮 jogando</span>' : ''}<span class="tit">${esc(p.titulo)}</span></div>`;
   for (const t of [0, 1]) {
     const l = s.jogadores.filter(p => p.team === t);
     $(t ? '#timeB' : '#timeA').innerHTML = l.map(linha).join('') + Array(Math.max(0, s.cfg.tam - l.length)).fill('<div class="jog vazio">vaga livre</div>').join('');
@@ -385,8 +407,9 @@ function renderSala() {
   for (const b of document.querySelectorAll('.classe')) b.onclick = () => J.enviar({ t: 'classe', c: b.dataset.c });
   const jogando = s.estado === 'jogo';
   $('#btComecar').textContent = jogando ? '▶ ENTRAR NA GUERRA' : s.estado === 'fim' ? 'Aguarde…' : (s.mundo.tempo > 5 ? '▶ CONTINUAR GUERRA' : '▶ COMEÇAR GUERRA');
-  $('#btComecar').disabled = s.estado === 'fim';
-  for (const id of ['#btTime', '#btBotA', '#btBotB', '#btTirar']) $(id).disabled = jogando && id !== '#btTime';
+  $('#btComecar').disabled = s.estado === 'fim' || (!jogando && !souHost);
+  if (!jogando && !souHost && s.estado !== 'fim') $('#btComecar').textContent = `⏳ Esperando ${host} começar`;
+  for (const id of ['#btTime', '#btBotA', '#btBotB', '#btTirar']) $(id).disabled = id !== '#btTime' && (jogando || !souHost);
   $('#estadoSala').textContent = jogando ? 'A guerra já está rolando. Entre quando quiser.' : `Passe o código ${s.codigo} para os amigos entrarem neste mundo.`;
   const m = s.mundo, meta = s.cfg.meta;
   const terr = S.TERRITORIOS.map((t, k) => `${t.icone} ${t.nome}: <b style="color:${m.terr[k] >= 0 ? COR_CLARA[m.terr[k]] : 'var(--sub)'}">${m.terr[k] >= 0 ? S.NOMES_TIMES[m.terr[k]] : 'ninguém'}</b>`).join('<br>');
@@ -395,13 +418,15 @@ function renderSala() {
     <div class="sub" style="margin:8px 0">Meta: ${din(meta)} · tempo jogado nesta guerra: ${mmss(m.tempo)}${s.cfg.tempo ? ` de ${s.cfg.tempo}:00` : ''}</div><div style="font-size:13px;line-height:1.8">${terr}</div>
     ${m.historico.length ? `<div class="sub" style="margin-top:10px">Guerras anteriores: ${m.historico.map(h => `nº ${h.guerra} ${ICT[h.venc]}`).join(' · ')}</div>` : ''}
     ${m.membros.length ? `<table style="margin-top:10px"><tr><th>Jogador</th><th>Abates</th><th>Roubou</th><th>Depositou</th></tr>${m.membros.map(x => `<tr><td style="color:${COR_CLARA[x.team] || '#fff'}">${esc(x.nick)}</td><td>${x.abates}</td><td>${din(x.roubado)}</td><td>${din(x.depositado)}</td></tr>`).join('')}</table>` : ''}`;
-  const dono = J.nick && s.criador.toLowerCase() === J.nick.toLowerCase();
+  const dono = souHost;
   const sel = (id, ops, val) => `<select id="${id}" ${dono && !jogando ? '' : 'disabled'}>${ops.map(([v, t]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
-  $('#cfgSala').innerHTML = `<div class="cfg"><label>Times${sel('sTam', [[2, '2x2'], [3, '3x3'], [4, '4x4']], s.cfg.tam)}</label><label>Meta${sel('sMeta', S.META.map(v => [v, din(v)]), meta)}</label>
+  $('#cfgSala').innerHTML = `<div class="cfg"><label>Times${sel('sTam', [[1, '1x1 (duelo)'], [2, '2x2'], [3, '3x3'], [4, '4x4']], s.cfg.tam)}</label><label>Meta${sel('sMeta', S.META.map(v => [v, din(v)]), meta)}</label>
     <label>Tempo${sel('sTempo', [[0, 'Sem limite'], [20, '20 min'], [40, '40 min'], [60, '60 min']], s.cfg.tempo)}</label><label>Hora${sel('sHora', [['ciclo', 'Muda sozinha'], ['dia', 'Dia'], ['tarde', 'Tarde'], ['noite', 'Noite']], s.cfg.horario)}</label>
-    <label>Tempo na prisão${sel('sPrisao', [[3, '3 minutos'], [5, '5 minutos'], [10, '10 minutos']], s.cfg.prisao || 5)}</label>
+    <label>Tempo na prisão${s.cfg.tam === 1 ? `<select id="sPrisao" disabled><option value="${s.cfg.prisao || 5}">Volta na hora (1x1)</option></select>` : sel('sPrisao', [[3, '3 minutos'], [5, '5 minutos'], [10, '10 minutos']], s.cfg.prisao || 5)}</label>
     <label>Modo${sel('sModo', [['guerra', 'Guerra'], ['treino', '🎯 Treino livre']], s.cfg.modo || 'guerra')}</label>
-    <label class="check"><input type="checkbox" id="sBots" ${s.cfg.bots ? 'checked' : ''} ${dono && !jogando ? '' : 'disabled'}> Completar com bots</label></div>${dono ? '' : '<div class="sub">Só quem criou o mundo muda as regras.</div>'}`;
+    <label class="check"><input type="checkbox" id="sBots" ${s.cfg.bots ? 'checked' : ''} ${dono && !jogando ? '' : 'disabled'}> Completar com bots</label>
+    <div class="regraPrisao">⛓️ Preso entrega <b>${s.cfg.tam === 1 ? '25%' : '15%'}</b> do cofre do time para o inimigo${s.cfg.tam === 1 ? ' e volta na hora para a base' : ` e fica ${s.cfg.prisao || 5} min na cela`}.</div></div>
+    ${dono ? (jogando ? '<div class="avisoHost">As regras ficam travadas enquanto a guerra está rolando.</div>' : '') : `<div class="avisoHost">👑 Só o host (${esc(host)}) muda as regras, põe bots e começa a partida.</div>`}`;
   const mandar = () => J.enviar({ t: 'cfg', tam: +$('#sTam').value, meta: +$('#sMeta').value, tempo: +$('#sTempo').value, horario: $('#sHora').value, bots: $('#sBots').checked, prisao: +$('#sPrisao').value, modo: $('#sModo').value });
   for (const id of ['#sTam', '#sMeta', '#sTempo', '#sHora', '#sBots', '#sPrisao', '#sModo']) $(id).onchange = mandar;
 }
@@ -480,7 +505,7 @@ J.atualizarHUD = function (dt, me, info) {
   $('#progresso').style.display = prog >= 0 ? 'block' : 'none'; if (prog >= 0) $('#progresso i').style.width = Math.min(100, prog * 100) + '%';
   const pr = $('#prompt'); pr.style.display = info.prompt ? 'block' : 'none'; if (info.prompt) pr.innerHTML = info.prompt;
   $('#modoObra').style.display = J.obra ? 'block' : 'none';
-  if (J.obra) { const c = { parede: 10, porta: 15, mureta: 6 }[J.tipoObra]; $('#modoObra').innerHTML = `🧱 CONSTRUINDO: <b>${J.tipoObra.toUpperCase()}</b> (${c} de material · você tem ${S.contar(J.inv, 'material')}) · clique = construir · botão direito = desmontar a sua · Q troca · B sai`; }
+  if (J.obra) { const c = { parede: 10, porta: 15, mureta: 6 }[J.tipoObra]; $('#modoObra').innerHTML = `🧱 FORTIFICAR: <b>${J.tipoObra.toUpperCase()}</b> (${c} de material · você tem ${S.contar(J.inv, 'material')}) · clique = construir · botão direito = desmontar a sua · Q troca · B sai`; }
   // morte
   const morto = !me[8], est = eu.est || '';
   const tela = $('#morte'); tela.style.display = morto || est ? 'flex' : 'none'; tela.classList.toggle('leve', !!est);
@@ -550,6 +575,10 @@ function desenharMapaEm(cv, info, me, grande) {
   // carro sendo desmanchado (todo mundo vê, para o dono correr atrás)
   for (const v of info.carros || []) if (v.desm) { const [x, y] = P(v.x, v.y); alfinete(g, x, y, '🔧', grande ? 1.3 : 0.9, v.casa === meuTime ? '#ef4444' : '#f59e0b', true); }
   // cabeças a prêmio aparecem para todo mundo
+  if (Sn.Sz) for (const [, x0, y0, tm, tp] of Sn.Sz) if (tm === meuTime) { const [x, y] = P(x0, y0); alfinete(g, x, y, tp ? '⚡' : '📡', grande ? 0.8 : 0.55, '#22c55e'); }
+  J.alertasMapa = (J.alertasMapa || []).filter(a => performance.now() - a.t < 6000);
+  for (const a of J.alertasMapa) { const [x, y] = P(a.x, a.y); alfinete(g, x, y, '🚨', grande ? 1.3 : 0.95, '#ef4444', Math.floor(performance.now() / 250) % 2 === 0); }
+  if (Sn.Mk) for (const [, x0, y0, tm] of Sn.Mk) if (tm !== meuTime) { const [x, y] = P(x0, y0); alfinete(g, x, y, '👁', grande ? 1.1 : 0.8, '#f43f5e', true); }
   if (Sn.Rc) for (const [id, v] of Sn.Rc) { const q = (info.lista || []).find(o => o.id === id); if (!q || q.id === J.meuId) continue; const [x, y] = P(q.x, q.y); alfinete(g, x, y, '🎯', grande ? 1.2 : 0.85, '#dc2626', true); }
   // carros
   for (const v of info.carros || []) {
@@ -562,7 +591,8 @@ function desenharMapaEm(cv, info, me, grande) {
   // jogadores: setas com a direção para aliados, ponto vermelho para inimigo visto
   for (const p of info.lista || []) {
     if (!p.vivo || p.carro && p.id !== J.meuId) continue;
-    const aliado = p.team === meuTime; if (!aliado && !p.visto) continue;
+    const aliado = p.team === meuTime, ouviu = !aliado && J.tiroMapa && performance.now() - (J.tiroMapa.get(p.id) || 0) < 3000;
+    if (!aliado && !p.visto && !ouviu) continue;
     const [x, y] = P(p.x, p.y);
     if (p.id === J.meuId) continue;
     if (p.fl & 512) { alfinete(g, x, y, '⛓️', grande ? 1.2 : 0.8, aliado ? COR[meuTime] : '#9ca3af', aliado); continue; }

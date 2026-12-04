@@ -302,7 +302,7 @@ M3.vmItem = function (vm, k) {
   vm.k = k; vm.troca = 1;
   if (vm.item) vm.armaG.remove(vm.item);
   vm.item = k ? M3.criarItemMao(k) : null;
-  if (vm.item) { vm.item.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material = o.material.clone(); o.material.depthTest = true; } }); vm.armaG.add(vm.item); }
+  if (vm.item) { vm.item.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material = o.material.clone(); o.material.depthTest = true; } }); const sk = J.perfil && J.perfil.visual && J.perfil.visual.armaSkin; if (sk && S.ARMAS[k] && M3.pintarArma) M3.pintarArma(vm.item, sk); vm.armaG.add(vm.item); }
 };
 
 // ---------------- carros (modelos Kenney, CC0) ----------------
