@@ -1101,7 +1101,8 @@ S.empurrarArvores = function (mapa, p, r = S.R) {
     const vn = (p.vx || 0) * nx + (p.vy || 0) * ny; if (vn < 0) { p.vx -= vn * nx; p.vy -= vn * ny; }
   }
 };
-S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35, escolta: 0.55, atirando: 0.82 }; // escolta: quem carrega um preso no ombro; atirando: segurando o gatilho
+S.VEL = { anda: 240, corre: 372, // +20% (era 200 andando e 310 correndo)
+  agachado: 105, mira: 145, ar: 0.35, escolta: 0.55, atirando: 0.82 }; // escolta: quem carrega um preso no ombro; atirando: segurando o gatilho
 // multiplicador de velocidade: classe, peso do dinheiro, curando, segurando E
 S.mult = (cls, cash, curando, lento, adren, pesada) => (cls === 'assaltante' ? 1.06 : 1) * (1 - Math.min(0.25, cash / (cls === 'assaltante' ? 9000 : 6000))) * (curando ? 0.5 : 1) * (lento ? 0.45 : 1) * (adren ? S.ADREN.vel : 1) * (pesada ? 0.88 : 1);
 // pulo: gravidade de jogo (o real, 10 m/s², parecia lua): sobe ~1 m (passa saco e mureta) e volta em ~0,6 s.
@@ -1120,7 +1121,8 @@ S.alturaCorpo = agach => agach ? 42 : 60;
 // p: {x,y,z,vx,vy,vz,chao,est(stamina),agach,team,mult}; inp: {mx,my,corre,agacha,pula,ads}
 // Movimento (referência: Free Fire / Combat Master): arranca e para rápido, dá para corrigir no ar e, correndo,
 // apertar agachar faz DESLIZAR (carrinho rápido e baixo, bom para sair da mira e entrar na cobertura).
-S.MOV = { acc: 4200, freio: 5600, ar: 950, desliza: { vel: 1.45, dur: 0.7, espera: 0.85, min: 240, atrito: 420, mira: 700 } };
+S.MOV = { acc: 5040, freio: 6720, ar: 1140, desliza: { vel: 1.45, dur: 0.7, espera: 0.85, min: 288, // +20% junto com a velocidade
+  atrito: 420, mira: 700 } };
 // velocidade horizontal do passo (usada pela física antiga, pela física 3D e pela previsão da tela). Devolve se está correndo.
 S.velJogador = function (mapa, p, inp, dt) {
   let mx = inp.mx || 0, my = inp.my || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
