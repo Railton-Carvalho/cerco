@@ -44,7 +44,7 @@ Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do d
 | 🎒 Loot no chão | Armas, munição, kits, coletes, granadas e mais ficam **espalhados pelo mapa e dentro das casas** (inclusive no 2º andar). Chegue perto e aperte **F** para pegar. O anel embaixo mostra a raridade. O que é pego aparece de novo em outro lugar |
 | 🟪🟨 Caixas especiais | Só **épicas (roxas)** e **lendárias (douradas)**: segure **E**. Sempre vem arma da raridade da caixa, munição, proteção nível 2 ou 3, um item tático e dinheiro |
 | ⭐ Caixa lendária | Aparece num lugar perigoso (túnel, morros, estrada do lago). Abrir leva 10 s e **todo mundo fica sabendo**. Vem arma épica/lendária, proteção nível 3, adrenalina e $400 |
-| 🏪 Assaltos | Mercadinhos e farmácias: segure **T** 12 s. O **alarme toca para todos**. $450 a $750. O caixa enche de novo em 3 min |
+| 🏪 Assaltos | Mercadinhos e farmácias: segure **Y** 12 s. O **alarme toca para todos**. $450 a $750. O caixa enche de novo em 3 min |
 | 📦 Carga | Cai num canto do mapa. Leve até o **seu cofre** (fica mais lento carregando): **+$900 no cofre** e $150 para você. Se cair, a carga fica no chão |
 | 🔧 Desmanche | Pare um **carro roubado** (que não é da sua base) dentro do Desmanche e segure **E** 6 s: $500 a $900 |
 | ⛽ Posto e 🔧 Desmanche | **Territórios**: fique dentro sem inimigos até dominar. Cada um paga **$60 a cada 30 s** |
