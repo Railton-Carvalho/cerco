@@ -1047,10 +1047,15 @@ function laco(agora) {
     const bEu = bonecos.get(J.meuId), euP = listaAtual.find(q => q.id === J.meuId);
     if (bEu && euP && vivo && !estado && !souMotorista) {
       euP.ang = angMira; euP.pitch = pitchMira;
-      const forcar = !!(G3.atirando || mirando || S.ARMAS[euP.item]);
-      // o cano da arma aponta para o ponto exato sob a retícula (3ª pessoa)
-      bEu.alvoLocal = true; (bEu.alvoArmaW || (bEu.alvoArmaW = new T3.Vector3())).copy(pontoMira);
-      if (M3.alinharMira) M3.alinharMira(bEu, angMira, pitchMira, forcar);
+      // movimento livre (estilo analógico): só em combate (mirando, atirando ou tiro recente) o corpo é preso na mira.
+      // Andando sem atirar, quem vira o corpo é o animarBoneco (para o lado do movimento), mesmo com arma na mão.
+      const combate = !!(G3.atirando || mirando || bEu.mirandoJa);
+      bEu.alvoLocal = combate;
+      if (combate) {
+        // o cano da arma aponta para o ponto exato sob a retícula (3ª pessoa)
+        (bEu.alvoArmaW || (bEu.alvoArmaW = new T3.Vector3())).copy(pontoMira);
+        if (M3.alinharMira) M3.alinharMira(bEu, angMira, pitchMira, true);
+      }
     }
   }
   // fantasma de construção
