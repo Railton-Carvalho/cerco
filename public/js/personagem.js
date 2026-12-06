@@ -32,6 +32,8 @@ M3.carregarPersonagens = function () {
     eq('armaduraCouro', 'armadura_a.glb'),
     eq('plateCarrier', 'plate_carrier.glb'),
     eq('armourVest', 'armour_vest.glb'),
+    // peças modeladas no Blender (blender/equip.py); o ?v= força o navegador a baixar a versão nova
+    ...['masculino', 'feminino'].map(k => loader.loadAsync(DIR_EQ + 'equip_' + k + '.glb?v=3').then(g => { base['equip_' + k] = g.scene; }).catch(e => console.warn('peças do Blender não carregaram', e))),
     ...['Hair_SimpleParted', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns', 'Hair_Beard'].map(cabelo),
     loader.loadAsync(DIR + 'animacoes.glb').then(g => { clips = {}; for (const c of g.animations) clips[c.name] = c; }),
   ]).then(() => { pronto = true; M3.real = true; }).catch(e => { console.warn('Bonecos realistas não carregaram, usando os simples.', e); });
@@ -156,6 +158,94 @@ function casca(corpo, chave, fica, grossura, alisar = 0) {
   g.setIndex(tri);
   return (cacheCasca[k] = g);
 }
+// ---------- peças modeladas no Blender (blender/equip.py): colete e capacete nível 1-3 e as 4 calças ----------
+// vêm na pose de T, no mesmo espaço do corpo; os pesos do esqueleto são copiados dos vértices do corpo mais próximos
+const cacheSkin = {};
+const FILTRO_OSSO = {
+  tronco: /^(pelvis|spine_0[123]|neck_01)$/,
+  ombro: /^(upperarm_|clavicle_)/,
+  perna: /^(pelvis|spine_01|thigh_|calf_|foot_)/,
+  pe: /^(foot_|ball_|calf_)/,
+};
+function partesEquip(fem, nome) {
+  const cena = base['equip_' + (fem ? 'feminino' : 'masculino')]; if (!cena) return null;
+  const o = cena.getObjectByName(nome); if (!o) return null;
+  const partes = []; o.updateMatrixWorld(true);
+  o.traverse(m => { if (m.isMesh) partes.push(m); });
+  return partes.length ? partes : null;
+}
+function skinar(geo0, corpo, esq, filtro) {
+  const k = corpo.geometry.uuid + geo0.uuid;
+  if (cacheSkin[k]) return cacheSkin[k];
+  const gb = corpo.geometry, bp = gb.attributes.position, si = gb.attributes.skinIndex, sw = gb.attributes.skinWeight;
+  // vértices do corpo que valem para cada filtro (pelo osso que mais manda neles), num grid de 4 cm
+  const C = 0.04, grids = {};
+  const grade = nomeF => {
+    if (grids[nomeF]) return grids[nomeF];
+    const re = FILTRO_OSSO[nomeF], g = new Map();
+    for (let i = 0; i < bp.count; i++) {
+      let mx = 0, bi = 0; for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > mx) { mx = w; bi = si.getComponent(i, c); } }
+      const bn = esq.bones[bi]; if (!bn || !re.test(bn.name)) continue;
+      const ch = Math.floor(bp.getX(i) / C) + ',' + Math.floor(bp.getY(i) / C) + ',' + Math.floor(bp.getZ(i) / C);
+      let l = g.get(ch); if (!l) g.set(ch, l = []); l.push(i);
+    }
+    return (grids[nomeF] = g);
+  };
+  const g = geo0.clone(), pos = g.attributes.position, n = pos.count;
+  const ind = new Uint16Array(n * 4), pes = new Float32Array(n * 4);
+  const melhor = [], acc = new Map();
+  for (let v = 0; v < n; v++) {
+    const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
+    const gr = grade(filtro(x, y, z));
+    const cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+    melhor.length = 0;
+    for (let r = 1; r <= 4 && melhor.length < 4; r++) {
+      melhor.length = 0;
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
+        const l = gr.get((cx + a) + ',' + (cy + b) + ',' + (cz + c)); if (!l) continue;
+        for (const i of l) { const d = (bp.getX(i) - x) ** 2 + (bp.getY(i) - y) ** 2 + (bp.getZ(i) - z) ** 2; melhor.push([d, i]); }
+      }
+    }
+    melhor.sort((p, q) => p[0] - q[0]);
+    acc.clear();
+    const lim = Math.min(4, melhor.length);
+    for (let q = 0; q < lim; q++) {
+      const [d, i] = melhor[q], f = 1 / (Math.sqrt(d) + 0.01);
+      for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > 0) { const b = si.getComponent(i, c); acc.set(b, (acc.get(b) || 0) + w * f); } }
+    }
+    const top = [...acc.entries()].sort((p, q) => q[1] - p[1]).slice(0, 4), soma = top.reduce((s, e) => s + e[1], 0) || 1;
+    for (let c = 0; c < 4; c++) { ind[v * 4 + c] = top[c] ? top[c][0] : 0; pes[v * 4 + c] = top[c] ? top[c][1] / soma : (c === 0 && !top.length ? 1 : 0); }
+  }
+  g.setAttribute('skinIndex', new T3.Uint16BufferAttribute(ind, 4));
+  g.setAttribute('skinWeight', new T3.Float32BufferAttribute(pes, 4));
+  return (cacheSkin[k] = g);
+}
+// material da peça: tecido ganha a trama; a calça pega a cor escolhida no vestiário
+const cacheMatEq = {};
+function matEquip(m0, v) {
+  const nome = m0.name || '';
+  // cores do vestiário: calça (corCalca), camiseta (corRoupa) e tênis (tenis)
+  const corV = { calca: 'calca', calcaDet: 'calca', camisa: 'roupa', camisaDet: 'roupa', tenis: 'tenis' }[nome];
+  if (corV && v) {
+    const cor = new T3.Color(corV === 'calca' ? v.corCalca : corV === 'roupa' ? v.corRoupa : v.tenis);
+    if (/Det$/.test(nome)) cor.multiplyScalar(0.82);
+    return corV === 'tenis' ? new T3.MeshStandardMaterial({ color: cor, roughness: 0.6 }) : matPeca(cor, 0.9);
+  }
+  if (cacheMatEq[nome]) return cacheMatEq[nome];
+  const m = m0.clone();
+  if (/^tec_/.test(nome)) { m.normalMap = tecidoNormal(); m.normalScale = new T3.Vector2(0.4, 0.4); }
+  return (cacheMatEq[nome] = m);
+}
+// empurra a peça para fora, na horizontal a partir do eixo do tronco (fica por cima de jaqueta/moletom grossos)
+const cacheInfla = {};
+function inflar(g, extra) {
+  if (!(extra > 0.0005)) return g;
+  const k = g.uuid + ':' + extra.toFixed(4); if (cacheInfla[k]) return cacheInfla[k];
+  const n = g.clone(), p = n.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z) || 1; p.setXYZ(i, x + x / d * extra, p.getY(i), z + z / d * extra); }
+  n.computeBoundingSphere();
+  return (cacheInfla[k] = n);
+}
 let texTecido = null;
 function tecidoNormal() {
   if (texTecido) return texTecido;
@@ -204,6 +294,9 @@ function vestir(corpo, esq, v, b, fem) {
   const ficaPe = (x, y) => !braco(Math.abs(x), y) && y < foot + 0.07;
   const grossoBase = { jaqueta: 0.02, moletom: 0.022, colete: 0.014, terno: 0.015, camiseta: 0.008, regata: 0.007 }[v.roupa] || 0.011;
   const pecas = [];
+  // peças do Blender (quando o arquivo carregou): calça, camiseta e tênis
+  const calcaB = partesEquip(fem, 'calca_' + v.calca), camisaB = v.roupa === 'camiseta' && partesEquip(fem, 'camiseta'), tenisB = partesEquip(fem, 'tenis');
+  const ombroX = up - 0.01;
   const peca = (geo, m) => { const s = new T3.SkinnedMesh(geo, m); s.bind(esq, corpo.bindMatrix); s.castShadow = false; s.receiveShadow = false; s.frustumCulled = false; corpo.parent.add(s); pecas.push(s); return s; };
   const corCima = v.roupa === 'colete' ? '#2a3038' : v.corRoupa;
   const rugCima = v.roupa === 'jaqueta' ? 0.66 : v.roupa === 'terno' ? 0.7 : v.roupa === 'moletom' ? 0.94 : 0.88;
@@ -219,7 +312,8 @@ function vestir(corpo, esq, v, b, fem) {
     }
     return t;
   };
-  peca(casca(corpo, 'cima2' + v.roupa, ficaCima, grossoCima, 7), matPeca(corCima, rugCima, v.roupa === 'jaqueta' ? { normalScale: new T3.Vector2(0.12, 0.12) } : null));
+  if (camisaB) for (const m of camisaB) peca(skinar(m.geometry, corpo, esq, x => Math.abs(x) > ombroX ? 'ombro' : 'tronco'), matEquip(m.material, v));
+  else peca(casca(corpo, 'cima2' + v.roupa, ficaCima, grossoCima, 7), matPeca(corCima, rugCima, v.roupa === 'jaqueta' ? { normalScale: new T3.Vector2(0.12, 0.12) } : null));
   // calça: jeans mais justa; cargo/moletom mais folgada na coxa; bermuda corta acima do joelho
   const jeans = v.calca === 'jeans', cargo = v.calca === 'cargo', moletomP = v.calca === 'moletom';
   const grossoBaixo = (x, y) => {
@@ -231,8 +325,10 @@ function vestir(corpo, esq, v, b, fem) {
     return t;
   };
   const mCal = matPeca(v.corCalca, jeans ? 0.78 : moletomP ? 0.95 : 0.88, jeans ? { normalScale: new T3.Vector2(0.22, 0.22) } : null);
-  peca(casca(corpo, 'baixo2' + v.calca, ficaBaixo, grossoBaixo, 6), mCal);
-  peca(casca(corpo, 'pe2', ficaPe, (x, y) => y < 0.028 ? 0.02 : 0.011), new T3.MeshStandardMaterial({ color: v.tenis, roughness: 0.52, metalness: 0.05 }));
+  if (calcaB) for (const m of calcaB) peca(skinar(m.geometry, corpo, esq, () => 'perna'), matEquip(m.material, v));
+  else peca(casca(corpo, 'baixo2' + v.calca, ficaBaixo, grossoBaixo, 6), mCal);
+  if (tenisB) for (const m of tenisB) peca(skinar(m.geometry, corpo, esq, () => 'pe'), matEquip(m.material, v));
+  else peca(casca(corpo, 'pe2', ficaPe, (x, y) => y < 0.028 ? 0.02 : 0.011), new T3.MeshStandardMaterial({ color: v.tenis, roughness: 0.52, metalness: 0.05 }));
   // detalhes (gola, zíper, cinto, barras) — pose de T, presos nos ossos
   const det = new T3.Group(), add = (g, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new T3.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = false; det.add(o); return o; };
   const escuro = new T3.Color(corCima).multiplyScalar(0.72);
@@ -263,7 +359,7 @@ function vestir(corpo, esq, v, b, fem) {
   } else if (v.roupa === 'terno') {
     add(geo('gravata2', () => new T3.BoxGeometry(0.032, 0.28, 0.01)), mat('gravataV', { color: 0x7f1d1d, roughness: 0.5 }), 0, neck - 0.18, pz + 0.01);
     add(geo('lapela', () => new T3.BoxGeometry(0.12, 0.16, 0.008)), matPeca(escuro, 0.65), 0.06, neck - 0.12, pz);
-  } else if (v.roupa === 'camiseta' || v.roupa === 'regata') {
+  } else if ((v.roupa === 'camiseta' && !camisaB) || v.roupa === 'regata') {
     // gola redonda baixa
     const gola = anelTecido(0.075, 0.07, 0.012, 0.7, matPeca(escuro, 0.9));
     gola.position.set(0, neck - 0.02, 0.015); det.add(gola);
@@ -276,15 +372,17 @@ function vestir(corpo, esq, v, b, fem) {
     punho.position.set(pt.x + s * 0.02, pt.y - 0.16, pt.z); prender(esq, osso, punho);
   }
   // cinto + fivela (encaixa na cintura medida)
+  if (!calcaB) {
   const cinto = add(geo('cinto2', () => new T3.CylinderGeometry(1, 1, 0.038, 28, 1, true)), mat('cintoC', { color: 0x1a120e, roughness: 0.42, side: T3.DoubleSide }), 0, pelvis + 0.04, 0);
   cinto.scale.set(rxCint + 0.012, 1, rzCint + 0.012);
   add(geo('fivela2', () => caixaRedonda(0.048, 0.034, 0.012, 0.004)), metal, 0, pelvis + 0.04, rzCint + 0.014);
   // costura frontal do jeans
   if (jeans) add(geo('costuraJ', () => new T3.BoxGeometry(0.004, 0.22, 0.003)), matPeca(new T3.Color(v.corCalca).multiplyScalar(0.55), 0.9), 0, pelvis - 0.08, rzCint + 0.002);
+  }
   prender(esq, 'spine_02', det);
   // barra da calça / bermuda (anel no tornozelo ou abaixo do joelho)
   const yBarra = bermuda ? calf + 0.1 : foot + 0.07;
-  for (const [s, osso] of [[1, bermuda ? 'calf_l' : 'foot_l'], [-1, bermuda ? 'calf_r' : 'foot_r']]) {
+  if (!calcaB) for (const [s, osso] of [[1, bermuda ? 'calf_l' : 'foot_l'], [-1, bermuda ? 'calf_r' : 'foot_r']]) {
     const i = esq.bones.findIndex(bn => bn.name === osso); if (i < 0) continue;
     const pt = new T3.Vector3().setFromMatrixPosition(esq.boneInverses[i].clone().invert());
     const r = bermuda ? 0.07 : 0.055;
@@ -293,7 +391,7 @@ function vestir(corpo, esq, v, b, fem) {
     prender(esq, osso, barra);
   }
   // bolsos cargo volumosos na coxa
-  if (cargo) for (const [s, osso] of [[1, 'thigh_l'], [-1, 'thigh_r']]) {
+  if (cargo && !calcaB) for (const [s, osso] of [[1, 'thigh_l'], [-1, 'thigh_r']]) {
     const i = esq.bones.findIndex(bn => bn.name === osso); if (i < 0) continue;
     const pt = new T3.Vector3().setFromMatrixPosition(esq.boneInverses[i].clone().invert());
     const bolso = new T3.Mesh(geo('bolsoCargo2', () => caixaRedonda(0.055, 0.13, 0.07, 0.012)), matPeca(new T3.Color(v.corCalca).multiplyScalar(0.82), 0.9));
@@ -309,7 +407,7 @@ function prender(esq, nome, obj) {
   const h = new T3.Group(); h.matrixAutoUpdate = false; h.matrix.copy(esq.boneInverses[i]);
   esq.bones[i].add(h); h.add(obj); return h;
 }
-function acessorios(v, esq, b, team) {
+function acessorios(v, esq, b, team, corpo, fem) {
   const hy = b.y.head, g = new T3.Group(), add = (geom, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new T3.Mesh(geom, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; g.add(o); return o; };
   const topo = hy + b.cabeca, cz = 0.02;
   const mChap = mat('chap' + v.corChapeu, { color: v.corChapeu, roughness: 0.85 });
@@ -347,10 +445,34 @@ function acessorios(v, esq, b, team) {
     borda.rotation.x = Math.PI / 2; borda.scale.set(rx * rb * 1.01, rz * rb * 1.01, 0.12); borda.position.set(0, yb, zc); capMil.add(borda);
     capMil.traverse(o => { if (o.isMesh) o.castShadow = true; });
   }
+  // capacete modelado no Blender: um por nível, no lugar do casco simples
+  let capNiv = null;
+  if (partesEquip(fem, 'capacete1')) {
+    while (capMil.children.length) capMil.remove(capMil.children[0]);
+    capNiv = [null];
+    for (let n = 1; n <= 3; n++) {
+      const gr = new T3.Group(); gr.visible = n === 1;
+      for (const m of partesEquip(fem, 'capacete' + n)) { const o = new T3.Mesh(m.geometry, matEquip(m.material)); o.castShadow = true; gr.add(o); }
+      capMil.add(gr); capNiv.push(gr);
+    }
+  }
   prender(esq, 'Head', g);
   if (team >= 0) for (const s of [-1, 1]) { const ba = new T3.Mesh(geo('bracR', () => new T3.CylinderGeometry(0.058, 0.058, 0.05, 12)), mat('bracadeira' + team, { color: team ? 0xef4444 : 0x3b82f6, emissive: team ? 0x7f1d1d : 0x1e3a8a, emissiveIntensity: 0.6 })); ba.rotation.z = Math.PI / 2; ba.position.set(s * (b.x.upper + 0.12), b.y.ombro, -0.06); const hh = prender(esq, s > 0 ? 'upperarm_l' : 'upperarm_r', ba); }
   { const tC = new T3.Group(); try { mochilaCofre(v, tC, b); } catch (e) { console.warn('mochila', e); } if (tC.children.length) prender(esq, 'spine_02', tC); }
-  return { capMil, chapeu };
+  // mochila do jogo (nível 1-3), modelada no Blender, nas costas
+  let mochilaB = null, mochilaNiv = null;
+  if (corpo && partesEquip(fem, 'mochila1')) {
+    const extra = Math.max(0, ({ jaqueta: 0.02, moletom: 0.022, colete: 0.014, terno: 0.015, camiseta: 0.008, regata: 0.007 }[v.roupa] || 0.011) + 0.011 - 0.012 - (v.roupa === 'camiseta' ? 0.007 : 0));
+    mochilaB = new T3.Group(); mochilaB.visible = false; corpo.parent.add(mochilaB); mochilaNiv = [null];
+    for (let n = 1; n <= 3; n++) {
+      const gr = new T3.Group(); gr.visible = n === 1; mochilaB.add(gr); mochilaNiv.push(gr);
+      for (const m of partesEquip(fem, 'mochila' + n)) {
+        const s = new T3.SkinnedMesh(skinar(inflar(m.geometry, extra), corpo, esq, () => 'tronco'), matEquip(m.material));
+        s.bind(esq, corpo.bindMatrix); s.castShadow = true; s.frustumCulled = false; gr.add(s);
+      }
+    }
+  }
+  return { capMil, capNiv, chapeu, mochilaB, mochilaNiv };
 }
 // ---------- peças do Cofre: máscaras (rosto inteiro), mochilas nas costas e pintura das armas ----------
 // placa do rosto: pedaço de elipsoide virado para a frente (+z), da testa ao queixo
@@ -560,6 +682,20 @@ function equipamento(corpo, esq, v, b) {
   const alcaSem = alcas(0), alcaCom = alcas(tCol - tCima);
   saco.userData = { mochila, alcaSem, alcaCom, dz: tCol - tCima };
   prender(esq, 'spine_02', saco);
+  // colete modelado no Blender (nível 1-3): substitui o colete acima quando o arquivo carregou
+  const femE = v.corpo === 'feminino';
+  if (partesEquip(femE, 'colete1')) {
+    const extra = Math.max(0, tCima - 0.012 - (v.roupa === 'camiseta' && partesEquip(femE, 'camiseta') ? 0.007 : 0)), ombroX = up - 0.01;
+    const coleteB = new T3.Group(); coleteB.visible = false; corpo.parent.add(coleteB); const coleteNiv = [null];
+    for (let n = 1; n <= 3; n++) {
+      const gr = new T3.Group(); gr.visible = n === 1; coleteB.add(gr); coleteNiv.push(gr);
+      for (const m of partesEquip(femE, 'colete' + n)) {
+        const s = new T3.SkinnedMesh(skinar(inflar(m.geometry, extra), corpo, esq, x => Math.abs(x) > ombroX ? 'ombro' : 'tronco'), matEquip(m.material));
+        s.bind(esq, corpo.bindMatrix); s.castShadow = true; s.frustumCulled = false; gr.add(s);
+      }
+    }
+    return { colete: coleteB, coleteNiv, saco };
+  }
   return { colete, saco };
 }
 // por cima do colete a mochila vai um pouco para trás e usa as alças compridas
@@ -666,7 +802,7 @@ M3.criarBoneco = function (id, team, cls, look) {
   }
   const coque = [];
   for (const h of hairs) { const o = h.clone(true); if (h === base.Hair_Buns) coque.push(o); o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.copy(corCab); m.castShadow = true; } }); prender(esq, 'Head', o); }
-  const ac = acessorios(v, esq, med, team);
+  const ac = acessorios(v, esq, med, team, corpo, fem);
   const eq = equipamento(corpo, esq, v, med);
   // recorte pela câmera (frustum culling): antes todo boneco era desenhado e animado na GPU sempre, até fora da
   // tela e no mapa de sombra. A esfera vem do corpo em pose de T (braços abertos) com folga para as animações
@@ -1040,6 +1176,11 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   else { b.tMorte = 0; } // posição no ombro é aplicada depois (jogo3d)
   b.capMil.visible = !!(fl & 64); b.chapeu.visible = !(fl & 64); b.colete.visible = p.colete > 0;
   if (b.coque) for (const o of b.coque) o.visible = !(fl & 64);
+  // nível do capacete, colete e mochila (bits 13-14, 15-16 e 17-18 do fl): mostra o modelo certo
+  if (b.capNiv) { const n = (fl >> 13) & 3 || 1; if (b.capN !== n) { b.capN = n; for (let i = 1; i <= 3; i++) b.capNiv[i].visible = i === n; } }
+  if (b.coleteNiv) { const n = (fl >> 15) & 3 || 1; if (b.colN !== n) { b.colN = n; for (let i = 1; i <= 3; i++) b.coleteNiv[i].visible = i === n; } }
+  const nMoch = (fl >> 17) & 3;
+  if (b.mochilaNiv) { b.mochilaB.visible = nMoch > 0 && !!p.vivo; if (nMoch && b.mocN !== nMoch) { b.mocN = nMoch; for (let i = 1; i <= 3; i++) b.mochilaNiv[i].visible = i === nMoch; } }
   const sentado = !!p.carro, motorista = sentado && p.motorista;
   const naAgua = !sentado && p.vivo && !caidoE && !escoltadoE && J.mapa && S.naAgua(J.mapa, p.x, p.y);
   // sink no banco: raiz = pés → precisa afundar bastante pra caber sob o teto (~1,4 m)
@@ -1048,7 +1189,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   if (b.sitSink > 0.001 && !b._bancoCarro) b.raiz.position.y -= b.sitSink;
   // peito na linha d'água (lago fica a ~0,02 m do chão)
   if (naAgua) b.raiz.position.y -= 0.55;
-  b.saco.visible = !sentado && p.cash >= 250;
+  b.saco.visible = !sentado && p.cash >= 250 && !(b.mochilaNiv && nMoch);
   ajustarMochila(b);
   const vel = sentado ? 0 : Math.hypot(b.vx, b.vz);
   const comArma0 = !!S.ARMAS[p.item];
