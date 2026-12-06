@@ -1016,6 +1016,7 @@ M3.alinharMira = function (b, ang, pitch, forcar) {
   }
   if (b.raiz) b.raiz.updateMatrixWorld(true);
 };
+const wrapAbs = a => { a = ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return Math.abs(a); };
 M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   if (!b.real) return procedural.animar(b, p, dt, agora, ehEu, alturaChao);
   const x = p.x * S.ESC, z = p.y * S.ESC, y = (p.z || 0) * S.ESC + (alturaChao || 0) + (J.altM ? J.altM(p.x, p.y) : 0);
@@ -1150,7 +1151,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
         if (ehEu && J.inv && J.inv[J.sel] && S.statsArma) { const st = S.statsArma(J.inv[J.sel].id, J.inv[J.sel].r); if (st) rec = st.rec; }
         a.timeScale = (a.getClip().duration || 1.2) / Math.max(0.35, rec);
       }
-    } else if (comArma && (ads || atirando || mirandoJa || (Math.abs(b.pitchSm) > 0.08 && vel < 0.6))) {
+    } else if (comArma && (ads || atirando || mirandoJa)) { // só mira de verdade (a câmera inclinada não basta: o corpo pode estar virado para outro lado)
       // Mixamo: aimU/aimD/aimN cobrem o pitch; residual pós-mixer só reforça. Tático: aimN ≈ Idle_Gun_Pointing.
       up = 1; b._poseMira = true;
       if (b.acts.aimU || b.acts.aimD) {
@@ -1165,8 +1166,9 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   if (!ehEu || !b.alvoLocal || !b._poseMira) {
     // outros jogadores: alvo = 30 m à frente do olho, na direção em que estão olhando
     // (tático segurando sem mirar: cano à frente e um pouco para baixo, posição de "pronto")
-    const pt = b._poseMira ? (p.pitch || 0) : -0.4, olhoY = y + (b.med && b.med.y.olho ? b.med.y.olho : 1.55) * (agach ? 0.72 : 1);
-    (b.alvoArmaW || (b.alvoArmaW = new T3.Vector3())).set(x + Math.cos(pt) * Math.cos(p.ang) * 30, olhoY + Math.sin(pt) * 30, z + Math.cos(pt) * Math.sin(p.ang) * 30);
+    // sem mirar, a arma aponta para a frente do CORPO (no movimento livre o corpo pode estar de costas para a câmera)
+    const pt = b._poseMira ? (p.pitch || 0) : -0.4, olhoY = y + (b.med && b.med.y.olho ? b.med.y.olho : 1.55) * (agach ? 0.72 : 1), aa = b._poseMira ? p.ang : b.angCorpo;
+    (b.alvoArmaW || (b.alvoArmaW = new T3.Vector3())).set(x + Math.cos(pt) * Math.cos(aa) * 30, olhoY + Math.sin(pt) * 30, z + Math.cos(pt) * Math.sin(aa) * 30);
   }
   // cancel visual da recarga
   if (b.recAnt && !recarregando) b.recCancel = 0.12;
@@ -1246,7 +1248,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   if (b.mixN === 0) {
     b.mixer.update(b.mixDt); b.mixDt = 0;
     const miraTronco = comArma && !sprintando && !motorista && !curando && !recarregando && p.vivo && !caidoE && !presoE && !naAgua;
-    posMixerProcedural(b, b.pitchSm, miraTronco || ads || mirandoJa);
+    posMixerProcedural(b, b.pitchSm, ads || mirandoJa || (miraTronco && !correLivre && wrapAbs(p.ang - b.angCorpo) < 0.6)); // tronco só segue a câmera se o corpo está virado para ela
   }
   // “gravidade” dos pés: afunda até o pé mais baixo tocar o solo (evita flutuação/patinação)
   let plantY = b._squashY || 0;
