@@ -78,10 +78,13 @@ addEventListener('keydown', e => {
   if (k === K('buzina')) J.enviar({ t: 'buzina' });
   if (k === K('torreta')) J.enviar({ t: 'torreta' });
   if ((k === K('agachar') || k === K('agacharAlt')) && J.cfg.agachar === 'alternar' && !e.repeat) agachaToggle = !agachaToggle;
-  // Shift liga a corrida e Shift de novo desliga (não precisa segurar)
+  // correr (Ajustes > Controles): 'segurar' = corre enquanto segura Shift; 'alternar' = Shift liga/desliga
+  // (estilo Valorant, você continua andando no WASD); 'automatico' = Shift liga e o boneco vai sozinho para a frente
+  const modoCorre = J.cfg.correr || 'automatico';
+  if (k === K('correr') && modoCorre === 'alternar' && !e.repeat) { G3.correToggle = !G3.correToggle; J.aviso(G3.correToggle ? '🏃 Corrida ligada (Shift de novo para andar)' : '🚶 Andando'); }
   // correndo sozinho e apertou W/A/S/D: para na hora e desliga a corrida
-  if (G3.correLigado && [K('frente'), K('tras'), K('esq'), K('dir'), 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { G3.correLigado = false; G3.pararAteSoltar = true; J.aviso('🛑 Parou de correr'); }
-  if (k === K('correr')) { G3.correLigado = !G3.correLigado; J.aviso(G3.correLigado ? '🏃 Correndo para onde a câmera aponta (Shift de novo para parar)' : '🛑 Parou de correr'); }
+  if (modoCorre === 'automatico' && G3.correLigado && [K('frente'), K('tras'), K('esq'), K('dir'), 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { G3.correLigado = false; G3.pararAteSoltar = true; J.aviso('🛑 Parou de correr'); }
+  if (k === K('correr') && modoCorre === 'automatico') { G3.correLigado = !G3.correLigado; J.aviso(G3.correLigado ? '🏃 Correndo para onde a câmera aponta (Shift de novo para parar)' : '🛑 Parou de correr'); }
   // B: barreira tática. Toque = planta na hora; segurando = holograma no chão e planta ao soltar
   if (k === K('construir')) { if (J.obra) { J.obra = false; } else if (!G3.bSegura) { G3.bSegura = performance.now(); } }
   // Q: fortificar a base (parede/porta/mureta clicando); Q de novo troca a peça
@@ -126,15 +129,15 @@ function entradas() {
   const [mx, my] = livre ? vetorMov() : [0, 0];
   const agacha = livre && (J.cfg.agachar === 'alternar' ? agachaToggle : (tecla(K('agachar')) || tecla(K('agacharAlt'))));
   const id = itemNaMao(), arma = !!S.ARMAS[id];
-  return { mx, my, corre: livre && !!G3.correLigado && !agacha, agacha, pula: livre && tecla(K('pular')), ads: livre && mouse.dir && !J.obra && !G3.jogando, f: livre && mouse.esq && arma && !J.obra, e: livre && tecla(K('usarE')), rb: livre && tecla(K('roubar')),
+  return { mx, my, corre: livre && !agacha && (J.cfg.correr === 'segurar' ? tecla(K('correr')) : J.cfg.correr === 'alternar' ? !!G3.correToggle : !!G3.correLigado), agacha, pula: livre && tecla(K('pular')), ads: livre && mouse.dir && !J.obra && !G3.jogando, f: livre && mouse.esq && arma && !J.obra, e: livre && tecla(K('usarE')), rb: livre && tecla(K('roubar')),
     ca: livre ? tecla(K('frente'), 'arrowup') - tecla(K('tras'), 'arrowdown') : 0, cv: livre ? tecla(K('dir'), 'arrowright') - tecla(K('esq'), 'arrowleft') : 0, cf: livre && tecla(K('pular')) };
 }
 setInterval(() => {
   if (J.tela !== 'jogo') return;
   const e = entradas();
   const meP = J.ultimo && J.ultimo.P.find(p => p[0] === J.meuId);
-  if (meP && meP[15]) G3.correLigado = false; // entrou no carro: a corrida automática desliga
-  if (meP && !meP[8]) G3.correLigado = false; // morreu: desliga também
+  if (meP && meP[15]) G3.correLigado = G3.correToggle = false; // entrou no carro: a corrida automática desliga
+  if (meP && !meP[8]) G3.correLigado = G3.correToggle = false; // morreu: desliga também
   if (meP && meP[15] && J.eu && J.eu.assento === 0) { e.mx = e.my = 0; e.pula = false; } else { e.ca = e.cv = 0; e.cf = false; }
   // fg: folga de interpolação desta tela (ms). O servidor volta no tempo ping + fg para conferir o acerto: assim
   // o tiro pega onde você VIU o inimigo, mesmo ele correndo (antes o servidor supunha 70 ms fixos e errava)
@@ -729,7 +732,7 @@ G3.iniciar = function () {
     W3.construir().then(entrar)
       .catch(e => { console.error('Falha ao montar a cidade', e); const t = $('#cargaTitulo'), s = $('#cargaTxt'); if (t) t.textContent = 'Erro ao montar o mapa'; if (s) s.textContent = 'Recarregue a página (F5). O detalhe está no console.'; });
   } else entrar();
-  pred = null; predCarro = null; J.obra = false; G3.correLigado = false;
+  pred = null; predCarro = null; J.obra = false; G3.correLigado = G3.correToggle = false;
   for (const b of bonecos.values()) scene.remove(b.raiz); bonecos.clear();
   for (const c of carros3d.values()) scene.remove(c.raiz); carros3d.clear();
   W3.limparConstruidos && W3.pronto() && W3.limparConstruidos();

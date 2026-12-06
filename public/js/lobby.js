@@ -378,6 +378,7 @@ const LINHAS = {
     ['seg', 'retic', 'Retículo', '', [['ff', 'Círculo'], ['cruz', 'Cruz'], ['ponto', 'Ponto']]],
     ['seg', 'invY', 'Inverter mouse (cima/baixo)', '', [[false, 'Não'], [true, 'Sim']]],
     ['seg', 'agachar', 'Agachar', '', [['segurar', 'Segurar C'], ['alternar', 'Apertar C (liga/desliga)']]],
+    ['seg', 'correr', 'Correr', 'Segurar: corre só com Shift apertado · Liga/desliga: Shift alterna andar e correr · Automático: Shift faz correr sozinho para a frente', [['segurar', 'Segurar Shift'], ['alternar', 'Apertar Shift (liga/desliga)'], ['automatico', 'Automático']]],
   ],
   camera: [
     ['seg', 'camModo', 'Câmera', 'V troca durante o jogo', [['3p', '3ª pessoa'], ['1p', '1ª pessoa']]],
