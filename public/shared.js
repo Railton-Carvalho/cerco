@@ -1319,10 +1319,10 @@ S.VISUAL = {
   corCabelo: ['#0f0f0f', '#241a12', '#3b2314', '#5a3a1e', '#7a5a32', '#c9a15a', '#b23a1f', '#e5e5e5'],
   barba: ['nenhuma', 'cheia'],
   roupa: ['jaqueta', 'moletom', 'camiseta', 'regata', 'colete', 'terno'],
-  corRoupa: ['#1f2937', '#e5e7eb', '#1e4f9c', '#a12a24', '#166534', '#7c3aed', '#ea580c', '#facc15', '#0e7490', '#be185d', '#57534e', '#d4a017'],
+  corRoupa: ['#2b5cab', '#1e3a6b', '#60a5fa', '#1f2937', '#e5e7eb', '#1e4f9c', '#a12a24', '#166534', '#7c3aed', '#ea580c', '#facc15', '#0e7490', '#be185d', '#57534e', '#d4a017'],
   calca: ['jeans', 'cargo', 'moletom', 'bermuda'],
-  corCalca: ['#27344a', '#1d2430', '#3d3a33', '#2a2a2a', '#4a5a3a', '#8b7355', '#e5e7eb', '#7f1d1d'],
-  tenis: ['#161616', '#f5f5f5', '#3a2a1a', '#dc2626', '#2563eb', '#facc15'],
+  corCalca: ['#27344a', '#3b5b8c', '#1e3050', '#1d2430', '#3d3a33', '#2a2a2a', '#4a5a3a', '#8b7355', '#e5e7eb', '#7f1d1d'],
+  tenis: ['#2563eb', '#1e3a8a', '#161616', '#f5f5f5', '#3a2a1a', '#dc2626', '#facc15'],
   chapeu: ['nenhum', 'bone', 'boneTras', 'touca', 'bandana', 'chapeu'],
   corChapeu: ['#111111', '#e5e7eb', '#1e4f9c', '#a12a24', '#166534', '#facc15', '#7c3aed', '#ea580c'],
   acessorio: ['nenhum', 'oculos', 'oculosSol', 'corrente', 'mascara', 'bandanaRosto', 'balaclava'],
@@ -1353,7 +1353,7 @@ for (const c of Object.values(S.CLASSES)) c.nivel = 1;
 for (const it of S.LOJA) it[3] = 1;
 for (const s of S.SKINS) s.nivel = 1;
 for (const k of Object.keys(S.NIVEL_VISUAL)) delete S.NIVEL_VISUAL[k];
-S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });
+S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'camiseta', corRoupa: '#2b5cab', calca: 'jeans', corCalca: '#27344a', tenis: '#2563eb', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });
 S.liberado = (campo, valor, nivel) => nivel >= (S.NIVEL_VISUAL[campo + ':' + valor] || 1);
 S.validarVisual = function (v, nivel) {
   const r = S.visualPadrao();
