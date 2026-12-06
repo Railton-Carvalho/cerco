@@ -1054,6 +1054,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const localAtira = ehEu && !!(window.G3 && G3.atirando) && comArma0;
   // combate: ADS / atirando / tiro recente → tronco 100% na mira (não no strafe)
   const mirandoJa = comArma0 && (ads || localAtira || agora - b.ultTiro < 1.35);
+  b.mirandoJa = mirandoJa; // o jogo3d só prende o seu boneco na mira quando está em combate
   const pitchTaxa = mirandoJa ? (ehEu ? 48 : 32) : (ehEu ? 28 : 16);
   b.pitchSm = lerp(b.pitchSm, p.pitch || 0, Math.min(1, dt * pitchTaxa));
   if (mirandoJa && Math.abs((p.pitch || 0) - b.pitchSm) > 0.35) b.pitchSm = lerp(b.pitchSm, p.pitch || 0, Math.min(1, dt * 30));
@@ -1133,6 +1134,8 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const sprintando = !!(correndo || (locPesos && locPesos.sprint > 0.6));
   // parte de cima
   let up = 0; const alvos = {}; b._poseMira = false;
+  // movimento livre: correndo sem mirar/atirar, braços balançam com a arma baixa (nada de correr apontando)
+  const correLivre = vel > 3.4 && !mirandoJa;
   const jogandoGrana = (b.throwPeso || 0) > 0.05 || agora - (b.ultArremesso || -9) < 0.45;
   if (p.vivo && escoltandoE && !sentado) { up = 1; alvos.carrega = 1; }
   else if (p.vivo && !caidoE && !presoE && !celaE && !motorista && !sprintando && !naAgua) {
@@ -1147,17 +1150,17 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
         if (ehEu && J.inv && J.inv[J.sel] && S.statsArma) { const st = S.statsArma(J.inv[J.sel].id, J.inv[J.sel].r); if (st) rec = st.rec; }
         a.timeScale = (a.getClip().duration || 1.2) / Math.max(0.35, rec);
       }
-    } else if (comArma && (ads || atirando || mirandoJa || Math.abs(b.pitchSm) > 0.08)) {
+    } else if (comArma && (ads || atirando || mirandoJa || (Math.abs(b.pitchSm) > 0.08 && vel < 0.6))) {
       // Mixamo: aimU/aimD/aimN cobrem o pitch; residual pós-mixer só reforça. Tático: aimN ≈ Idle_Gun_Pointing.
       up = 1; b._poseMira = true;
       if (b.acts.aimU || b.acts.aimD) {
         const pt = Math.max(-1, Math.min(1, b.pitchSm / 1.05));
         alvos.aimU = Math.max(0, pt); alvos.aimD = Math.max(0, -pt); alvos.aimN = Math.max(0.12, 1 - Math.abs(pt));
       } else alvos.aimN = 1;
-    } else if (comArma) { up = 1; alvos.hold = 1; }
+    } else if (comArma && !correLivre) { up = 1; alvos.hold = 1; }
   }
   // cano na mira: entra rápido ao mirar/atirar, sai suave ao baixar a arma
-  const taticoArma = b.tatico && comArma && !sprintando;
+  const taticoArma = b.tatico && comArma && !sprintando && !correLivre;
   b.pesoMiraArma = lerp(b.pesoMiraArma || 0, b._poseMira || taticoArma ? 1 : 0, Math.min(1, dt * (b._poseMira ? 18 : 8)));
   if (!ehEu || !b.alvoLocal || !b._poseMira) {
     // outros jogadores: alvo = 30 m à frente do olho, na direção em que estão olhando
