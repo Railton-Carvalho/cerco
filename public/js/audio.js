@@ -220,6 +220,7 @@ function tocar(nome, vol, pos, extra) {
     case 'alerta': for (let i = 0; i < 3; i++) tom(i % 2 ? 520 : 780, 0.14, V * 0.8, s('interface'), 'square', 0, i * 0.16); break;
     case 'evento': tom(440, 0.15, V * 0.7, s('interface'), 'triangle'); tom(660, 0.25, V * 0.7, s('interface'), 'triangle', 0, 0.12); break;
     case 'batida': { const o = s('carro'); ruido(260, 0.5, V * 1.8, o); tom(70, 0.3, V, o, 'square', 40); ruido(3000, 0.3, V * 0.5, o, 'highpass'); break; }
+    case 'apito': { const o = s('carro'); for (const [f0, at] of [[311, 0], [370, 0], [466, 0], [311, 1.1], [370, 1.1], [466, 1.1]]) tom(f0, 0.85, V * 0.45, o, 'sawtooth', f0 * 0.97, at); break; } // buzina de locomotiva (acorde, duas vezes)
     case 'buzina': { const o = s('carro'); tom(410, 0.45, V * 0.7, o, 'square'); tom(520, 0.45, V * 0.5, o, 'square'); break; }
     case 'porta': { const o = s('carro'); ruido(900, 0.08, V * 0.6, o); depois(90, () => { ruido(400, 0.14, V * 0.8, saidaEm('carro', pos)); tom(120, 0.08, V * 0.5, saidaEm('carro', pos), 'sine'); }); break; }
     case 'alertaGas': for (let i = 0; i < 3; i++) tom(1100, 0.09, V * 0.55, s('interface'), 'square', 0, i * 0.18); break;

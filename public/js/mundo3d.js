@@ -367,7 +367,6 @@ const SB = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 1 : base().solid[y *
 const parede = (x, y) => { const s = SB(x, y); return s === 1 || s === 5; };
 const borda = (x, y) => x === 0 || y === 0 || x === W - 1 || y === H - 1;
 W3.alturaParede = function (tx, ty) {
-  if (S.tunelParede(tx, ty)) return 9;
   if (borda(tx, ty)) return W3.ALT.borda;
   if (alto2(tx, ty)) return W3.ALT.casa * 2; // sobrado: parede vai até o 2º andar
   const f = F(tx, ty); return f === 5 ? W3.ALT.banco : f === 8 ? W3.ALT.galpao : W3.ALT.casa;
@@ -413,7 +412,7 @@ W3.construir = function () {
       ['Montando os sobrados…', construirSobrados],
       ['Posto, banco e lojas…', construirEspeciais],
       ['Plantando a grama…', construirGrama],
-      ['Lago e túnel…', construirLagoTunel],
+      ['Lago, trilho e estação…', construirLagoFerrovia],
       ['Fechando os arredores…', construirEntorno],
       null,
     ];
@@ -591,7 +590,7 @@ async function pintarChao() {
   variantes(10, (g, w, h) => { g.fillStyle = '#8a7558'; g.fillRect(0, 0, w, h); manchas(g, w, h, 3, 'rgba(60,45,30,.4)', 6, 16); for (let i = 0; i < 25; i++) { g.fillStyle = 'rgba(200,190,170,.25)'; g.fillRect(R() * w, R() * h, 2, 2); } grao(g, w, h, 18); });
   variantes(11, (g, w, h) => { g.fillStyle = '#6b6248'; g.fillRect(0, 0, w, h); manchas(g, w, h, 2, 'rgba(70,80,50,.35)', 6, 16); grao(g, w, h, 12); }); // fundo do lago: lama e areia
   variantes(12, (g, w, h) => { g.fillStyle = '#cdb98c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { g.fillStyle = R() < 0.5 ? 'rgba(255,255,255,.12)' : 'rgba(90,70,40,.15)'; g.fillRect(R() * w, R() * h, 1.5, 1.5); } grao(g, w, h, 12); });
-  variantes(13, (g, w, h) => { g.fillStyle = '#2a2b2e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 50; i++) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(R() * w, R() * h, 2, 2); } grao(g, w, h, 12); });
+  variantes(13, (g, w, h) => { g.fillStyle = '#6e675d'; g.fillRect(0, 0, w, h); for (let i = 0; i < 140; i++) { g.fillStyle = ['#8a8378', '#57524b', '#7a6d5e', '#9a948a', '#4a443d'][i % 5]; g.fillRect(R() * w, R() * h, 1.5 + R() * 2.5, 1.5 + R() * 2); } manchas(g, w, h, 1, 'rgba(60,40,25,.25)', 4, 10); grao(g, w, h, 20); }); // brita da ferrovia
   await respira();
   const piso = base().floor, curva = base().curva, buf = new Uint32Array(cw * ch);
   for (let y = 0; y < H; y++) {
@@ -691,7 +690,6 @@ function construirParedes() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const s = SB(x, y); if (s !== 1 && s !== 5) continue;
     if (S.ehCofre(x, y)) continue;
-    if (S.tunelParede(x, y)) continue; // o túnel desenha os muros dele (acompanham a rampa)
     const k = estiloParede(x, y);
     const k2 = alto2(x, y) ? k + '#2' : k;
     if (s === 5) add(janelas, k2, [x, y, parede(x - 1, y) && parede(x + 1, y)]); else add(tipos, k2, [x, y]);
@@ -1195,7 +1193,7 @@ function criarMatAgua(mascara) {
   Object.assign(m.uniforms, aguaU);
   return m;
 }
-function construirLagoTunel() {
+function construirLagoFerrovia() {
   // lago: espelho d'água com o contorno dos quadrados de água
   let x0 = W, x1 = 0, y0 = H, y1 = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (F(x, y) === S.CHAO.AGUA) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -1208,7 +1206,8 @@ function construirLagoTunel() {
     W3.agua = agua;
   }
   construirIlha();
-  construirTunel();
+  construirFerrovia();
+  construirEstacao();
 }
 // ilha dos caranguejos (no meio do lago, de frente para a placa da beira sul): pedras e tufos de capim
 function construirIlha() {
@@ -1232,85 +1231,90 @@ function construirIlha() {
   }
   scene.add(g);
 }
-// túnel: muros de contenção ao longo das rampas, abóbada de concreto no trecho coberto (o morro por cima é o
-// próprio relevo), bocas com emboque de concreto e faixa zebrada, laje com guarda-corpo lá em cima e luzes dentro
-function construirTunel() {
-  const TU = S.TUNEL, tY = TU.y0, N = W + 1, alt = base().alt, hV = (cx, cy) => alt[cy * N + cx];
-  const zN = tY * TM, zS = (tY + 4) * TM, cz = (zN + zS) / 2, meia = (zS - zN) / 2;      // pista: face interna dos muros
-  const xa = TU.c0 * TM, xb = (TU.c1 + 1) * TM, L = xb - xa;                              // trecho coberto
-  const topo = TU.morro, nasce = TU.fundo + 3.2, altArco = 1.4;                           // laje lá em cima, início e altura do arco
-  const mConc = new T3.MeshStandardMaterial({ color: 0x9c988f, roughness: 0.92 });
-  const mConcEsc = new T3.MeshStandardMaterial({ color: 0x6d6a65, roughness: 0.95 });
-  // 1) muros de contenção (um bloco por quadrado, do fundo da pista até o chão de fora; no coberto até a laje)
-  const muros = [];
-  for (let x = TU.p0; x <= TU.p1; x++) for (const [y, dentro, fora] of [[tY - 1, tY, tY - 1], [tY + 4, tY + 4, tY + 5]]) {
-    const baixo = Math.min(hV(x, dentro), hV(x + 1, dentro)) - 0.4;
-    const fora0 = Math.max(hV(x, fora), hV(x + 1, fora)), coberto = x >= TU.c0 && x <= TU.c1;
-    const cima = coberto ? topo : Math.max(fora0 + 0.85, Math.min(hV(x, dentro), hV(x + 1, dentro)) + 1.1);
-    muros.push([x, y, baixo, cima]);
+// ferrovia: dormentes de concreto e dois trilhos de aço de borda a borda (o leito é plano, no nível 0),
+// bocas escuras nos muros das pontas (o trem sai de dentro delas) e cruzes de santo andré nas passagens de nível
+function construirFerrovia() {
+  const TR = S.TREM, zC = TR.yC * TM, bitola = 1.6, d = new T3.Object3D();
+  const mDorm = mat('dormente', { color: 0x8b857b, roughness: 0.95 });
+  const mTrilho = new T3.MeshStandardMaterial({ color: 0x8a8d91, roughness: 0.35, metalness: 0.85 });
+  const mAlma = mat('trilhoAlma', { color: 0x4a3a2c, roughness: 0.8, metalness: 0.3 }); // lateral enferrujada
+  const passo = 0.62, n = Math.floor(AX / passo);
+  const dorm = new T3.InstancedMesh(geo('dormente', () => new T3.BoxGeometry(0.26, 0.14, 2.5)), mDorm, n);
+  for (let k = 0; k < n; k++) { d.position.set((k + 0.5) * passo, 0.05, zC); d.rotation.set(0, (R() - 0.5) * 0.03, 0); d.updateMatrix(); dorm.setMatrixAt(k, d.matrix); }
+  dorm.receiveShadow = true; dorm.castShadow = false; dorm.computeBoundingSphere(); scene.add(dorm);
+  for (const s of [-1, 1]) {
+    const alma = new T3.Mesh(new T3.BoxGeometry(AX, 0.13, 0.07), mAlma); alma.position.set(CX, 0.185, zC + s * bitola / 2); alma.receiveShadow = true; scene.add(alma);
+    const boleto = new T3.Mesh(new T3.BoxGeometry(AX, 0.04, 0.09), mTrilho); boleto.position.set(CX, 0.27, zC + s * bitola / 2); scene.add(boleto);
   }
-  const d = new T3.Object3D(), mMuro = materialDe('borda');
-  const im = new T3.InstancedMesh(geo('caixa1', () => new T3.BoxGeometry(1, 1, 1)), mMuro, muros.length);
-  muros.forEach(([x, y, b, c], i) => { d.position.set((x + 0.5) * TM, (b + c) / 2, (y + 0.5) * TM); d.scale.set(TM, c - b, TM); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
-  im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); solidos.push(im);
-  const imT = new T3.InstancedMesh(geo('caixa1', () => new T3.BoxGeometry(1, 1, 1)), mat('tampa', { color: 0x8d8a83, roughness: 0.8 }), muros.length);
-  muros.forEach(([x, y, b, c], i) => { d.position.set((x + 0.5) * TM, c + 0.06, (y + 0.5) * TM); d.scale.set(TM + 0.02, 0.12, TM + 0.1); d.updateMatrix(); imT.setMatrixAt(i, d.matrix); });
-  imT.receiveShadow = true; imT.computeBoundingSphere(); scene.add(imT);
-  // 2) abóbada: bloco de concreto com o arco por baixo e a laje plana em cima
-  const arco = (n) => { const pts = []; for (let i = 0; i <= n; i++) { const a = Math.PI * i / n; pts.push([-Math.cos(a) * meia, nasce + Math.sin(a) * altArco]); } return pts; };
-  const forma = new T3.Shape(); arco(24).forEach(([u, v], i) => i ? forma.lineTo(u, v) : forma.moveTo(u, v)); forma.lineTo(meia, topo); forma.lineTo(-meia, topo); forma.closePath();
-  const abo = new T3.Mesh(new T3.ExtrudeGeometry(forma, { depth: L, bevelEnabled: false, curveSegments: 1 }), mConcEsc);
-  abo.rotation.y = Math.PI / 2; abo.position.set(xa, 0, cz); abo.castShadow = abo.receiveShadow = true; scene.add(abo); solidos.push(abo);
-  // laje de cima: concreto sobre os muros e a abóbada, com guarda-corpo nas duas beiradas
-  const laje = new T3.Mesh(new T3.BoxGeometry(L + 0.6, 0.25, zS - zN + 2 * TM + 0.3), mConc); laje.position.set((xa + xb) / 2, topo + 0.1, cz); laje.castShadow = laje.receiveShadow = true; scene.add(laje);
-  const mFerro = new T3.MeshStandardMaterial({ color: 0x4a4d50, roughness: 0.5, metalness: 0.6 });
-  for (const z of [zN - TM + 0.12, zS + TM - 0.12]) {
-    for (const yy of [0.55, 1.0]) { const tr = new T3.Mesh(new T3.BoxGeometry(L, 0.06, 0.06), mFerro); tr.position.set((xa + xb) / 2, topo + 0.22 + yy, z); scene.add(tr); }
-    const n = Math.floor(L / 2.4) + 1, post = new T3.InstancedMesh(geo('postGuarda', () => new T3.BoxGeometry(0.08, 1.05, 0.08)), mFerro, n);
-    for (let k = 0; k < n; k++) { d.position.set(xa + Math.min(L, k * 2.4), topo + 0.22 + 0.52, z); d.scale.set(1, 1, 1); d.updateMatrix(); post.setMatrixAt(k, d.matrix); }
-    post.computeBoundingSphere(); post.castShadow = true; scene.add(post);
+  // bocas nos muros das pontas: vão escuro com moldura de concreto (o trem aparece e some por ali)
+  const mBoca = new T3.MeshBasicMaterial({ color: 0x050505 }), mMold = materialDe('borda');
+  for (const [x, s] of [[TM + 0.02, 1], [AX - TM - 0.02, -1]]) {
+    const boca = new T3.Mesh(new T3.PlaneGeometry(4.2, 4.4), mBoca); boca.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; boca.position.set(x, 2.2, zC); boca.userData.naoMesclar = true; scene.add(boca);
+    for (const [dz, w, h, y] of [[-2.35, 0.5, 4.9, 2.45], [2.35, 0.5, 4.9, 2.45], [0, 5.2, 0.5, 4.65]]) { const m = new T3.Mesh(new T3.BoxGeometry(0.3, h, w), mMold); m.position.set(x + s * 0.15, y, zC + dz); m.castShadow = true; scene.add(m); }
   }
-  // 3) bocas: emboque de concreto acompanhando o morro, abertura em arco, faixa zebrada e placa por cima
-  const zebra = new T3.CanvasTexture(tela2d(256, 32, (g, w, h) => { g.fillStyle = '#e8b923'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b1b1b'; for (let x = -h; x < w + h; x += 32) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 16, h); g.lineTo(x + 16 + h, 0); g.lineTo(x + h, 0); g.fill(); } }));
-  zebra.colorSpace = T3.SRGBColorSpace;
-  const placa = new T3.CanvasTexture(tela2d(256, 64, (g, w, h) => { g.fillStyle = '#1f4f8a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#fff'; g.font = 'bold 38px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TÚNEL', w / 2, h / 2 + 2); }));
-  placa.colorSpace = T3.SRGBColorSpace;
-  const mZebra = new T3.MeshStandardMaterial({ map: zebra, roughness: 0.7 }), mPlaca = new T3.MeshStandardMaterial({ map: placa, roughness: 0.6 });
-  const prof = 0.9, larN = 6.6, larS = 5.0, alturaChao = (xm, zm) => S.alturaEm(base(), xm / S.ESC, zm / S.ESC) * S.ESC;
-  for (const [xf, lado] of [[xa, -1], [xb, 1]]) {
-    // contorno de fora: parte de baixo enterrada, em cima segue o morro com folga (as pontas somem no chão).
-    // u da forma = -(z - cz): depois do giro de 90° o u vira -z no mundo
-    const ext = new T3.Shape(), base0 = TU.fundo - 0.6, pts = [];
-    for (let k = 0; k <= 30; k++) { const off = -larN + (larN + larS) * k / 30, h = Math.abs(off) <= meia + TM ? topo + 0.75 : Math.min(topo + 0.75, alturaChao(xf + lado * 0.5, cz + off) + 0.45); pts.push([-off, h]); }
-    ext.moveTo(larN, base0); pts.forEach(([u, v]) => ext.lineTo(u, v)); ext.lineTo(-larS, base0); ext.closePath();
-    const furo = new T3.Path(); furo.moveTo(-meia, TU.fundo - 0.3); furo.lineTo(meia, TU.fundo - 0.3); arco(24).reverse().forEach(([u, v]) => furo.lineTo(u, v)); furo.closePath();
-    ext.holes.push(furo);
-    const em = new T3.Mesh(new T3.ExtrudeGeometry(ext, { depth: prof, bevelEnabled: false, curveSegments: 1 }), mConc);
-    em.rotation.y = Math.PI / 2; em.position.set(lado < 0 ? xf - prof : xf, 0, cz); em.castShadow = em.receiveShadow = true; scene.add(em); solidos.push(em);
-    const face = lado < 0 ? xf - prof - 0.01 : xf + prof + 0.01, rot = lado < 0 ? -Math.PI / 2 : Math.PI / 2;
-    const zb = new T3.Mesh(new T3.PlaneGeometry(2 * meia + 0.4, 0.32), mZebra); zb.rotation.y = rot; zb.position.set(face, nasce + altArco + 0.3, cz); scene.add(zb);
-    const pl = new T3.Mesh(new T3.PlaneGeometry(1.9, 0.48), mPlaca); pl.rotation.y = rot; pl.position.set(face + lado * 0.005, Math.min(topo + 0.3, nasce + altArco + 0.85), cz); scene.add(pl);
-    const cop = new T3.Mesh(new T3.BoxGeometry(prof + 0.2, 0.18, 2 * (meia + TM) + 0.6), mConcEsc); cop.position.set(lado < 0 ? xf - prof / 2 : xf + prof / 2, topo + 0.84, cz); cop.castShadow = true; scene.add(cop);
+  // passagens de nível: onde a estrada atravessa o leito, uma cruz de santo andré de cada lado
+  const curva = base().curva, mPoste = mat('posteCruz', { color: 0xdedede, roughness: 0.5 });
+  const mCruz = new T3.MeshStandardMaterial({ map: tex(tela2d(256, 32, (g, w, h) => { for (let x = 0; x < w; x += 32) { g.fillStyle = (x / 32) % 2 ? '#c81e1e' : '#f5f5f5'; g.fillRect(x, 0, 32, h); } })), roughness: 0.5 });
+  for (let x = 1; x < W - 1; x++) {
+    if (!(curva[TR.yC * W + x] === 1 && curva[TR.yC * W + x - 1] !== 1)) continue;
+    let x1 = x; while (x1 < W - 1 && curva[TR.yC * W + x1 + 1] === 1) x1++;
+    for (const [px, pz] of [[x - 1.2, TR.y0 - 1.3], [x1 + 2.2, TR.y1 + 2.3]]) {
+      const g = new T3.Group(), alt = S.alturaEm(base(), px * 40, pz * 40) * S.ESC;
+      const poste = new T3.Mesh(new T3.CylinderGeometry(0.06, 0.06, 3.2, 8), mPoste); poste.position.y = 1.6; g.add(poste);
+      for (const a of [0.6, -0.6]) { const b = new T3.Mesh(new T3.BoxGeometry(1.5, 0.22, 0.04), mCruz); b.position.y = 2.75; b.rotation.z = a; g.add(b); }
+      g.position.set(px * TM, alt, pz * TM); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+    }
+    x = x1;
   }
-  // 4) dentro: faixa refletiva nos muros, meio-fio amarelo e luminárias no teto
-  const mFaixa = new T3.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.4, emissive: 0x222018 });
-  const mMeio = new T3.MeshStandardMaterial({ color: 0xd7a92a, roughness: 0.6 });
-  for (const [z, s] of [[zN + 0.012, 1], [zS - 0.012, -1]]) {
-    const f = new T3.Mesh(new T3.PlaneGeometry(L, 0.14), mFaixa); f.rotation.y = s > 0 ? 0 : Math.PI; f.position.set((xa + xb) / 2, TU.fundo + 1.15, z); scene.add(f);
-    const mf = new T3.Mesh(new T3.BoxGeometry(L, 0.18, 0.16), mMeio); mf.position.set((xa + xb) / 2, TU.fundo + 0.09, z + s * 0.07); scene.add(mf);
-  }
-  const mLuz = new T3.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffe7b0, emissiveIntensity: 2.2 });
-  const nL = Math.floor((TU.c1 - TU.c0) / 4), luzes = new T3.InstancedMesh(geo('luzTunel2', () => new T3.BoxGeometry(1.1, 0.06, 0.22)), mLuz, nL);
-  for (let k = 0; k < nL; k++) { d.position.set((TU.c0 + 2 + k * 4 + 0.5) * TM, nasce + altArco - 0.04, cz); d.scale.set(1, 1, 1); d.updateMatrix(); luzes.setMatrixAt(k, d.matrix); }
-  luzes.computeBoundingSphere(); scene.add(luzes);
-  for (let x = TU.c0 + 4; x < TU.c1; x += 10) lampadas.push({ pos: new T3.Vector3((x + 0.5) * TM, nasce + altArco - 0.3, cz), alc: 16, luz: {}, bulbo: mLuz, tunel: true });
 }
-// altura do teto do túnel (m, mundo) no ponto x, z, ou null fora do trecho coberto
-W3.tetoTunel = function (x, z) {
-  const TU = S.TUNEL, tx = x / TM, tz = z / TM; if (tx < TU.c0 || tx > TU.c1 + 1 || tz < TU.y0 || tz > TU.y0 + 4) return null;
-  const u = Math.min(1, Math.abs(z - (TU.y0 + 2) * TM) / (2 * TM));
-  return TU.fundo + 3.2 + 1.4 * Math.sqrt(1 - u * u);
-};
+// Estação Carema: placas na fachada, plataforma com faixa amarela e cobertura de zinco, bancos, relógio,
+// bilheteria e postes de luz (as paredes e o telhado vêm do mapa, como as outras casas)
+function construirEstacao() {
+  const E = S.ESTACAO, cx = (E.x0 + E.x1 + 1) / 2 * TM, zN = E.y0 * TM, zS = (E.y1 + 1) * TM;
+  const pz0 = E.py0 * TM, pz1 = (E.py1 + 1) * TM, px0 = E.px0 * TM, px1 = (E.px1 + 1) * TM, pw = px1 - px0;
+  const placa = (txt, c1, c2, x, y, z, ry, larg) => {
+    const m = new T3.MeshStandardMaterial({ map: tex(texPlaca(txt, c1, c2)), roughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0 });
+    m.emissiveMap = m.map; m.userData.max = 0.8; noturnos.push(m);
+    const p = new T3.Mesh(new T3.BoxGeometry(larg, larg / 4, 0.08), m); p.position.set(x, y, z); p.rotation.y = ry; p.castShadow = true; scene.add(p);
+  };
+  placa('ESTAÇÃO CAREMA', '#0f4c81', '#062a4a', cx, 3.68, zS + 0.1, 0, 4.4); // acima da cobertura da plataforma
+  placa('ESTAÇÃO CAREMA', '#0f4c81', '#062a4a', cx, 3.55, zN - 0.1, Math.PI, 7.2);
+  // beirada da plataforma: meio-fio de concreto e faixa amarela de segurança
+  const meio = new T3.Mesh(new T3.BoxGeometry(pw, 0.22, 0.35), mat('meioPlat', { color: 0xbdb7aa, roughness: 0.85 })); meio.position.set((px0 + px1) / 2, 0.11, pz1 - 0.17); meio.receiveShadow = true; scene.add(meio);
+  const faixa = new T3.Mesh(new T3.BoxGeometry(pw, 0.012, 0.3), mat('faixaPlat', { color: 0xe8c01c, roughness: 0.6 })); faixa.position.set((px0 + px1) / 2, 0.006, pz1 - 0.6); scene.add(faixa);
+  // cobertura de zinco sobre a plataforma, presa na parede da estação e em pilares do lado do trilho
+  const mPilar = mat('pilarEst', { color: 0x2f5d50, roughness: 0.5, metalness: 0.5 });
+  const mZinco = new T3.MeshStandardMaterial({ map: tex(texMetal(), 8, 1), color: 0xb8c0c4, roughness: 0.4, metalness: 0.6, side: T3.DoubleSide, transparent: true });
+  const cob = new T3.Group(), hC = 2.95, zc0 = zS, zc1 = pz1 - 0.55;
+  const telha = new T3.Mesh(new T3.BoxGeometry(pw, 0.06, zc1 - zc0 + 0.6), mZinco); telha.position.set((px0 + px1) / 2, hC + 0.15, (zc0 + zc1) / 2 + 0.15); telha.rotation.x = 0.06; telha.castShadow = telha.receiveShadow = true; cob.add(telha);
+  scene.add(cob); telhados.push({ grupo: cob, mats: [mZinco], x0: px0, x1: px1, z0: zc0, z1: zc1 + 0.4, op: 1 });
+  for (let x = px0 + 1.2; x < px1; x += 4.8) { const p = new T3.Mesh(geo('pilarEst', () => new T3.CylinderGeometry(0.09, 0.11, hC, 10)), mPilar); p.position.set(x, hC / 2, zc1); p.castShadow = true; scene.add(p); }
+  const viga = new T3.Mesh(new T3.BoxGeometry(pw, 0.14, 0.14), mPilar); viga.position.set((px0 + px1) / 2, hC - 0.02, zc1); scene.add(viga);
+  // relógio pendurado no meio da cobertura e placas com o nome nas pontas
+  const rel = new T3.Group();
+  const caixa = new T3.Mesh(new T3.CylinderGeometry(0.42, 0.42, 0.14, 24), mPilar); caixa.rotation.x = Math.PI / 2; rel.add(caixa);
+  const mostr = new T3.MeshStandardMaterial({ map: tex(tela2d(128, 128, (g, w) => { g.fillStyle = '#f4f1e8'; g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 2, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 4; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * 50, w / 2 + Math.sin(a) * 50); g.lineTo(w / 2 + Math.cos(a) * 58, w / 2 + Math.sin(a) * 58); g.stroke(); } g.lineWidth = 6; g.beginPath(); g.moveTo(64, 64); g.lineTo(64, 28); g.moveTo(64, 64); g.lineTo(92, 70); g.stroke(); })), roughness: 0.4 });
+  for (const s of [1, -1]) { const f = new T3.Mesh(new T3.CircleGeometry(0.38, 24), mostr); f.position.z = s * 0.075; if (s < 0) f.rotation.y = Math.PI; rel.add(f); }
+  const haste = new T3.Mesh(new T3.CylinderGeometry(0.02, 0.02, 0.5, 6), mPilar); haste.position.y = 0.6; rel.add(haste);
+  rel.position.set(cx, hC - 0.75, (zc0 + zc1) / 2); scene.add(rel);
+  for (const x of [px0 + 3, px1 - 3]) placa('CAREMA', '#0f4c81', '#062a4a', x, hC - 0.55, (zc0 + zc1) / 2, 0, 2.6);
+  // bancos de madeira encostados na parede da estação (plataforma) e no saguão
+  const mMad = W3.realista() ? matPbr('wood_planks_grey', { color: 0xa0825f }) : mat('mvMad', { color: 0x7a5a3a, roughness: 0.8 }), mFerro = mat('ferroBanco', { color: 0x2b2d31, roughness: 0.4, metalness: 0.7 });
+  const banco = (x, z, ry) => {
+    const g = new T3.Group();
+    for (const [y, dz, h, dd] of [[0.45, 0, 0.06, 0.42], [0.75, -0.2, 0.36, 0.05]]) { const t = new T3.Mesh(new T3.BoxGeometry(1.6, h, dd), mMad); t.position.set(0, y, dz); t.castShadow = true; g.add(t); }
+    for (const s of [-0.7, 0.7]) { const p = new T3.Mesh(new T3.BoxGeometry(0.06, 0.45, 0.4), mFerro); p.position.set(s, 0.22, 0); g.add(p); }
+    g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  };
+  for (const x of [E.px0 + 3, E.x0 + 2, E.x1 - 1, E.px1 - 2]) banco(x * TM, zS + 0.35, 0);
+  for (const x of [E.x0 + 3, E.x1 - 2]) banco(x * TM, zN + TM + 0.35, 0);
+  // postes de luz na plataforma (acendem à noite)
+  const mBulbo = mat('bulboEst', { color: 0xfff4d6, emissive: 0xffe2b0, emissiveIntensity: 0.1 });
+  for (const x of [px0 + 6, (px0 + px1) / 2, px1 - 6]) {
+    const l = new T3.Mesh(geo('luzEst', () => new T3.BoxGeometry(0.9, 0.08, 0.25)), mBulbo); l.position.set(x, hC - 0.08, (zc0 + zc1) / 2 + 0.6); scene.add(l);
+    lampadas.push({ pos: new T3.Vector3(x, hC - 0.4, (zc0 + zc1) / 2 + 0.6), alc: 22, bulbo: mBulbo });
+  }
+}
 // inclinação do terreno no quadrado (0 = plano, 1 = 45°): capim não nasce na encosta de rocha
 function inclinacao(x, y) { const a = (xx, yy) => S.alturaEm(base(), xx * 40, yy * 40) * S.ESC; const dx = a(x + 1, y) - a(x - 1, y), dy = a(x, y + 1) - a(x, y - 1); return Math.hypot(dx, dy) / (2 * TM); }
 function construirGrama() {
@@ -1362,7 +1366,7 @@ W3.cortarGrama = function (alvo) {
 };
 function construirEntorno() {
   const asf = tela2d(256, 256, (g, w, h) => { g.fillStyle = '#38393c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = R() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.12)'; g.fillRect(R() * w, R() * h, 1 + R() * 2, 1 + R() * 2); } grao(g, w, h, 14); });
-  // chão de fora do mapa: uma moldura em volta (não passa por baixo do mapa, senão aparece no lago e no vale do túnel)
+  // chão de fora do mapa: uma moldura em volta (não passa por baixo do mapa, senão aparece no lago)
   const mFora = new T3.MeshStandardMaterial({ map: tex(asf, 40, 40), roughness: 0.95 }), L = 500;
   for (const [x, z, w, d] of [[CX, -L / 2, AX + 2 * L, L], [CX, AZ + L / 2, AX + 2 * L, L], [-L / 2, CZ, L, AZ], [AX + L / 2, CZ, L, AZ]]) {
     const fora = new T3.Mesh(new T3.PlaneGeometry(w, d), mFora); fora.rotation.x = -Math.PI / 2; fora.position.set(x, -0.03, z); fora.receiveShadow = true; scene.add(fora);
@@ -1844,7 +1848,7 @@ W3.paredeEm = function (x, z, y) {
   const i = tz * W + tx, s = J.mapa.solid[i], an = J.mapa.andar ? J.mapa.andar[i] : 0;
   if ((an === 1 || an === 6) && Math.abs(y - LAJE_M()) < 0.18) return true;
   if (an === 3 && !s && y > LAJE_M() && y < W3.ALT.casa * 2) return true;
-  if (!s) { const teto = W3.tetoTunel(x, z); return teto !== null && y + S.alturaEm(J.mapa, x / S.ESC, z / S.ESC) * S.ESC > teto - 0.2; }
+  if (!s) return false;
   if (s === 4) return y < W3.ALT.baixa;
   if (s === 2 || s === 3) return y < W3.ALT.construida;
   if (s === 5) { const L = W3.ALT.casa, yy = an === 4 && y > L ? y - L : y; return yy < S.JANELA[0] * S.ESC || yy > S.JANELA[1] * S.ESC && y < W3.alturaParede(tx, tz); }
