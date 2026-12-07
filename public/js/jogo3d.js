@@ -69,6 +69,8 @@ addEventListener('keydown', e => {
   const k = J.nomeTecla(e); teclas[k] = true; if (e.code === 'Space') { teclas[' '] = true; e.preventDefault(); }
   if (e.ctrlKey && ['w', 's', 'd', 'a'].includes(k)) e.preventDefault();
   if (e.repeat || J.invAberto && k !== 'e') return;
+  // correndo sozinho e apertou W/A/S/D: para na hora e desliga a corrida
+  if (G3.correLigado && [K('frente'), K('tras'), K('esq'), K('dir'), 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { G3.correLigado = false; G3.pararAteSoltar = true; J.aviso('🛑 Parou de correr'); }
   if (k >= '1' && k <= '6') { G3.jogando = null; J.enviar({ t: 'sel', n: +k - 1 }); J.sel = +k - 1; J.som('troca', 1); }
   if (k === K('recarregar')) { if (G3.jogando) cancelarArremesso(); else J.enviar({ t: 'recarregar' }); }
   if (k === K('curar')) J.enviar({ t: 'curar' });
@@ -108,7 +110,9 @@ let ultimoTileObra = -1;
 // envio dos controles (30 vezes por segundo)
 function vetorMov() {
   let fw = tecla(K('frente'), 'arrowup') - tecla(K('tras'), 'arrowdown'); const st = tecla(K('dir'), 'arrowright') - tecla(K('esq'), 'arrowleft');
-  if (G3.correLigado && !fw) fw = 1; // corrida ligada: vai sozinho para onde a câmera aponta (A/D ainda desviam)
+  // parou a corrida apertando W/A/S/D: fica parado até soltar as teclas (ou ligar a corrida de novo)
+  if (G3.pararAteSoltar) { if (G3.correLigado || (!fw && !st)) G3.pararAteSoltar = false; else return [0, 0]; }
+  if (G3.correLigado && !fw) fw = 1; // corrida ligada: vai sozinho para onde a câmera aponta
   if (!fw && !st) return [0, 0];
   const mx = Math.cos(yaw) * fw - Math.sin(yaw) * st, my = Math.sin(yaw) * fw + Math.cos(yaw) * st, l = Math.hypot(mx, my);
   return [mx / l, my / l];

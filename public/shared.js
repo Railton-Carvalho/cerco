@@ -334,9 +334,16 @@ S.criarMapa = function () {
   const parede = (x, y, v = 1) => { setS(x, y, v); setS(esp(x), y, v); };
   R(21, 10, 27, 53, S.CHAO.CALCADA); R(22, 10, 26, 53, S.CHAO.RUA);                // ruas laterais
   R(-2, 29, 32, 34, S.CHAO.CALCADA); R(-2, 30, 32, 33, S.CHAO.RUA);               // estrada da base até a praça
-  // parque do banco no centro do mapa: grama com morrinhos e árvores, caminhos de calçada até as portas
-  ret(33, 21, 62, 42, S.CHAO.GRAMA);
-  ret(46, 21, 49, 42, S.CHAO.CALCADA); ret(33, 30, 62, 33, S.CHAO.CALCADA);
+  // ---- PRAÇA CENTRAL (ponto de referência do mapa) ----
+  // Antes: parque de grama com árvores soltas, 4 casinhas apertadas e enfeites espalhados no caminho.
+  // Agora: o banco no meio de uma praça calçada e aberta (linha de visão limpa em volta dele), com
+  // 4 canteiros de grama só nos cantos. Os dois eixos ficam livres: leste-oeste (estrada das bases →
+  // portas laterais do banco) e norte-sul (posto → banco → desmanche). Ver S.PRACA e S.ILHAS.
+  {
+    const [a, b, c, d] = S.PRACA.r;
+    ret(a, b, c, d, S.CHAO.CALCADA);
+    for (const [x0, y0, x1, y1] of S.PRACA.canteiros) R(x0, y0, x1, y1, S.CHAO.GRAMA);
+  }
   // ---- bases, longe da cidade, nas pontas do mapa (portão nos fundos dá no anel) ----
   const BX = S.BX - OX; // deslocamento das coordenadas antigas da base
   const PB = (x0, y0, x1, y1, fl, portas, jan) => {
@@ -381,13 +388,16 @@ S.criarMapa = function () {
   parede(32, 15); parede(33, 15);
   P(29, 44, 35, 51, S.CHAO.CASA, [[32, 44], [33, 44], [29, 48]], true);
   parede(32, 48); parede(33, 48);
-  P(28, 22, 31, 26, S.CHAO.CASA, [[31, 24]], false);
-  P(28, 37, 31, 41, S.CHAO.CASA, [[31, 39]], false);
+  // (as 4 casinhas que ficavam em x 28-31, entre a rua lateral e o banco, saíram: abriam becos de
+  //  1 quadrado e tapavam a visão das portas laterais do banco. O loot delas já cai nas caixas soltas.)
   for (const [x, y] of [[20, 24], [20, 39]]) parede(x, y, 4);
   predio(38, 25, 57, 38, S.CHAO.BANCO, [[47, 25], [48, 25], [47, 38], [48, 38], [38, 31], [38, 32], [57, 31], [57, 32]], true, false);
   for (const [x, y] of [[43, 29], [52, 29], [43, 34], [52, 34]]) setS(x, y, 1);
   for (let x = 45; x <= 50; x++) setS(x, 28, 4);
   for (const [x, y] of [[24, 18], [24, 45]]) parede(x, y, 4);
+  // ilhas de detalhe: cada enfeite do centro ocupa o seu quadrado de verdade (cobertura baixa = 4, árvore = 6),
+  // então o que se vê é o que bloqueia (bala, granada, bot e câmera usam o mesmo mapa)
+  for (const il of S.ILHAS) parede(il.x, il.y, il.tipo === 'arvore' ? 6 : 4);
   // casebres no campo, longe da cidade (loot com mais raridade)
   for (const [x, y] of S.CASEBRES) for (const e of [false, true]) {
     for (let yy = y; yy <= y + 4; yy++) for (let xx = x; xx <= x + 5; xx++) {
@@ -400,7 +410,8 @@ S.criarMapa = function () {
   let sem = 7; const rnd = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
   const livre = (x, y) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && floor[I(x, y)] === S.CHAO.GRAMA && !solid[I(x, y)];
   // fardos de feno soltos no campo
-  for (let k = 0; k < 26; k++) { const x = 12 + Math.floor(rnd() * 64), y = 10 + Math.floor(rnd() * 84); if (livre(x, y) && livre(S.espelho(x), y)) { gS(x, y, 4); gS(S.espelho(x), y, 4); } }
+  const noCentro = S.noCentro; // praça e quarteirões do meio ficam sem enfeite aleatório (a faixa é simétrica)
+  for (let k = 0; k < 26; k++) { const x = 12 + Math.floor(rnd() * 64), y = 10 + Math.floor(rnd() * 84); if (!noCentro(x, y) && livre(x, y) && livre(S.espelho(x), y)) { gS(x, y, 4); gS(S.espelho(x), y, 4); } }
   // árvores com cara de natureza: manchas de mata fechada (ruído suave) e árvores soltas no resto do campo.
   // Nunca encostadas em rua, casa ou parede (2 quadrados de folga). Espelhadas para os dois times terem o mesmo.
   {
@@ -414,6 +425,7 @@ S.criarMapa = function () {
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W / 2; x++) {
       const e = S.espelho(x); if (!livre(x, y) || !livre(e, y)) continue;
       if (Math.min(dist[I(x, y)], dist[I(e, y)]) < 2) continue;
+      if (noCentro(x, y)) continue; // árvores do centro só as de S.ILHAS (canteiros da praça)
       const cidade = x >= OX - 1 && y >= OY - 1 && y <= OY + S.TH;
       const m = mata(x, y), fechada = m > 0.56 && !cidade;
       const prob = fechada ? 0.6 : cidade ? 0.07 : 0.08;
@@ -502,6 +514,23 @@ S.TERRITORIOS = [
   Object.assign(C(S.POSTO_L.cx, S.POSTO_L.cy), { nome: 'Posto', icone: '⛽', r: 190, desc: '+$60 no cofre a cada 30 s e conserta carros' }),
   Object.assign(C(S.DESM_L.cx, 45), { nome: 'Desmanche', icone: '🔧', r: 190, desc: '+$60 no cofre a cada 30 s e +20 de material' }),
 ];
+// ---------------- praça central e ilhas de detalhe ----------------
+// Coordenadas da cidade (0..95 x 0..63); tudo é espelhado para o lado direito (os dois times veem o mesmo).
+// r = área calçada da praça em volta do banco; canteiros = grama só nos 4 cantos (lado esquerdo, espelha sozinho).
+S.PRACA = { r: [33, 21, 62, 42], canteiros: [[33, 21, 36, 24], [33, 39, 36, 42]] };
+// Enfeites do centro agrupados em "ilhas": encostados em fachada ou canto de muro, nunca no meio dos eixos
+// (x 45-50 norte-sul e y 29-34 leste-oeste ficam limpos). Lado esquerdo; o direito é o espelho.
+// tipo: vaso/banco/cacamba/cone = cobertura baixa (solid 4); arvore = árvore (solid 6).
+S.ILHAS = [
+  { x: 37, y: 27, tipo: 'vaso' }, { x: 37, y: 36, tipo: 'vaso' },                    // fachada oeste do banco, longe da porta (y 31-32)
+  { x: 41, y: 24, tipo: 'vaso' }, { x: 42, y: 24, tipo: 'banco', ry: 0 },             // fachada norte, longe da porta (x 47-48)
+  { x: 41, y: 39, tipo: 'vaso' }, { x: 42, y: 39, tipo: 'banco', ry: Math.PI },       // fachada sul
+  { x: 34, y: 22, tipo: 'arvore' }, { x: 34, y: 41, tipo: 'arvore' },                 // canteiros dos cantos
+  { x: 36, y: 12, tipo: 'cacamba' }, { x: 36, y: 51, tipo: 'cacamba' },               // canto do sobrado (mercadinho / farmácia)
+  { x: 42, y: 50, tipo: 'cone' }, { x: 42, y: 51, tipo: 'cone' },                     // junto dos pneus, na parede do galpão do desmanche
+];
+// miolo da cidade (tiles absolutos): sem árvore, fardo ou banco aleatório aqui dentro
+S.noCentro = (x, y) => x >= S.OX + 28 && x <= S.OX + 67 && y >= S.OY + 10 && y <= S.OY + 53;
 // casebres no campo (canto de cima à esquerda, em tiles absolutos; o lado direito é o espelho)
 S.CASEBRES = [[26, 13], [36, 84], [17, 69], [3, 3], [40, 13], [16, 80], [22, 86]]; // nenhum em cima de estrada
 // áreas que ficam planas (bases e casebres), em tiles absolutos [x0, y0, x1, y1]
@@ -612,7 +641,7 @@ S.lagoForma = (x, y) => { const dx = (x - 80) / 13.5, dy = (y - 16) / 4.3, a = M
 // morros: [x, y, raio, altura em metros] (o lado direito é o espelho)
 S.MORROS = (() => { const l = [[20, 20, 11, 9.5], [24, 79, 11, 9], [38, 7, 9, 6.5], [28, 97, 8, 6], [6, 30, 7, 6.5], [7, 74, 7, 6], [10, 52, 6, 4.5], [30, 66, 6, 4]]; return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // morrinhos baixos perto do centro: parque do banco e faixas verdes em volta da cidade [x, y, raio, altura em m]
-S.MORROS_BAIXOS = (() => { const l = [[68, 44, 4, 2.1], [68, 59, 4, 2.1], [74, 42, 3, 1.6], [74, 61, 3, 1.6], [37, 20, 5, 2.6], [58, 81, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
+S.MORROS_BAIXOS = (() => { const l = [[67, 43, 3, 1.4], [67, 61, 3, 1.4], [37, 20, 5, 2.6], [58, 81, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // túnel: começa a descer em x0, chega no fundo depois de "rampa" tiles; o trecho coberto fica no fundo
 S.TUNEL = { x0: 48, x1: S.W - 48, rampa: 12, fundo: -3.5 };
 S.calcularAlturas = function (mapa) {
@@ -739,7 +768,8 @@ S.empurrarArvores = function (mapa, p, r = S.R) {
     const vn = (p.vx || 0) * nx + (p.vy || 0) * ny; if (vn < 0) { p.vx -= vn * nx; p.vy -= vn * ny; }
   }
 };
-S.VEL = { anda: 200, corre: 310, agachado: 105, mira: 145, ar: 0.35 };
+S.VEL = { anda: 240, corre: 372, // +20% (era 200 andando e 310 correndo)
+  agachado: 105, mira: 145, ar: 0.35 };
 // multiplicador de velocidade: classe, peso do dinheiro, curando, segurando E
 S.mult = (cls, cash, curando, lento, adren, pesada) => (cls === 'assaltante' ? 1.06 : 1) * (1 - Math.min(0.25, cash / (cls === 'assaltante' ? 9000 : 6000))) * (curando ? 0.5 : 1) * (lento ? 0.45 : 1) * (adren ? S.ADREN.vel : 1) * (pesada ? 0.88 : 1);
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;
@@ -873,10 +903,10 @@ S.VISUAL = {
   corCabelo: ['#0f0f0f', '#241a12', '#3b2314', '#5a3a1e', '#7a5a32', '#c9a15a', '#b23a1f', '#e5e5e5'],
   barba: ['nenhuma', 'cheia'],
   roupa: ['jaqueta', 'moletom', 'camiseta', 'regata', 'colete', 'terno'],
-  corRoupa: ['#1f2937', '#e5e7eb', '#1e4f9c', '#a12a24', '#166534', '#7c3aed', '#ea580c', '#facc15', '#0e7490', '#be185d', '#57534e', '#d4a017'],
+  corRoupa: ['#2b5cab', '#1e3a6b', '#60a5fa', '#1f2937', '#e5e7eb', '#1e4f9c', '#a12a24', '#166534', '#7c3aed', '#ea580c', '#facc15', '#0e7490', '#be185d', '#57534e', '#d4a017'],
   calca: ['jeans', 'cargo', 'moletom', 'bermuda'],
-  corCalca: ['#27344a', '#1d2430', '#3d3a33', '#2a2a2a', '#4a5a3a', '#8b7355', '#e5e7eb', '#7f1d1d'],
-  tenis: ['#161616', '#f5f5f5', '#3a2a1a', '#dc2626', '#2563eb', '#facc15'],
+  corCalca: ['#27344a', '#3b5b8c', '#1e3050', '#1d2430', '#3d3a33', '#2a2a2a', '#4a5a3a', '#8b7355', '#e5e7eb', '#7f1d1d'],
+  tenis: ['#2563eb', '#1e3a8a', '#161616', '#f5f5f5', '#3a2a1a', '#dc2626', '#facc15'],
   chapeu: ['nenhum', 'bone', 'boneTras', 'touca', 'bandana', 'chapeu'],
   corChapeu: ['#111111', '#e5e7eb', '#1e4f9c', '#a12a24', '#166534', '#facc15', '#7c3aed', '#ea580c'],
   acessorio: ['nenhum', 'oculos', 'oculosSol', 'corrente', 'mascara', 'bandanaRosto', 'balaclava'],
@@ -902,7 +932,7 @@ S.SKINS = [
   { id: 'tatico', nome: 'Operação Tática', nivel: 10, look: { roupa: 'colete', corRoupa: '#166534', calca: 'cargo', corCalca: '#4a5a3a', chapeu: 'bandana', corChapeu: '#166534', acessorio: 'bandanaRosto', tenis: '#3a2a1a' } },
   { id: 'dourado', nome: 'Lenda Dourada', nivel: 12, look: { roupa: 'terno', corRoupa: '#d4a017', calca: 'jeans', corCalca: '#111111', chapeu: 'nenhum', acessorio: 'oculosSol', tenis: '#facc15', cabelo: 'longo' } },
 ];
-S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'jaqueta', corRoupa: '#1f2937', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });
+S.visualPadrao = () => ({ corpo: 'masculino', pele: '#c68642', cabelo: 'repartido', corCabelo: '#241a12', barba: 'nenhuma', roupa: 'camiseta', corRoupa: '#2b5cab', calca: 'jeans', corCalca: '#27344a', tenis: '#2563eb', chapeu: 'nenhum', corChapeu: '#111111', acessorio: 'nenhum', skin: 'padrao' });
 S.liberado = (campo, valor, nivel) => nivel >= (S.NIVEL_VISUAL[campo + ':' + valor] || 1);
 S.validarVisual = function (v, nivel) {
   const r = S.visualPadrao();

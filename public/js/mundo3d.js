@@ -1064,20 +1064,28 @@ function montarCidade2() {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (F(x, y) === 0 && SB(x, y) === 0 && SB(x + 1, y) === 0 && SB(x - 1, y) === 0 && SB(x, y + 1) === 0 && SB(x, y - 1) === 0 && Rr() < 0.05) arvores.push([x, y]);
   // (árvores só de enfeite saíram: dava para atravessar. Agora toda árvore do mapa tem tronco de verdade)
   // bancos de praça nas calçadas, barris no desmanche e no posto, carros cobertos com lona
-  if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
+  if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && !S.noCentro(x, y) && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
   // objetos pequenos não precisam projetar sombra (é a parte mais cara da sombra e quase não aparece)
   if (modelos.barril) for (const [dx, dz] of [[-4.2, -2.4], [-3.6, -2.9], [4.1, 2.2], [4.6, 2.8], [3.9, -2.6]]) semSombra(instanciar('barril', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.62));
   if (modelos.carroCoberto) for (const [x, y, ry] of [[DEC.x - 2, DEC.y - 1, 0.2], [DEC.x + 2.5, DEC.y - 0.5, -0.15]]) semSombra(instanciar('carroCoberto', x * TM, y * TM, ry, 4.4));
-  for (const [x, y] of [[40, 44], [55, 44], [42, 51], [53, 51], [39, 47], [56, 47]]) instanciar('construction-cone', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, Rr() * 6, 0.7, true);
-  for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46], [ox + 36, oy + 21], [ox + 59, oy + 42]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
+  // caçambas só nas pontas da cidade (as do centro viraram ilhas de detalhe, logo abaixo)
+  for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
   for (const [x, z] of [[21, 10], [27, 10], [68, 10], [74, 10], [21, 53], [27, 53], [68, 53], [74, 53]].map(([a, b]) => [a + ox, b + oy])) instanciar('traffic-light', x * TM, z * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
-  for (const [x, y] of [[41, 21], [54, 21], [41, 42], [54, 42]]) instanciar('planter', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, 0, 1.3);
+  // ilhas de detalhe do centro (S.ILHAS): cada peça fica no quadrado que o mapa já marca como sólido,
+  // virada para fora da parede onde está encostada. Espelhadas para o outro lado.
+  const ilhaModelo = { vaso: ['planter', 1.3], banco: ['bancoPraca', 1.6], cacamba: ['dumpster', 1.8], cone: ['construction-cone', 0.7] };
+  for (const il of S.ILHAS) for (const e of [0, 1]) {
+    const m = ilhaModelo[il.tipo]; if (!m) continue; // árvore: já sai no laço das árvores (solid 6)
+    const x = e ? S.espelho(ox + il.x) : ox + il.x, y = oy + il.y, nome = modelos[m[0]] ? m[0] : 'planter';
+    const p = instanciar(nome, (x + 0.5) * TM, (y + 0.5) * TM, il.ry || 0, m[1], il.tipo === 'cone');
+    if (p && il.tipo !== 'cacamba') semSombra(p);
+  }
   for (let x = 4; x < W - 4; x += 7) for (const y of [2.4, H - 2.4]) instanciar('electricity-pole', x * TM, y * TM, 0, 7, true);
   // árvores de verdade nos bosques (cada uma ocupa o seu quadrado no mapa)
   const arvs = W3.realista() ? ['tree-large', 'tree-small', 'tree-large2', 'tree-small2'] : ['tree-large', 'tree-small'];
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 6) instanciar(arvs[(x * 7 + y * 3) % arvs.length], (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 6 + Rr() * 4, true);
   // fardos de feno no campo
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0 && !S.noCentro(x, y)) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
   instanciar('detail-awning', (POC.x - 0.1) * TM, (POC.y - 1.6) * TM, 0, 3.2);
 }
 W3.pronto = () => pronto;
