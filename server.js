@@ -116,7 +116,7 @@ const srv = {
   contarLevantar(p) { if (!p.prof) return; p.prof.levantou = (p.prof.levantou || 0) + 1; perfisSujo = true; },
   contarDeposito(p, v) { if (!p.prof || !(v > 0)) return; p.prof.depositado = (p.prof.depositado || 0) + v; p.prof.depositos = (p.prof.depositos || 0) + 1; perfisSujo = true; },
   fimDeGuerra(p, venceu) { p.prof.partidas++; srv.xp(p, 60); if (venceu) { p.prof.vitorias++; srv.xp(p, 150); srv.missao(p, 'vitoria', 1); } perfisSujo = true; salvarPerfis(); enviarPerfil(p); },
-  broadcastSala(sala, o) { const s = JSON.stringify(o); for (const p of sala.jogadores.values()) if (p.ws) p.ws.send(s); },
+  broadcastSala(sala, o) { const s = JSON.stringify(o); for (const p of sala.jogadores.values()) if (p.ws) p.ws.send(s); for (const e of sala.espectadores.values()) if (e.ws) e.ws.send(s); },
   salvarSala,
   erro(p, txt) { enviar(p.ws, { t: 'erro', txt }); },
 };
@@ -155,7 +155,7 @@ function enviarMenu(c) { enviar(c, { t: 'menu', mundos: mundosDe(c.nick), rankin
 setInterval(() => {
   for (const [cod, s] of salas) {
     if (s.sujo) salvarSala(s);
-    if (s.vazia) { salvarSala(s); salas.delete(cod); }
+    if (s.semNinguem) { salvarSala(s); salas.delete(cod); }
   }
   salvarPerfis();
 }, 20000);
@@ -198,6 +198,7 @@ function onMsg(c, m) {
       sala = abrirSala(m.codigo);
       if (!sala) { enviar(c, { t: 'erro', txt: 'Não achei nenhum mundo com esse código. Confira as letras.' }); return; }
     }
+    if (m.esp) { entrarComoEspectador(c, sala); avisarAmigos(c); return; }
     if (!entrarEmSala(c, sala)) return;
     // o grupo vai junto, no mesmo time
     const g = c.grupo;
@@ -205,11 +206,24 @@ function onMsg(c, m) {
     avisarAmigos(c);
     return;
   }
+  // trocar dentro da mesma sala: jogador vira espectador (fora da guerra) e espectador volta a jogar
+  if (m.t === 'assistir' && c.pl && c.sala && !c.pl.esp) {
+    if (c.pl.naPartida) { enviar(c, { t: 'erro', txt: 'Saia da guerra antes de virar espectador.' }); return; }
+    const sala = c.sala, velho = c.pl; entrarComoEspectador(c, sala); sala.sair(velho); return;
+  }
+  if (m.t === 'jogar' && c.pl && c.sala && c.pl.esp) {
+    const sala = c.sala, velho = c.pl;
+    // entra como jogador ANTES de sair da plateia: assim a sala nunca fica vazia (e não pausa a guerra) na troca
+    if (!entrarEmSala(c, sala)) { c.pl = velho; return; }
+    sala.sair(velho);
+    if (sala.estado === 'jogo') { sala.colocarNaPartida(c.pl); sala.enviarSala(); } // guerra rolando: já entra jogando
+    return;
+  }
   if (m.t === 'sairsala') { sairDaSala(c); enviarMenu(c); avisarAmigos(c); return; }
   if (onSocial(c, m)) return;
   if (m.t === 'apagar') {
     const r = indice[m.codigo]; if (!r || r.criador.toLowerCase() !== c.nick.toLowerCase()) return;
-    const s = salas.get(m.codigo); if (s && s.humanos().length) { enviar(c, { t: 'erro', txt: 'Tem gente jogando nesse mundo agora.' }); return; }
+    const s = salas.get(m.codigo); if (s && !s.semNinguem) { enviar(c, { t: 'erro', txt: 'Tem gente jogando nesse mundo agora.' }); return; }
     salas.delete(m.codigo); delete indice[m.codigo];
     try { fs.renameSync(arqSala(m.codigo), arqSala(m.codigo) + '.apagado'); } catch (e) { }
     enviarMenu(c); return;
@@ -224,9 +238,15 @@ function entrarEmSala(c, sala, timePref) {
   sala.enviarSala();
   return true;
 }
+function entrarComoEspectador(c, sala) {
+  const e = sala.entrarEsp(c, c.prof);
+  e.sala = sala; c.pl = e; c.sala = sala;
+  enviar(c, { t: 'nasala', codigo: sala.codigo, id: e.id, esp: 1 });
+  sala.enviarSala();
+}
 function sairDaSala(c) {
   const s = c.sala, p = c.pl; c.sala = null; c.pl = null;
-  if (s && p) { s.sair(p); if (s.vazia) salvarSala(s); }
+  if (s && p) { s.sair(p); if (s.semNinguem) salvarSala(s); }
 }
 function desconectar(c) { online.delete(c); sairDaSala(c); sairDoGrupo(c); salvarPerfis(); if (c.nick) { avisarAmigos(c); console.log(`- ${c.nick} saiu`); } }
 

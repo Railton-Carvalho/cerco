@@ -56,7 +56,7 @@ function conectar() {
       tentativasVolta++; aviso('📶 Conexão caiu. Reconectando…', true);
       setTimeout(() => {
         conectar();
-        J.ws.addEventListener('open', () => { J.enviar({ t: 'entrar', nick }); if (codigo && (estava === 'jogo' || estava === 'sala')) setTimeout(() => J.enviar({ t: 'sala', codigo }), 400); }, { once: true });
+        J.ws.addEventListener('open', () => { J.enviar({ t: 'entrar', nick }); if (codigo && (estava === 'jogo' || estava === 'sala')) setTimeout(() => J.enviar({ t: 'sala', codigo, esp: J.esp ? 1 : 0 }), 400); }, { once: true });
       }, Math.min(5000, 800 * tentativasVolta));
       return;
     }
@@ -74,7 +74,7 @@ function receber(m) {
     case 'link': J.link = m.url; if (window.LB) LB.atualizar(); break;
     case 'outraAba': J.semVolta = true; aviso('Você entrou com esse nome em outra janela. Esta aqui foi desligada.', true); break;
     case 'menu': J.menu = m; mostrarTela('menu'); renderMenu(); if (window.LB) LB.atualizar(); break;
-    case 'nasala': J.meuId = m.id; J.codigo = m.codigo; history.replaceState(null, '', '#' + m.codigo); break;
+    case 'nasala': J.meuId = m.id; J.esp = !!m.esp; J.codigo = m.codigo; history.replaceState(null, '', '#' + m.codigo); break;
     case 'sala': {
       J.sala = m; for (const p of m.jogadores) J.nomes.set(p.id, p);
       const t = J.tela;
@@ -99,7 +99,7 @@ function mostrarTela(t) {
 // a física 3D (1,6 MB) já vem carregando enquanto a pessoa está no lobby: a partida começa sem esperar
 setTimeout(() => { if (window.FIS && !J.rapier) FIS.carregar().then(R => { J.rapier = J.rapier || R; }).catch(() => { }); }, 2500);
 function iniciarJogo(m) {
-  J.meuId = m.id; J.horario = m.horario;
+  J.meuId = m.id; J.esp = !!m.esp; J.horario = m.horario; J.segue = 0;
   // loot do chão: a lista inteira chega aqui; depois o servidor só avisa o que some e o que aparece
   J.chao = new Map((m.chao || []).map(l => [l[0], l])); J.chaoVer = (J.chaoVer || 0) + 1;
   // o relevo trava a aba: mostra a tela de carregamento e só então gera o mapa
@@ -523,6 +523,8 @@ $('#nick').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); }
 $('#btCriar').onclick = () => J.enviar({ t: 'criar', nome: $('#cNome').value, tam: +$('#cTam').value, meta: +$('#cMeta').value, tempo: +$('#cTempo').value, horario: $('#cHora').value, bots: $('#cBots').checked, prisao: +$('#cPrisao').value, botNivel: $('#cBotNivel').value, modo: $('#cModo').value });
 const entrarCodigo = () => { const c = $('#codigo').value.trim().toUpperCase(); if (c.length >= 4) J.enviar({ t: 'sala', codigo: c }); };
 $('#btCodigo').onclick = entrarCodigo;
+$('#btCodigoEsp').onclick = () => { const c = $('#codigo').value.trim().toUpperCase(); if (c.length >= 4) J.enviar({ t: 'sala', codigo: c, esp: 1 }); };
+$('#btEsp').onclick = () => J.enviar({ t: J.esp ? 'jogar' : 'assistir' });
 $('#codigo').addEventListener('keydown', e => { if (e.key === 'Enter') entrarCodigo(); });
 $('#btSairSala').onclick = () => { J.sala = null; history.replaceState(null, '', location.pathname); J.enviar({ t: 'sairsala' }); };
 $('#btCopiar').onclick = () => { const c = J.sala && J.sala.codigo; if (!c) return; navigator.clipboard && navigator.clipboard.writeText(c).then(() => { $('#btCopiar').textContent = 'Copiado!'; setTimeout(() => $('#btCopiar').textContent = 'Copiar', 1500); }); };
@@ -550,9 +552,10 @@ function renderMenu() {
     return `<div class="mundo"><div class="info"><b>${esc(m.nome)}</b> <span class="cod">${m.codigo}</span>
       <div class="sub">${m.cfg.tam}x${m.cfg.tam} · meta ${din(m.cfg.meta)} · guerra nº ${m.guerra} · placar ${m.vitorias[0]}x${m.vitorias[1]} · ${m.online ? `<span style="color:var(--verde)">${m.online} jogando agora</span>` : 'jogado ' + quando(m.ultimo)}</div>
       <div class="duas">🦈<div class="barra a"><i style="width:${pa}%"></i></div>${din(m.cofre[0])} · ${din(m.cofre[1])}<div class="barra b"><i style="width:${pb}%"></i></div>🦂</div></div>
-      <div style="display:flex;flex-direction:column;gap:6px"><button class="prim" data-entrar="${m.codigo}">Entrar</button>${m.meu ? `<button class="perigo" data-apagar="${m.codigo}" title="Apagar este mundo">Apagar</button>` : ''}</div></div>`;
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="prim" data-entrar="${m.codigo}">Entrar</button><button data-assistir="${m.codigo}" title="Só assistir">👁 Assistir</button>${m.meu ? `<button class="perigo" data-apagar="${m.codigo}" title="Apagar este mundo">Apagar</button>` : ''}</div></div>`;
   }).join('') : '<div class="sub">Você ainda não tem mundos. Crie um ao lado ou entre com o código que um amigo passar.</div>';
   for (const b of document.querySelectorAll('[data-entrar]')) b.onclick = () => J.enviar({ t: 'sala', codigo: b.dataset.entrar });
+  for (const b of document.querySelectorAll('[data-assistir]')) b.onclick = () => J.enviar({ t: 'sala', codigo: b.dataset.assistir, esp: 1 });
   for (const b of document.querySelectorAll('[data-apagar]')) b.onclick = () => { if (confirm('Apagar este mundo? Baús, construções e placar dele somem.')) J.enviar({ t: 'apagar', codigo: b.dataset.apagar }); };
 }
 function quando(ms) { const m = (Date.now() - ms) / 60000; if (m < 60) return `há ${Math.max(1, Math.round(m))} min`; const h = m / 60; if (h < 24) return `há ${Math.round(h)} h`; return `há ${Math.round(h / 24)} dia(s)`; }
@@ -567,14 +570,19 @@ function renderSala() {
     const l = s.jogadores.filter(p => p.team === t);
     $(t ? '#timeB' : '#timeA').innerHTML = l.map(linha).join('') + Array(Math.max(0, s.cfg.tam - l.length)).fill('<div class="jog vazio">vaga livre</div>').join('');
   }
+  const esps = s.espectadores || [];
+  $('#espLista').innerHTML = esps.length ? `👁 <b>Assistindo:</b> ${esps.map(e => `<span class="${e.id === J.meuId ? 'eu' : ''}">${esc(e.nick)}${e.nick === host ? ' 👑' : ''}</span>`).join(', ')}` : '';
+  $('#btEsp').textContent = J.esp ? '🎮 Voltar a jogar' : '👁 Assistir';
+  $('#btEsp').disabled = !J.esp && !!(s.jogadores.find(p => p.id === J.meuId) || {}).naPartida;
   const eu = s.jogadores.find(p => p.id === J.meuId), nv = J.perfil ? J.perfil.nivel : 1;
   $('#classes').innerHTML = Object.entries(S.CLASSES).map(([k, c]) => `<button class="classe ${eu && eu.cls === k ? 'sel' : ''}" data-c="${k}" ${nv < c.nivel ? 'disabled' : ''}><b>${c.icone} ${c.nome}${nv < c.nivel ? ` 🔒 nv ${c.nivel}` : ''}</b><small>${c.desc}</small></button>`).join('');
   for (const b of document.querySelectorAll('.classe')) b.onclick = () => J.enviar({ t: 'classe', c: b.dataset.c });
   const jogando = s.estado === 'jogo';
-  $('#btComecar').textContent = jogando ? '▶ ENTRAR NA GUERRA' : s.estado === 'fim' ? 'Aguarde…' : (s.mundo.tempo > 5 ? '▶ CONTINUAR GUERRA' : '▶ COMEÇAR GUERRA');
+  $('#btComecar').textContent = jogando ? (J.esp ? '👁 ASSISTIR A GUERRA' : '▶ ENTRAR NA GUERRA') : s.estado === 'fim' ? 'Aguarde…' : (s.mundo.tempo > 5 ? '▶ CONTINUAR GUERRA' : '▶ COMEÇAR GUERRA');
   $('#btComecar').disabled = s.estado === 'fim' || (!jogando && !souHost);
   if (!jogando && !souHost && s.estado !== 'fim') $('#btComecar').textContent = `⏳ Esperando ${host} começar`;
-  for (const id of ['#btTime', '#btBotA', '#btBotB', '#btTirar']) $(id).disabled = id !== '#btTime' && (jogando || !souHost);
+  for (const id of ['#btTime', '#btBotA', '#btBotB', '#btTirar']) $(id).disabled = id !== '#btTime' ? (jogando || !souHost) : J.esp;
+  $('.salaClasse').style.display = J.esp ? 'none' : '';
   $('#estadoSala').textContent = jogando ? 'A guerra já está rolando. Entre quando quiser.' : `Passe o código ${s.codigo} para os amigos entrarem neste mundo.`;
   const m = s.mundo, meta = s.cfg.meta;
   const terr = S.TERRITORIOS.map((t, k) => `${t.icone} ${t.nome}: <b style="color:${m.terr[k] >= 0 ? COR_CLARA[m.terr[k]] : 'var(--sub)'}">${m.terr[k] >= 0 ? S.NOMES_TIMES[m.terr[k]] : 'ninguém'}</b>`).join('<br>');
@@ -638,6 +646,18 @@ J.atualizarHUD = function (dt, me, info) {
   if (S2.bk) rel = `🏦 Banco: 🦈 ${Math.floor(S2.bk[0])}s · 🦂 ${Math.floor(S2.bk[1])}s (fecha em ${S2.bk[2]}s)`;
   if (S2.rest >= 0) rel += ` · ⏱ ${mmss(S2.rest)}`;
   $('#relogio').textContent = rel;
+  // espectador: sem vida, arma, mochila nem tela de morte; só quem está sendo assistido
+  { const h = document.getElementById('hud'); if (h.classList.contains('esp') !== !!J.esp) h.classList.toggle('esp', !!J.esp); }
+  if (J.esp) {
+    const n = J.nomes.get(me[0]) || {}, carro = me[15] ? ' · 🚗 no carro' : '', st = me[8] ? '' : ' · 💀 fora de combate';
+    $('#espBanner').innerHTML = J.camLivre ? '👁 <b>ESPECTADOR</b> · 🎥 câmera livre<small>WASD anda · Espaço sobe · C desce · Shift rápido · F volta a seguir · J entra na guerra</small>'
+      : `👁 <b>ASSISTINDO</b> <span style="color:${COR_CLARA[me[9]]}">${me[9] ? '🦂' : '🦈'} ${esc(n.nick || '?')}</span> · ❤ ${Math.max(0, me[6])}${carro}${st}<small>Clique / → próximo · Botão direito / ← anterior · F câmera livre · J entra na guerra · Tab placar</small>`;
+    $('#cliqueJogar').style.display = !J.travado && !J.mapaAberto ? 'block' : 'none';
+    { const b = document.querySelector('#cliqueJogar b'); if (b && b.textContent !== '🖱️ CLIQUE PARA ASSISTIR') b.textContent = '🖱️ CLIQUE PARA ASSISTIR'; }
+    if (J.placarAberto && pesado) desenharPlacar(me);
+    if (pesado || J.mapaAberto && (J._mapaT = !J._mapaT)) desenharMinimapa(info, me);
+    return;
+  }
   const eu = J.eu || {};
   $('#dinheiro').textContent = din(me[10]);
   $('#barVida').style.width = Math.max(0, Math.min(100, me[6] / S.VIDA_MAX * 100)) + '%'; $('#numVida').textContent = Math.max(0, me[6]);
@@ -697,6 +717,7 @@ J.atualizarHUD = function (dt, me, info) {
   const pr = $('#prompt'); pr.style.display = info.prompt ? 'block' : 'none'; if (info.prompt) pr.innerHTML = info.prompt;
   $('#modoObra').style.display = J.obra ? 'block' : 'none';
   if (J.obra) { const c = { parede: 10, porta: 15, mureta: 6 }[J.tipoObra]; $('#modoObra').innerHTML = `🧱 FORTIFICAR: <b>${J.tipoObra.toUpperCase()}</b> (${c} de material · você tem ${S.contar(J.inv, 'material')}) · clique = construir · botão direito = desmontar a sua · Q troca · B sai`; }
+  { const b = document.querySelector('#cliqueJogar b'); if (b && b.textContent !== '🖱️ CLIQUE PARA JOGAR') b.textContent = '🖱️ CLIQUE PARA JOGAR'; }
   // morte
   const morto = !me[8], est = eu.est || '';
   const tela = $('#morte'); tela.style.display = morto || est ? 'flex' : 'none'; tela.classList.toggle('leve', !!est);

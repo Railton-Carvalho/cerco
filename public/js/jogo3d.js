@@ -45,6 +45,7 @@ document.addEventListener('mousemove', e => {
 tela.addEventListener('contextmenu', e => e.preventDefault());
 tela.addEventListener('mousedown', e => {
   if (!J.travado) return;
+  if (J.esp) { if (e.button === 0) G3.espTrocar(1); if (e.button === 2) G3.espTrocar(-1); return; }
   if (e.button === 0) { mouse.esq = true; cliqueEsq(); }
   if (e.button === 2) { mouse.dir = true; if (J.obra) desmontar(); else comecarArremesso(true); }
 });
@@ -64,12 +65,21 @@ function comecarArremesso(curto) {
   return false;
 }
 function cancelarArremesso() { if (!G3.jogando) return; G3.jogando = null; J.enviar({ t: 'cancelaGranada' }); }
-tela.addEventListener('wheel', e => { if (!J.travado || J.tela !== 'jogo') return; const n = (J.sel + (e.deltaY > 0 ? 1 : -1) + S.HOTBAR) % S.HOTBAR; J.enviar({ t: 'sel', n }); J.sel = n; J.som('troca', 0.8); }, { passive: true });
+tela.addEventListener('wheel', e => { if (!J.travado || J.tela !== 'jogo' || J.esp) return; const n = (J.sel + (e.deltaY > 0 ? 1 : -1) + S.HOTBAR) % S.HOTBAR; J.enviar({ t: 'sel', n }); J.sel = n; J.som('troca', 0.8); }, { passive: true });
 addEventListener('keydown', e => {
   if (J.tela !== 'jogo') return;
   const k = J.nomeTecla(e); teclas[k] = true; if (e.code === 'Space') { teclas[' '] = true; e.preventDefault(); }
   if (e.ctrlKey && ['w', 's', 'd', 'a'].includes(k)) e.preventDefault();
   if (e.repeat || J.invAberto && k !== 'e') return;
+  if (J.esp) { // espectador: só troca quem assiste, liga a câmera livre e mexe em gráficos/sensibilidade
+    if (k === 'f') { J.camLivre = !J.camLivre; if (J.camLivre) G3.espLivreDe(); J.aviso(J.camLivre ? '🎥 Câmera livre: WASD anda · Espaço sobe · C desce · Shift mais rápido · F volta a seguir' : '👁 Seguindo jogador · clique troca'); }
+    if (k === 'j') { J.aviso('🎮 Entrando na guerra…'); J.enviar({ t: 'jogar' }); }
+    if (k === 'arrowright' || k === 'e') G3.espTrocar(1);
+    if (k === 'arrowleft' || k === 'q') G3.espTrocar(-1);
+    if (k === K('graficos')) { J.cfg.qualidade = W3.trocarQualidade(); J.salvarCfg(); J.aviso('Gráficos: ' + J.cfg.qualidade.toUpperCase()); }
+    if (k === '-' || k === '=' || k === '+') { J.cfg.sens = Math.max(0.2, Math.min(3, J.cfg.sens + (k === '-' ? -0.05 : 0.05))); J.salvarCfg(); J.aviso(`Sensibilidade do mouse: ${J.cfg.sens.toFixed(2)}`); }
+    return;
+  }
   if (k >= '1' && k <= '6') { G3.jogando = null; J.enviar({ t: 'sel', n: +k - 1 }); J.sel = +k - 1; J.som('troca', 1); }
   if (k === K('recarregar')) { if (G3.jogando) cancelarArremesso(); else J.enviar({ t: 'recarregar' }); }
   if (k === K('curar')) J.enviar({ t: 'curar' });
@@ -133,7 +143,7 @@ function entradas() {
     ca: livre ? tecla(K('frente'), 'arrowup') - tecla(K('tras'), 'arrowdown') : 0, cv: livre ? tecla(K('dir'), 'arrowright') - tecla(K('esq'), 'arrowleft') : 0, cf: livre && tecla(K('pular')) };
 }
 setInterval(() => {
-  if (J.tela !== 'jogo') return;
+  if (J.tela !== 'jogo' || J.esp) return;
   const e = entradas();
   const meP = J.ultimo && J.ultimo.P.find(p => p[0] === J.meuId);
   if (meP && meP[15]) G3.correLigado = G3.correToggle = false; // entrou no carro: a corrida automática desliga
@@ -788,6 +798,31 @@ function visivel(x0, y0, x1, y1) {
   // fumaça no meio: não enxerga (e a mira não gruda)
   const Fu = J.ultimo && J.ultimo.Fu; if (Fu) for (const f of Fu) { const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1, k = Math.max(0, Math.min(1, ((f[0] - x0) * dx + (f[1] - y0) * dy) / L2)); if (Math.hypot(x0 + dx * k - f[0], y0 + dy * k - f[1]) < S.FUMACA.raio * 0.8) return false; }
   const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 16), sl = J.mapa.solid; for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n, s = sl[Math.floor(y / 40) * S.W + Math.floor(x / 40)]; if (s && s !== 4 && s !== 5 && s !== 7 && s !== 8) return false; } return true; }
+// ---------------- espectador ----------------
+// segue um jogador (câmera atrás dele, o mouse gira em volta) ou voa livre pelo mapa. Não manda comando nenhum.
+J.livre = { x: 0, y: 30, z: 0 };
+function espLista(Sn) { return Sn.P.slice().sort((a, b) => (b[8] - a[8]) || (a[9] - b[9]) || (a[0] - b[0])); }
+G3.espTrocar = function (dir) {
+  const Sn = J.ultimo; if (!Sn || !Sn.P.length) return;
+  const l = espLista(Sn), i = l.findIndex(p => p[0] === J.segue);
+  const q = l[((i < 0 ? 0 : i + dir) + l.length) % l.length]; J.segue = q[0]; J.camLivre = false; yaw = q[4]; pitch = 0.25; pendX = pendY = 0;
+};
+G3.espLivreDe = function () { J.livre = { x: camera.position.x, y: Math.max(camera.position.y, 4), z: camera.position.z }; };
+function espAlvo(Sn, dt) {
+  if (J.camLivre) {
+    const livre = J.travado && !J.invAberto, rap = tecla(K('correr')) ? 40 : 14;
+    const fw = livre ? tecla(K('frente'), 'arrowup') - tecla(K('tras'), 'arrowdown') : 0, st = livre ? tecla(K('dir')) - tecla(K('esq')) : 0;
+    const sobe = livre ? (teclas[' '] ? 1 : 0) - (tecla('c') ? 1 : 0) : 0;
+    const L = J.livre, cp = Math.cos(pitch);
+    L.x += (Math.cos(yaw) * cp * fw - Math.sin(yaw) * st) * rap * dt;
+    L.z += (Math.sin(yaw) * cp * fw + Math.cos(yaw) * st) * rap * dt;
+    L.y = Math.max(0.5, Math.min(160, L.y - Math.sin(pitch) * fw * rap * dt + sobe * rap * dt));
+    return [-1, L.x / S.ESC, L.z / S.ESC, 0, yaw, 0, 0, 0, 1, 0, 0, '', -1, 'atirador', 0, 0];
+  }
+  let me = Sn.P.find(p => p[0] === J.segue);
+  if (!me) { const l = espLista(Sn); me = l[0]; if (me) { J.segue = me[0]; yaw = me[4]; pitch = 0.25; } }
+  return me;
+}
 requestAnimationFrame(laco);
 function laco(agora) {
   requestAnimationFrame(laco);
@@ -800,8 +835,9 @@ function laco(agora) {
   renderer.domElement.style.visibility = ativo ? 'visible' : 'hidden'; sobre.style.visibility = ativo ? 'visible' : 'hidden';
   if (!ativo) { AU.limparMotores(); return; }
   const Sn = J.ultimo, tempo = agora / 1000;
-  const me = Sn.P.find(p => p[0] === J.meuId); if (!me) return;
-  const meuTime = me[9], vivo = !!me[8], estado = (J.eu && J.eu.est) || '';
+  if (J.esp) J.euAgora = null;
+  const me = J.esp ? espAlvo(Sn, dt) : Sn.P.find(p => p[0] === J.meuId); if (!me) return;
+  const meuTime = me[9], vivo = !J.esp && !!me[8], estado = J.esp ? '' : (J.eu && J.eu.est) || '';
   {
     const novo = (J.eu && J.eu.torre) || 0, tu = novo && Sn.Tu ? Sn.Tu.find(o => o[0] === novo) : null;
     if (novo && !ctlTorre && tu) { yawCorpo = yaw; pitchCorpo = pitch; yaw = tu[5]; pitch = -tu[6]; } // entrou: a câmera começa olhando para onde a torreta olha
@@ -873,7 +909,7 @@ function laco(agora) {
       p.pitch = -(pitch - recuo); p.item = itemNaMao(); J.euAgora = p; }
     if (p.carro) { const v = carrosAtual.find(c => c.id === p.carro); if (v) { const k = v.mot === p.id ? 0 : listaAtual.filter(q => q.carro === v.id && q.id !== v.mot).findIndex(q => q.id === p.id) + 1; const [ox, oy] = S.ASSENTOS[k] || [0, 0], ca = Math.cos(v.ang), sa = Math.sin(v.ang); p.x = v.x + ca * ox - sa * oy; p.y = v.y + sa * ox + ca * oy; p.z = v.z || 0; p.motorista = v.mot === p.id; if (p.id !== J.meuId || v.mot === p.id) p.ang = v.ang; } }
     // inimigo só conta como visto com linha de visão — dinheiro na mão não marca no mapa
-    p.visto = p.team === meuTime || (Math.hypot(p.x - mx, p.y - my) < 1500 && visivel(mx, my, p.x, p.y));
+    p.visto = J.esp || p.team === meuTime || (Math.hypot(p.x - mx, p.y - my) < 1500 && visivel(mx, my, p.x, p.y));
   }
   const sniperAds = !!(inp.ads && vivo && !estado && (S.ARMAS[itemNaMao()] || {}).cat === 'sniper' && !souMotorista);
   const vistos = new Set();
@@ -1049,6 +1085,13 @@ function laco(agora) {
     const piv = new T3.Vector3(cx, 1.7 + J.altM(meuCarro.x, meuCarro.y) + px(meuCarro.z || 0), cz);
     const des = piv.clone().addScaledVector(look, -(mirando ? 4.5 : 7.5)).add(new T3.Vector3(0, 0.9, 0));
     camera.position.copy(piv).lerp(des, livreAte(piv, des)); olho = piv;
+  } else if (J.esp) {
+    if (J.camLivre) { camera.position.set(J.livre.x, J.livre.y, J.livre.z); olho = camera.position.clone(); }
+    else { // atrás do jogador seguido; o mouse gira a câmera em volta dele
+      const piv = new T3.Vector3(px(me[1]), J.altM(me[1], me[2]) + px(me[3] || 0) + (me[8] ? 1.55 : 0.8), px(me[2]));
+      const des = piv.clone().addScaledVector(look, -5.2).add(new T3.Vector3(0, 0.5, 0));
+      camera.position.copy(piv).lerp(des, livreAte(piv, des)); olho = piv;
+    }
   } else if (!vivo) {
     const piv = new T3.Vector3(px(me[1]), 0.8 + J.altM(me[1], me[2]), px(me[2])); yaw += dt * 0.25;
     const des = piv.clone().add(new T3.Vector3(-Math.cos(yaw) * 5, 3.5, -Math.sin(yaw) * 5)); camera.position.copy(des); look.copy(piv).sub(des).normalize(); olho = piv;
@@ -1235,7 +1278,7 @@ function laco(agora) {
   const base = arma ? S.dispersao(arma, { inp: { ads: mirando }, vx: pred ? pred.vx : 0, vy: pred ? pred.vy : 0, chao: pred ? pred.chao : true, agach: pred && pred.agach, correndo: pred && pred.correndo }, 99) * 2 * 260 : 4; void velN;
   abertura = lerp(abertura, Math.max(3, base), Math.min(1, dt * 10));
   sobreposicao(Sn, me, meuTime, tempo, dt, sniper && mirando && fov < 40);
-  J.atualizarHUD(dt, me, { naMira: !!alvoMira || !!G3.miraDano, fps: G3.fpsReal || fpsMostrado, carro: meuCarro, abertura, mostrarMira: vivo && !(sniper && mirando) && !J.invAberto && !ctlTorre, prompt: contexto(Sn, me, meuTime), lista: listaAtual, carros: carrosAtual, yaw });
+  J.atualizarHUD(dt, me, { naMira: !!alvoMira || !!G3.miraDano, fps: G3.fpsReal || fpsMostrado, carro: meuCarro, abertura, mostrarMira: vivo && !(sniper && mirando) && !J.invAberto && !ctlTorre, prompt: J.esp ? null : contexto(Sn, me, meuTime), lista: listaAtual, carros: carrosAtual, yaw });
 }
 // mira Padrão: gruda no inimigo e, puxando o mouse para cima, sobe para a cabeça
 function mirarAssistido(dt, me, meuTime, podeMirar) {

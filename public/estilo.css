@@ -610,3 +610,12 @@ input:focus,select:focus{border-color:#ffb800;box-shadow:0 0 0 3px rgba(255,184,
 @media (max-height:760px){.salaTopo{padding:8px 18px}.salaRodape{padding:8px 18px 10px}#sala .classe small{display:none}}
 .salaChamar{border:0;border-radius:12px;padding:11px 16px;font-weight:900;font-style:italic;letter-spacing:.5px;color:#fff;background:linear-gradient(135deg,#7c3aed,#db2777);box-shadow:0 6px 20px rgba(219,39,119,.35)}
 .salaChamar:hover{filter:brightness(1.1);background:linear-gradient(135deg,#7c3aed,#db2777)}
+/* espectadores na sala */
+.espLista{grid-column:1/-1;text-align:center;font-size:14px;color:var(--sub)}
+.espLista:empty{display:none}
+.espLista .eu{color:var(--ouro);font-weight:800}
+/* espectador dentro do jogo */
+#espBanner{display:none}
+#hud.esp #espBanner{display:block;position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(8,10,14,.72);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 18px;text-align:center;font-size:18px;pointer-events:none;white-space:nowrap}
+#hud.esp #espBanner small{display:block;font-size:12px;color:var(--sub);margin-top:4px}
+#hud.esp #status,#hud.esp #arma,#hud.esp #hotbar,#hud.esp #mira,#hud.esp #hitmarker,#hud.esp #progresso,#hud.esp #prompt,#hud.esp #modoObra,#hud.esp #morte,#hud.esp #carroHud{display:none!important}
