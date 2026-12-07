@@ -11,7 +11,7 @@ const ehRua = i => m.floor[i] === S.CHAO.RUA || m.curva[i] === 1;
 // 1) nada construído em cima de rua (parede, janela, casa, móvel)
 {
   let ruim = 0; const ex = [];
-  for (let i = 0; i < W * H; i++) if (ehRua(i) && m.solid[i] && m.solid[i] !== 6 && m.floor[i] !== S.CHAO.TUNEL) { const x = i % W, y = (i / W) | 0; if (x > 0 && y > 0 && x < W - 1 && y < H - 1) { ruim++; if (ex.length < 5) ex.push(`${x},${y}`); } }
+  for (let i = 0; i < W * H; i++) if (ehRua(i) && m.solid[i] && m.solid[i] !== 6) { const x = i % W, y = (i / W) | 0; if (x > 0 && y > 0 && x < W - 1 && y < H - 1) { ruim++; if (ex.length < 5) ex.push(`${x},${y}`); } }
   ok(!ruim, `nenhuma parede/objeto em cima de rua (${ruim} ${ex.join(' ')})`);
   let base = 0; for (let i = 0; i < W * H; i++) if (m.curva[i] === 1 && [3, 4, 9].includes(m.floor[i])) base++;
   ok(!base, `estrada não passa por dentro das bases (${base})`);

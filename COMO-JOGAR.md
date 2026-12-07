@@ -43,7 +43,8 @@ Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do d
 |---|---|
 | 🎒 Loot no chão | Armas, munição, kits, coletes, granadas e mais ficam **espalhados pelo mapa e dentro das casas** (inclusive no 2º andar). Chegue perto e aperte **F** para pegar. O anel embaixo mostra a raridade. O que é pego aparece de novo em outro lugar |
 | 🟪🟨 Caixas especiais | Só **épicas (roxas)** e **lendárias (douradas)**: segure **E**. Sempre vem arma da raridade da caixa, munição, proteção nível 2 ou 3, um item tático e dinheiro |
-| ⭐ Caixa lendária | Aparece num lugar perigoso (túnel, morros, estrada do lago). Abrir leva 10 s e **todo mundo fica sabendo**. Vem arma épica/lendária, proteção nível 3, adrenalina e $400 |
+| 🚂 Trem de carga | Atravessa o vale sul pela ferrovia, **para 14 s na Estação Carema** e larga 3 bolsas na plataforma (arma boa com munição, colete/capacete/mochila e mais 2 itens). Quem estiver no trilho com ele andando morre, e carro no trilho explode |
+| ⭐ Caixa lendária | Aparece num lugar perigoso (Estação Carema, morros, estrada do lago). Abrir leva 10 s e **todo mundo fica sabendo**. Vem arma épica/lendária, proteção nível 3, adrenalina e $400 |
 | 🏪 Assaltos | Mercadinhos e farmácias: segure **Y** 12 s. O **alarme toca para todos**. $450 a $750. O caixa enche de novo em 3 min |
 | 📦 Carga | Cai num canto do mapa. Leve até o **seu cofre** (fica mais lento carregando): **+$900 no cofre** e $150 para você. Se cair, a carga fica no chão |
 | 🔧 Desmanche | Pare um **carro roubado** (que não é da sua base) dentro do Desmanche e segure **E** 6 s: $500 a $900 |
@@ -92,7 +93,7 @@ Inimigo com vida zerada fica **caído**. Segure **Y** nele para **render**: voc�
 - **Casebres no campo** com caixas de loot mais raro.
 - **Campos, morros e estradas curvas** em volta, com ladeiras suaves. Do alto do morro você vê mais longe.
 - **Lago ao norte**: quem cai na água **perde tudo da mochila**.
-- **Túnel ao sul, no fundo de um vale**, com ladeiras nas duas pontas: rota escondida.
+- **Ferrovia ao sul**, de um muro ao outro, com a **Estação Carema** no meio (mesma distância das duas bases). A estrada cruza o trilho nas passagens de nível.
 - **Portão nos fundos de cada base** para flanquear de carro.
 
 ## Teclas padrão (dá para trocar em Configurações > Teclas)

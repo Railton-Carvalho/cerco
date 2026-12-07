@@ -6,7 +6,7 @@
 const S = {};
 S.TILE = 40; S.W = 200; S.H = 120; S.TW = 96; S.TH = 64; S.OX = 52; S.OY = 28; S.R = 14; S.TICK = 30; S.DT = 1 / 30; S.ESC = 0.03; // 1 px = 3 cm → 200×120 tiles = 240×144 m
 S.MW = S.W * S.TILE; S.MH = S.H * S.TILE;
-S.MAPA_VER = 9;
+S.MAPA_VER = 10; // 10: ferrovia e Estação Carema no lugar do túnel
 // bases nos extremos Oeste/Leste: coluna absoluta onde começa a base da esquerda; a da direita é o espelho
 S.BX = 8;
 // POIs no eixo central (mesma distância das duas bases). Coordenadas locais da cidade (somar OX/OY).
@@ -24,7 +24,7 @@ S.JANELA = [24, 82];  // janela grande: vão de 0,72 m a 2,46 m (a bala passa; o
 // ~60% das janelas ficam abertas (sem vidro): dá para atirar pelo vão; sorteio fixo pelo tile
 S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 3;
 // chão: 0 grama, 1 rua, 2 casa, 3 base Tubarões, 4 base Escorpiões, 5 banco, 6 calçada, 7 posto, 8 desmanche, 9 garagem, 10 terra
-S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, POSTO: 7, DESMANCHE: 8, GARAGEM: 9, TERRA: 10, AGUA: 11, AREIA: 12, TUNEL: 13 };
+S.CHAO = { GRAMA: 0, RUA: 1, CASA: 2, BASE0: 3, BASE1: 4, BANCO: 5, CALCADA: 6, POSTO: 7, DESMANCHE: 8, GARAGEM: 9, TERRA: 10, AGUA: 11, AREIA: 12, TRILHO: 13 }; // 13: leito de brita da ferrovia
 
 // ---------------- itens ----------------
 // cat = categoria (munição própria); base = modelo 3D de partida; rajada = tiros por clique
@@ -415,7 +415,7 @@ S.criarMapa = function () {
   // 7 faixas (8,4 m): dá para dirigir e ultrapassar sem raspar no meio-fio
   gRet(8, OY + 2, W - 9, OY + 10, S.CHAO.CALCADA); gRet(8, OY + 3, W - 9, OY + 9, S.CHAO.RUA);
   gRet(8, OY + 53, W - 9, OY + 61, S.CHAO.CALCADA); gRet(8, OY + 54, W - 9, OY + 60, S.CHAO.RUA);
-  // estradas curvas: anel, ligações norte (lago/posto) e sul (túnel/desmanche)
+  // estradas curvas: anel, ligações norte (lago/posto) e sul (passagem de nível/desmanche)
   const curva = new Uint8Array(W * H);
   for (const cv of S.CURVAS) for (const [x, y] of S.amostrarCurva(cv)) {
     const r = cv.larg / 2;
@@ -434,12 +434,18 @@ S.criarMapa = function () {
     const il = S.ilhaForma(x + 0.5, y + 0.5);
     if (il < S.ILHA.terra) gF(x, y, il < S.ILHA.grama ? S.CHAO.GRAMA : S.CHAO.AREIA);
   }
-  // túnel coberto no vale sul
-  const tY = S.TUNEL.y0;
-  for (let x = S.TUNEL.x0 + 4; x <= S.TUNEL.x1 - 4; x++) {
-    for (let dy = 0; dy < 4; dy++) gF(x, tY + dy, S.CHAO.TUNEL);
-    // paredes só no trecho coberto (antes cruzavam a estrada que entra no túnel)
-    if (x >= S.TUNEL.c0 && x <= S.TUNEL.c1) { gS(x, tY - 1, 1); gS(x, tY + 4, 1); }
+  // ferrovia São Luís–Teresina no vale sul, de borda a borda (onde cruza estrada fica o asfalto: passagem de nível)
+  const TR = S.TREM;
+  for (let x = 1; x < W - 1; x++) for (let y = TR.y0; y <= TR.y1; y++) if (!curva[I(x, y)]) gF(x, y, S.CHAO.TRILHO);
+  // Estação Carema: no eixo do mapa (mesma distância das duas bases), plataforma de frente para o trilho
+  const E = S.ESTACAO;
+  gRet(E.px0, E.py0, E.px1, E.py1, S.CHAO.CALCADA);                 // plataforma
+  gRet(E.x0 - 4, E.y0 - 2, E.x1 + 4, E.y0 - 1, S.CHAO.CALCADA);       // pátio de entrada (liga na calçada da avenida)
+  for (let y = E.y0; y <= E.y1; y++) for (let x = E.x0; x <= E.x1; x++) {
+    gF(x, y, S.CHAO.CASA);
+    if (x !== E.x0 && x !== E.x1 && y !== E.y0 && y !== E.y1) continue;
+    if (E.portas.some(([a, b]) => a === x && b === y)) continue;
+    gS(x, y, (y === E.y0 || y === E.y1) && E.janelas.includes(x) ? 5 : 1);
   }
   // ---- cidade no meio ----
   const setS = (x, y, v) => gS(x + OX, y + OY, v), setF = (x, y, v) => gF(x + OX, y + OY, v);
@@ -686,6 +692,7 @@ S.mobiliar = function (mapa) {
     const quarto = [], fila = [i0]; visto[i0] = 1;
     while (fila.length) { const c = fila.pop(); quarto.push(c); const x = c % W, y = (c / W) | 0; for (const [dx, dy] of D4) { const n = I(x + dx, y + dy); if (!visto[n] && fl[n] === S.CHAO.CASA && !sol[n]) { visto[n] = 1; fila.push(n); } } }
     if (quarto.length < 6) continue;
+    const E = S.ESTACAO; if (x0 >= E.x0 && x0 <= E.x1 && y0 >= E.y0 && y0 <= E.y1) continue; // a estação tem bancos próprios
     // portas: quadrados livres do cômodo encostados em chão de fora
     const portas = quarto.filter(c => D4.some(([dx, dy]) => { const n = c + dx + dy * W; return fl[n] !== S.CHAO.CASA && !sol[n]; }));
     const alcancavel = () => { const v = new Set(), f2 = [...portas.filter(c => !sol[c])]; for (const c of f2) v.add(c); while (f2.length) { const c = f2.pop(); for (const [dx, dy] of D4) { const n = c + dx + dy * W; if (!v.has(n) && fl[n] === S.CHAO.CASA && !sol[n]) { v.add(n); f2.push(n); } } } return quarto.filter(c => !sol[c]).every(c => v.has(c)); };
@@ -812,8 +819,18 @@ S.TERRITORIOS = [
 ];
 // casebres no campo (tiles absolutos no oeste; o leste é espelho)
 // (4 deles ficavam em cima da estrada do anel; agora todos com 3 quadrados de folga de qualquer estrada)
-S.CASEBRES = [[20, 18], [30, 98], [29, 70], [5, 6], [40, 14], [5, 110], [40, 99]];
-S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
+// (os dois do vale sul subiram para y 93: antes ficavam em cima do trilho)
+S.CASEBRES = [[20, 18], [30, 93], [29, 70], [5, 6], [40, 14], [5, 110], [40, 93]];
+// ferrovia no vale sul, de borda a borda (onde antes ficava o túnel). Tiles: y0..y1 leito de brita, yC eixo dos trilhos.
+// comp/larg: tamanho do trem (px); vel: velocidade de cruzeiro (px/s); parada: segundos parado na estação
+S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, vel: 430, freio: 150, parada: 14 };
+// Estação Carema (tiles absolutos): prédio x0..x1 × y0..y1, plataforma px0..px1 × py0..py1, pontos onde o trem larga a carga
+S.ESTACAO = {
+  nome: 'Estação Carema', x0: 92, y0: 92, x1: 107, y1: 97,
+  portas: [[99, 92], [100, 92], [99, 97], [100, 97], [92, 94], [92, 95], [107, 94], [107, 95]], janelas: [94, 97, 102, 105],
+  px0: 84, py0: 98, px1: 115, py1: 100, loot: [[89, 99], [95, 99], [104, 99], [110, 99]],
+};
+S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48], [S.ESTACAO.px0 - 2, S.ESTACAO.y0 - 3, S.ESTACAO.px1 + 2, S.TREM.y1 + 1]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- praça central e ilhas de detalhe ----------------
 // Coordenadas da cidade; tudo é espelhado para o lado direito (os dois times veem o mesmo).
 // canteiros de grama nos cantos da praça (lado esquerdo; o direito espelha sozinho)
@@ -832,13 +849,13 @@ S.ILHAS = [
 S.noCentro = (x, y) => x >= S.OX + 28 && x <= S.OX + 67 && y >= S.OY + 10 && y <= S.OY + 53;
 // ---------------- farm ----------------
 const Tp = (x, y) => ({ x: x * S.TILE + 20, y: y * S.TILE + 20 }); // tile absoluto
-// pontos de spawn raro: ~65% praça/entorno, ~35% secundários (túnel, lago, morros)
+// pontos de spawn raro: ~65% praça/entorno, ~35% secundários (estação, lago, morros)
 S.LENDARIAS = [
   Object.assign(Tp(S.OX + S.PRACA_L.cx, S.OY + S.PRACA_L.cy), { nome: 'Praça Central', zona: 'praca' }),
   Object.assign(Tp(S.OX + 35, S.OY + 31), { nome: 'praça, lado oeste do banco', zona: 'praca' }),
   Object.assign(Tp(S.OX + 60, S.OY + 32), { nome: 'praça, lado leste do banco', zona: 'praca' }),
   Object.assign(Tp(S.OX + 48, S.OY + 42), { nome: 'praça, frente sul do banco', zona: 'praca' }),
-  Object.assign(Tp(100, 104), { nome: 'meio do túnel', zona: 'sec' }),
+  { x: S.MW / 2, y: 95 * S.TILE + 20, nome: 'saguão da Estação Carema', zona: 'sec' },
   Object.assign(Tp(48, 9), { nome: 'estrada do lago (oeste)', zona: 'sec' }),
   Object.assign(Tp(152, 9), { nome: 'estrada do lago (leste)', zona: 'sec' }),
   Object.assign(Tp(28, 92), { nome: 'morro do sudoeste', zona: 'sec' }),
@@ -892,7 +909,7 @@ S.CAIXAS = (() => {
   const l = [], T = S.TILE;
   for (const [x, y] of [[4, 12], [8, 15], [12, 12], [17, 15], [4, 51], [8, 48], [12, 51], [17, 48], [30, 10], [34, 15], [30, 52], [34, 50], [29, 20], [29, 44], [20, 21], [20, 42], [39, 10], [39, 53]])
     { l.push({ x: (S.OX + x) * T + 20, y: (S.OY + y) * T + 20 }); l.push({ x: S.espelho(S.OX + x) * T + 20, y: (S.OY + y) * T + 20 }); }
-  for (const [x, y] of [[28, 20], [10, 38], [12, 82], [6, 64], [32, 112], [30, 96]])
+  for (const [x, y] of [[28, 20], [10, 38], [12, 82], [6, 64], [32, 112], [37, 96]])
     { l.push({ x: x * T + 20, y: y * T + 20, fora: 1 }); l.push({ x: S.espelho(x) * T + 20, y: y * T + 20, fora: 1 }); }
   for (const [x, y] of [[18, 34], [50, 18], [55, 108], [34, 106], [78, 24], [20, 94]])
     { l.push({ x: x * T + 20, y: y * T + 20 }); l.push({ x: S.espelho(x) * T + 20, y: y * T + 20 }); }
@@ -937,12 +954,11 @@ S.SPAWNS = (mapa) => {
 // ---------------- estradas curvas, lago e morros ----------------
 const espX = p => p.map(([x, y]) => [S.W - x, y]);
 S.CURVAS = (() => {
-  // anel perimetral do mapa 200×120 + ramais norte (posto/lago) e sul (túnel)
+  // anel perimetral do mapa 200×120 + ramais norte (posto/lago) e sul (passagem de nível da ferrovia)
   const anel = { fechada: true, larg: 6, pts: [[28, 7], [50, 9.5], [72, 6], [100, 6], [128, 6], [150, 9.5], [172, 7], [186, 16], [194, 35], [195, 60], [194, 85], [186, 104], [172, 112], [150, 109], [128, 113], [100, 111], [72, 113], [50, 109], [28, 112], [14, 104], [6, 85], [5, 60], [6, 35], [14, 16]] };
   const lado = [
     { larg: 6, pts: [[72, 34], [70, 26], [66, 18], [68, 11], [72, 7]] },          // liga cidade → anel norte
-    { larg: 5, pts: [[66, 90], [62, 96], [66, 104], [72, 104]] },                 // liga → túnel
-    { larg: 5, pts: [[66, 104], [62, 108], [68, 112]] },
+    { larg: 5, pts: [[66, 90], [62, 96], [63, 104], [68, 112]] },                 // avenida sul → cruza o trilho → anel sul
   ];
   return [anel, ...lado, ...lado.map(c => ({ larg: c.larg, pts: espX(c.pts) }))];
 })();
@@ -982,12 +998,8 @@ S.animalPisa = (tipo, xPx, yPx) => {
 S.MORROS = (() => { const l = [[34, 21, 14, 10.5], [52, 19, 10, 7.5], [34, 47, 11, 8], [43, 71, 11, 8.5], [20, 97, 14, 10.5], [51, 97, 11, 8], [76, 16, 9, 6.5], [9, 86, 10, 6]]; /* nos maiores campos abertos (longe de estrada, base e casa) */ return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // morrinhos baixos na praça e faixas verdes em volta da cidade
 S.MORROS_BAIXOS = (() => { const l = [[S.OX + 35, S.OY + 21, 3, 1.4], [S.OX + 35, S.OY + 44, 3, 1.4], /* um em cada canteiro da praça */ [48, 24, 5, 2.6], [72, 94, 5, 2.4]]; return l.flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
-// túnel no vale sul
-S.TUNEL = { x0: 60, x1: S.W - 60, y0: 102, rampa: 14, fundo: -3.5, morro: 2.0 };
-// trecho coberto (quadrados) e paredes de contenção: as duas fileiras de muro de ponta a ponta
-S.TUNEL.c0 = S.TUNEL.x0 + S.TUNEL.rampa; S.TUNEL.c1 = S.TUNEL.x1 - S.TUNEL.rampa - 1;
-S.TUNEL.p0 = S.TUNEL.x0 + 4; S.TUNEL.p1 = S.TUNEL.x1 - 4;
-S.tunelParede = (x, y) => (y === S.TUNEL.y0 - 1 || y === S.TUNEL.y0 + 4) && x >= S.TUNEL.p0 && x <= S.TUNEL.p1;
+// vértice (cx, cy) no leito da ferrovia: fica no nível 0 e não se mexe (os morros viram barranco dos lados)
+S.noLeito = (cx, cy) => cy >= S.TREM.y0 && cy <= S.TREM.y1 + 1;
 S.calcularAlturas = function (mapa) {
   const W = S.W, H = S.H, alt = new Float32Array((W + 1) * (H + 1)), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // distância (em tiles) até qualquer coisa que não seja grama/terra/árvore
@@ -1015,23 +1027,9 @@ S.calcularAlturas = function (mapa) {
     if (gramaLonge) { let hb = 0; for (const [mx, my, r, a] of S.MORROS_BAIXOS) { const d = Math.hypot(cx - mx, cy - my) / r; if (d < 1) hb += a * (0.5 + 0.5 * Math.cos(Math.PI * d)); } if (hb) { let g = 99; for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) g = Math.min(g, gramaLonge[y * W + x]); } h += hb * sm(0.5, 2.5, g); } }
     // bases e casebres em chão plano (com borda suave)
     for (const [a, b, c, d] of S.PLANOS) { const dd = Math.max(a - cx, cx - c - 1, b - cy, cy - d - 1, 0); h *= sm(0, 4, dd); }
-    // túnel: a pista desce em rampa entre dois muros de contenção e o meio fica 3,5 m abaixo do chão.
-    // Por fora dos muros o chão fica no nível, e sobre o trecho coberto sobe um morro (a terra em cima do túnel).
-    const tY = S.TUNEL.y0, TU = S.TUNEL;
-    if (cy >= tY - 7 && cy <= tY + 8 && cx >= TU.x0 - 2 && cx <= TU.x1 + 2) {
-      const fx = sm(TU.x0, TU.x0 + TU.rampa, cx) * sm(TU.x1, TU.x1 - TU.rampa, cx);
-      const entreMuros = cx >= TU.p0 && cx <= TU.p1 + 1;
-      if (entreMuros && cy >= tY && cy <= tY + 4) h = TU.fundo * fx; // pista (vértices entre os muros)
-      else if (entreMuros) {
-        // morro por cima: cheio no trecho coberto, morrendo 3 quadrados depois das bocas; ao sul acaba antes da avenida
-        const mx = sm(TU.c0 - 3, TU.c0, cx) * sm(TU.c1 + 4, TU.c1 + 1, cx);
-        const d = cy < tY ? tY - 1 - cy : cy - (tY + 5), perfil = cy < tY ? [1, 0.95, 0.8, 0.55, 0.3, 0.1][d] || 0 : [1, 0.5][d] || 0;
-        h = Math.max(h * (1 - perfil * mx), TU.morro * perfil * mx);
-      } else {
-        const fy = cy < tY + 2 ? sm(tY - 3, tY - 1, cy) : sm(tY + 7, tY + 3, cy);
-        h = h * (1 - fy) + TU.fundo * fx * fy;
-      }
-    }
+    // ferrovia: leito plano no nível 0; o relevo volta aos poucos dos dois lados
+    if (S.noLeito(cx, cy)) h = 0;
+    else { const d = cy < S.TREM.y0 ? S.TREM.y0 - cy : cy - S.TREM.y1 - 1; if (d < 3) h *= sm(0, 3, d); }
     const lg = S.lagoForma(cx, cy); if (lg < 1.25) h = Math.min(h, -1.4 * sm(1.25, 0.55, lg));
     // ilha dos caranguejos: o fundo do lago sobe até ficar acima da água (a água fica em 0,02 m)
     const il = S.ilhaForma(cx, cy); if (il < 1.35) { const w = sm(1.35, 0.6, il); h = h * (1 - w) + S.ILHA.topo * w; }
@@ -1041,11 +1039,8 @@ S.calcularAlturas = function (mapa) {
   // aproximam um pouco de cada vez (o alto desce, o baixo sobe), até ficar no limite. "fixo" = não mexe (ruas).
   const limitarEncostas = (fixo) => {
     const lim = Math.tan(40 * Math.PI / 180) * S.TILE * S.ESC, limD = lim * Math.SQRT2, N = W + 1;
-    // o muro do túnel separa a pista do morro: ali o degrau é de propósito (fica escondido dentro do muro)
-    const TU = S.TUNEL, ladoTunel = (k) => { const cx = k % N, cy = (k / N) | 0; if (cx < TU.p0 || cx > TU.p1 + 1 || cy < TU.y0 - 1 || cy > TU.y0 + 5) return 0; return cy >= TU.y0 && cy <= TU.y0 + 4 ? 1 : 2; };
     const aplicar = (k, v, lv) => {
       const d = alt[k] - alt[v], ex = Math.abs(d) - lv; if (ex <= 0.001) return false;
-      const lk = ladoTunel(k), lv2 = ladoTunel(v); if (lk && lv2 && lk !== lv2) return false;
       const fk = fixo && fixo[k], fv = fixo && fixo[v]; if (fk && fv) return false;
       const c = ex * Math.sign(d) * (fk || fv ? 1 : 0.5);
       if (!fk) alt[k] -= c; if (!fv) alt[v] += c; return true;
@@ -1064,13 +1059,15 @@ S.calcularAlturas = function (mapa) {
       if (!mexeu) break;
     }
   };
-  limitarEncostas(null);
-  // ruas sem calombo: no asfalto o chão é alisado várias vezes, virando ladeira suave (o túnel fica como está)
+  // o leito da ferrovia fica parado no nível 0: quem se ajeita é o barranco em volta
+  const leito = new Uint8Array((W + 1) * (H + 1));
+  for (let cy = 0; cy <= H; cy++) for (let cx = 0; cx <= W; cx++) if (S.noLeito(cx, cy)) leito[cy * (W + 1) + cx] = 1;
+  limitarEncostas(leito);
+  // ruas sem calombo: no asfalto o chão é alisado várias vezes, virando ladeira suave (a passagem de nível fica no nível do trilho)
   if (mapa && mapa.floor) {
     const naRua = (cx, cy) => { for (let dy = -1; dy <= 0; dy++) for (let dx = -1; dx <= 0; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) { const i = y * W + x, f = mapa.floor[i]; if (f === S.CHAO.RUA || (mapa.curva && mapa.curva[i])) return true; } } return false; };
-    const tY = S.TUNEL.y0;
-    const lista = []; for (let cy = 1; cy < H; cy++) for (let cx = 1; cx < W; cx++) if (naRua(cx, cy) && !(cy >= tY - 4 && cy <= tY + 8 && cx >= S.TUNEL.x0 - 2 && cx <= S.TUNEL.x1 + 2)) lista.push(cy * (W + 1) + cx);
-    const R2 = 3, fixo = new Uint8Array((W + 1) * (H + 1)); for (const k of lista) fixo[k] = 1;
+    const lista = []; for (let cy = 1; cy < H; cy++) for (let cx = 1; cx < W; cx++) if (naRua(cx, cy) && !S.noLeito(cx, cy)) lista.push(cy * (W + 1) + cx);
+    const R2 = 3, fixo = leito.slice(); for (const k of lista) fixo[k] = 1;
     for (let passo = 0; passo < 6; passo++) {
       const novo = new Float32Array(lista.length);
       lista.forEach((k, i) => { const cx = k % (W + 1), cy = (k / (W + 1)) | 0; let s = 0, n = 0; for (let dy = -R2; dy <= R2; dy++) for (let dx = -R2; dx <= R2; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x > W || y > H) continue; s += alt[y * (W + 1) + x]; n++; } novo[i] = s / n; });

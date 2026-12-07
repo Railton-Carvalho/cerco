@@ -352,6 +352,7 @@ function processarFx(f, me) {
     case 'nivel': if (f.id === J.meuId) som('nivel', 1); break;
     case 'batida': AU.somEm('batida', f.x, f.y, 20, Math.min(1.2, f.f / 350)); break;
     case 'buzina': AU.somEm('buzina', f.x, f.y, 30); break;
+    case 'apito': AU.somEm('apito', f.x, f.y, 120); break;
     case 'porta': AU.somEm('porta', f.x, f.y, 30); break;
     case 'vidro': AU.somEm('vidro', f.x, f.y, f.z, 0.7); break;
     case 'renda': if (f.team === meuTime) aviso(`💵 ${f.nome}: +${din(f.v)} no cofre`, false, false, 'event'); break;
@@ -377,7 +378,7 @@ function processarFx(f, me) {
     case 'joga': AU.som('granada', f.id === J.meuId ? 1 : 0); break;
   }
 }
-function iconeMorte(w) { return { torreta: '🛰️', carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', porco: '🦷', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
+function iconeMorte(w) { return { torreta: '🛰️', carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', porco: '🦷', trem: '🚂', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
 function desenharFeed() {
   const agora = performance.now(), box = $('#feed'); if (!box) return;
   J.feed = J.feed.filter(f => agora - f.t < 6500);
@@ -630,7 +631,7 @@ J.atualizarHUD = function (dt, me, info) {
   $('#barA').style.width = Math.min(100, S2.cofre[0] / meta * 100) + '%'; $('#barB').style.width = Math.min(100, S2.cofre[1] / meta * 100) + '%';
   const pesado = (J._hudT = (J._hudT || 0) + dt) > 0.07; if (pesado) J._hudT = 0;
   if (pesado) $('#terrs').innerHTML = S.TERRITORIOS.map((t, k) => { const [d, , disp] = S2.tr[k]; return `<span class="terr ${d === 0 ? 't0' : d === 1 ? 't1' : 'tn'} ${disp ? 'disp' : ''}">${t.icone} ${t.nome}</span>`; }).join('');
-  const nomesEv = { carro: '🚚 carro-forte', drop: '📦 pacote', banco: '🏦 banco', lendaria: '⭐ caixa lendária', carga: '📦 carga' };
+  const nomesEv = { carro: '🚚 carro-forte', drop: '📦 pacote', banco: '🏦 banco', lendaria: '⭐ caixa lendária', carga: '📦 carga', trem: '🚂 trem' };
   let rel = S2.prep > 0 ? `🛠️ Preparação: ${S2.prep}s` : S2.prox && S2.prox[0] ? `${nomesEv[S2.prox[0]]} em ${mmss(Math.max(0, S2.prox[1]))}` : '';
   if (S2.bk) rel = `🏦 Banco: 🦈 ${Math.floor(S2.bk[0])}s · 🦂 ${Math.floor(S2.bk[1])}s (fecha em ${S2.bk[2]}s)`;
   if (S2.rest >= 0) rel += ` · ⏱ ${mmss(S2.rest)}`;
@@ -723,7 +724,7 @@ J.nomeItem = it => { const d = S.ITENS[it.id], r = J.rarItem(it); return S.ARMAS
 let fundoMapa = null;
 function prerenderMapa() {
   const c = document.createElement('canvas'); c.width = S.W * 4; c.height = S.H * 4; const g = c.getContext('2d');
-  const cores = ['#3d5a2e', '#33363b', '#7b5a3c', '#25417a', '#7a2d2d', '#8a7a4a', '#7d7b74', '#6f6e68', '#5c5245', '#4a4d55', '#6b5a40', '#2b6a8a', '#cdb98c', '#1d1e20'];
+  const cores = ['#3d5a2e', '#33363b', '#7b5a3c', '#25417a', '#7a2d2d', '#8a7a4a', '#7d7b74', '#6f6e68', '#5c5245', '#4a4d55', '#6b5a40', '#2b6a8a', '#cdb98c', '#6e675d'];
   for (let y = 0; y < S.H; y++) for (let x = 0; x < S.W; x++) {
     const i = y * S.W + x, s = J.base.solid[i];
     g.fillStyle = s === 1 || s === 5 ? '#d6d2c8' : s === 4 ? '#a89a7a' : cores[J.base.floor[i]] || '#333';
@@ -753,6 +754,7 @@ function desenharMapaEm(cv, info, me, grande) {
   });
   S.COFRES.forEach((c, t) => { const [x, y] = P(c.x, c.y); alfinete(g, x, y, '💰', grande ? 1.2 : 0.75, COR[t]); });
   if (Sn.F) { const [x, y] = P(Sn.F[0], Sn.F[1]); alfinete(g, x, y, '🚚', grande ? 1.3 : 0.9, '#f59e0b', true); }
+  if (Sn.Tr) { const [x0, y0] = P(Sn.Tr[0] - S.TREM.comp / 2, S.TREM.yC * S.TILE - S.TREM.larg / 2), [x1, y1] = P(Sn.Tr[0] + S.TREM.comp / 2, S.TREM.yC * S.TILE + S.TREM.larg / 2); g.fillStyle = 'rgba(239,68,68,.75)'; g.fillRect(x0, y0, x1 - x0, Math.max(3, y1 - y0)); const [xc, yc] = P(Sn.Tr[0], S.TREM.yC * S.TILE); alfinete(g, xc, yc, '🚂', grande ? 1.3 : 0.9, '#ef4444', true); }
   if (Sn.D) { const [x, y] = P(Sn.D[0], Sn.D[1]); alfinete(g, x, y, '📦', grande ? 1.3 : 0.9, '#38bdf8', true); }
   if (Sn.bk) { const [x, y] = P(S.BANCO.x, S.BANCO.y); alfinete(g, x, y, '🏦', grande ? 1.4 : 0.95, '#facc15', true); }
   // farm: lojas para assaltar, caixa lendária, carga, oficinas

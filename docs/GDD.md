@@ -52,7 +52,7 @@ Grupos de amigos (Discord) de 15 a 30 anos que jogam Free Fire, Fortnite e GTA R
  │ │oeste │  transição  │  🔧 DESMANCHE (rota sul / zona industrial)│ transição│leste ││
  │ └──────┘  casas      └──────────────────────────────────────────┘  casas   └──────┘│
  │  casebres   morros              lago / mata                    morros   casebres  │
- └──────────── vale do TÚNEL (ladeiras dos dois lados, passagem coberta) ─────────────┘
+ └──────────── FERROVIA + ESTAÇÃO CAREMA (trem de carga larga loot na plataforma) ────┘
 ```
 
 - **Espelhado**: o lado dos Escorpiões é o espelho exato do lado dos Tubarões (distâncias idênticas).
@@ -61,7 +61,7 @@ Grupos de amigos (Discord) de 15 a 30 anos que jogam Free Fire, Fortnite e GTA R
 - **Praça Central**: zona aberta de disputa; Pacote Aéreo e Caixa Lendária caem ~65% aqui.
 - **Banco** adjacente à praça (evento de assalto).
 - Casebres no campo, armazéns/galpões de transição perto das bases.
-- **Túnel** no vale sul; lago na região norte; malha viária contínua (anel + avenidas).
+- **Ferrovia e Estação Carema** no vale sul (o trem de carga para na estação e larga loot); lago na região norte; malha viária contínua (anel + avenidas).
 - Morros nas bordas/flancos (snipers) e morrinhos baixos na praça.
 - Árvores em **manchas de mata** e soltas no campo (copa não segura bala, só o tronco).
 
