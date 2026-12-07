@@ -766,6 +766,23 @@ function construirParedes() {
     }
   };
   varrer(true); varrer(false);
+  // portas na borda da casa que a varredura não pegou (porta encostada na quina, porta dupla no fim da parede):
+  // antes ficava um buraco do alto da porta até o telhado. Agora todo vão de porta na fachada ganha verga.
+  {
+    const coberto = new Set();
+    for (const v of vergas) for (let k = 0; k < v.n; k++) coberto.add(v.horiz ? (v.y0 * W + v.x0 + k) : ((v.y0 + k) * W + v.x0));
+    const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const f = F(x, y); if ((f !== 2 && f !== 5) || SB(x, y) !== 0 || coberto.has(y * W + x)) continue;
+      const fora = D4.find(([dx, dy]) => F(x + dx, y + dy) !== f && SB(x + dx, y + dy) === 0); if (!fora) continue;
+      const horiz = fora[0] === 0; // fachada ao longo de x
+      // parede da mesma fachada até 2 quadrados para cada lado (porta de 1 ou 2 folhas)
+      let viz = null;
+      for (const k of [1, -1, 2, -2]) { const ax = horiz ? x + k : x, ay = horiz ? y : y + k; if (parede(ax, ay) && F(ax, ay) === f) { viz = [ax, ay]; break; } }
+      if (!viz) continue;
+      vergas.push({ x0: x, y0: y, n: 1, horiz, k: estiloParede(...viz), alt: W3.alturaParede(...viz), solta: 1 });
+    }
+  }
   const mBat = mat('batenteMad', { color: 0x5a3a20, roughness: 0.6 });
   for (const v of vergas) {
     const larg = v.n * TM, alto = v.alt - 2.25;
@@ -774,7 +791,7 @@ function construirParedes() {
     const cx = v.horiz ? (v.x0 + v.n / 2) * TM : (v.x0 + 0.5) * TM, cz = v.horiz ? (v.y0 + 0.5) * TM : (v.y0 + v.n / 2) * TM;
     g.position.set(cx, 2.25 + alto / 2, cz); g.castShadow = g.receiveShadow = true; scene.add(g); solidos.push(g);
     const t = new T3.Mesh(geo('tampa', () => new T3.BoxGeometry(TM + 0.08, 0.12, TM + 0.08)), tampa); t.scale.set(v.horiz ? v.n + 0.05 : 1, 1, v.horiz ? 1 : v.n + 0.05); t.position.set(cx, v.alt + 0.06, cz); scene.add(t);
-    if (v.n <= 2) for (const s of [-1, 1]) { const b = new T3.Mesh(geo('batV', () => new T3.BoxGeometry(0.08, 2.25, 0.08)), mBat); b.position.set(cx + (v.horiz ? s * (larg / 2 - 0.04) : TM * 0.0), 1.125, cz + (v.horiz ? 0 : s * (larg / 2 - 0.04))); b.castShadow = true; scene.add(b); }
+    if (v.n <= 2 && !v.solta) for (const s of [-1, 1]) { const b = new T3.Mesh(geo('batV', () => new T3.BoxGeometry(0.08, 2.25, 0.08)), mBat); b.position.set(cx + (v.horiz ? s * (larg / 2 - 0.04) : TM * 0.0), 1.125, cz + (v.horiz ? 0 : s * (larg / 2 - 0.04))); b.castShadow = true; scene.add(b); }
     if (v.n >= 3) { // portão de garagem / entrada larga: porta de enrolar recolhida
       const rolo = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, larg, 14), mat('rolo', { color: 0x6b7280, metalness: 0.6, roughness: 0.4 }));
       rolo.rotation.set(v.horiz ? 0 : Math.PI / 2, 0, v.horiz ? Math.PI / 2 : 0); rolo.position.set(cx, 2.1, cz); scene.add(rolo);

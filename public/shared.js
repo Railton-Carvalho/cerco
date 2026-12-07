@@ -20,7 +20,7 @@ S.NOMES_TIMES = ['Tubarões', 'Escorpiões'];
 // tipos de sólido: 0 livre, 1 parede do mapa, 2 parede construída, 3 porta construída, 4 baixo (sacos, bomba de gasolina: dá para pular), 5 janela
 // alturas em px (1 px = 3 cm)
 S.ALT = { 1: 140, 2: 83, 3: 83, 4: 30, 5: 140, 6: 110, 7: 0 };  // paredes de 4,2 m (pé-direito mais alto)  // 6 árvore, 7 água
-S.JANELA = [30, 78];  // a bala passa pela janela entre 0,9 m e 2,34 m (dá para atirar em pé e agachado)
+S.JANELA = [24, 82];  // janela grande: vão de 0,72 m a 2,46 m (a bala passa; o corpo de 1,8 m não cabe, então não dá para pular por ela)
 // ~60% das janelas ficam abertas (sem vidro): dá para atirar pelo vão; sorteio fixo pelo tile
 S.janelaAberta = i => ((Math.imul(i, 2654435761) >>> 0) % 5) < 3;
 // chão: 0 grama, 1 rua, 2 casa, 3 base Tubarões, 4 base Escorpiões, 5 banco, 6 calçada, 7 posto, 8 desmanche, 9 garagem, 10 terra
@@ -456,7 +456,9 @@ S.criarMapa = function () {
       const canto = (x === x0 || x === x1) && (y === y0 || y === y1);
       const lado = (x === x0 || x === x1) ? y - y0 : (e ? x1 - x : x - x0);
       const pertoPorta = portas.some(([gx, gy]) => Math.abs(gx - x) + Math.abs(gy - y) <= 1);
-      setS(x, y, (janelas && !canto && !pertoPorta && lado % 3 === 2) ? 5 : 1);
+      // janelas em pares (2 quadrados = janela larga de duas folhas), com 2 quadrados de parede entre elas
+      const comp = (x === x0 || x === x1) ? y1 - y0 : x1 - x0; // parede curta (lojinha) fica sem janela: sobra parede cheia para a escada de mão
+      setS(x, y, (janelas && comp >= 5 && !canto && !pertoPorta && (lado % 4 === 1 || lado % 4 === 2)) ? 5 : 1);
     }
   };
   const P = sym(predio), R = sym((x0, y0, x1, y1, f) => ret(x0, y0, x1, y1, f));
@@ -523,22 +525,17 @@ S.criarMapa = function () {
   parede(4, 23); parede(5, 23); parede(6, 23); parede(7, 23);
   parede(4, 40); parede(5, 40); parede(6, 40); parede(7, 40);
   // casas norte: folga x=9..12 entre elas
-  P(2, 11, 8, 16, S.CHAO.CASA, [[4, 16], [5, 16]], true);
+  P(2, 11, 9, 16, S.CHAO.CASA, [[4, 16], [5, 16]], true); // 1 quadrado mais larga
   P(13, 11, 19, 16, S.CHAO.CASA, [[15, 16], [16, 16], [19, 13]], true);
-  parede(5, 13); // divisória no sobrado pequeno
-  parede(17, 13); parede(17, 14); // cômodos na casa de terraço (fora da escada)
+  // (sem divisórias nas casas pequenas: sala aberta, mais espaço por dentro)
   // casas sul
-  P(2, 47, 8, 52, S.CHAO.CASA, [[4, 47], [5, 47]], true);
+  P(2, 47, 9, 52, S.CHAO.CASA, [[4, 47], [5, 47]], true);
   P(13, 47, 19, 52, S.CHAO.CASA, [[15, 47], [16, 47], [19, 50]], true);
-  parede(5, 50);
-  parede(17, 49); parede(17, 50);
   // coluna da avenida: sobrado + terraços (com folga vertical)
   P(29, 12, 35, 18, S.CHAO.CASA, [[32, 18], [33, 18], [29, 13]], true);
-  parede(33, 15); parede(34, 15);
   // (os 2 terraços que ficavam em x 29-34 entre a rua lateral e o banco saíram: abriam becos de 1 quadrado
   //  e tapavam a visão das portas laterais do banco)
   P(29, 46, 35, 52, S.CHAO.CASA, [[32, 46], [33, 46], [29, 47]], true);
-  parede(33, 49); parede(34, 49);
   for (const [x, y] of [[18, 24], [18, 39]]) parede(x, y, 4); // sacos de areia na calçada (fora da rua)
   // Banco Central (adjacente à praça; no eixo E–O tapa visão entre portões)
   const Ba = S.BANCO_L;
@@ -650,6 +647,14 @@ S.marcarTelhados = function (mapa) {
     // ponto da escada: rente à face de fora da parede, no meio do quadrado
     escT.push({ x: (c.tx + 0.5) * T + c.nx * (T / 2 + 2), y: (c.ty + 0.5) * T + c.ny * (T / 2 + 2), nx: c.nx, ny: c.ny, topo: t.alt, tx: c.tx, ty: c.ty, telhado: t.id });
   }
+  // telhados que só existiam no desenho (dava para cair através deles pulando do sobrado ao lado):
+  // galpões do desmanche (duas águas baixas), laje da sala do cofre das bases e cobertura do posto.
+  // 'semEscada' = não ganham escada de mão. Coordenadas em quadrados absolutos (podem ser quebradas).
+  { const OX = S.OX, OY = S.OY, D = S.DESM_L, Po = S.POSTO_L, gal = Math.round(4.8 / S.ESC);
+    for (const x0 of [38, 53]) telh.push({ tipo: 'galpao', x0: OX + x0, y0: OY + D.y0 + 1, x1: OX + x0 + 4, y1: OY + D.y1, alt: gal, incl: 0.25, aoLongoX: false, semEscada: 1, id: telh.length });
+    for (const t of [0, 1]) { const x0 = t ? S.espelho(S.BX + 8) : S.BX + 3; telh.push({ tipo: 'plano', x0, y0: OY + 28, x1: x0 + 5, y1: OY + 35, alt: S.LAJE, semEscada: 1, id: telh.length }); }
+    const pcx = OX + Po.cx, pcy = OY + Po.y0 + 3; // cobertura branca sobre as bombas (14 x 4,2 quadrados, topo a 4,8 m)
+    telh.push({ tipo: 'plano', x0: pcx - 7, y0: pcy - 2.1, x1: pcx + 6, y1: pcy + 1.1, alt: Math.round(4.6 / S.ESC), semEscada: 1, id: telh.length }); }
   mapa.telh = telh; mapa.escT = escT;
 };
 // subir na escada de mão: perto dela, de frente e andando para a parede. Devolve a escada (ou null).
@@ -720,8 +725,8 @@ S.SOBRADOS = [
   { r: [2, 37, 14, 44], e: [4, 42, 9, 43, 'x+'] },   // galpão
   { r: [29, 12, 35, 18], e: [30, 13, 31, 16, 'y+'] },  // junto ao posto
   { r: [29, 46, 35, 52], e: [30, 47, 31, 50, 'y+'] }, // junto ao desmanche
-  { r: [2, 11, 8, 16], e: [3, 12, 6, 13, 'x+'] },
-  { r: [2, 47, 8, 52], e: [3, 50, 6, 51, 'x+'] },
+  { r: [2, 11, 9, 16], e: [3, 12, 6, 13, 'x+'] },
+  { r: [2, 47, 9, 52], e: [3, 50, 6, 51, 'x+'] },
 ];
 // terraços: telhado plano. `interno` = sobe por escada de dentro; senão escada de fora.
 // `porta` = vão na mureta do telhado (acesso / posição de tiro)
