@@ -951,9 +951,9 @@ S.amostrarCurva = function (cv) {
 };
 // forma do lago: < 1 é água
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
-S.lagoForma = (x, y) => { const dx = (x - 100) / 16, dy = (y - 18) / 5, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
+S.lagoForma = (x, y) => { const dx = (x - 100) / 21, dy = (y - 20) / 7, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
 // ilha dos caranguejos: uma elipse de terra no meio do lago (x, y em tiles). < terra é chão firme (grama no miolo, areia na beira)
-S.ILHA = { cx: 100, cy: 18, rx: 9.5, ry: 3.4, terra: 0.8, grama: 0.55, topo: 0.5 };
+S.ILHA = { cx: 100, cy: 20, rx: 11, ry: 4, terra: 0.8, grama: 0.55, topo: 0.5 };
 S.ilhaForma = (x, y) => Math.hypot((x - S.ILHA.cx) / S.ILHA.rx, (y - S.ILHA.cy) / S.ILHA.ry);
 // animais da ilha: caranguejo (inofensivo, foge) e porco selvagem (só ataca quem machucou).
 // vel/corre/fuga em px/s (jogador: anda 200, corre 310); raio e alt em px (1 px = 3 cm); premio = dinheiro que cai ao morrer
