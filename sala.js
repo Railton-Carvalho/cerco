@@ -8,6 +8,8 @@ let RAPIER = null;
 const fisicaPronta = process.env.CERCO_FISICA === 'antiga' ? Promise.resolve(null) : FIS.carregar().then(R => { RAPIER = R; if (!process.env.CERCO_QUIETO) console.log('  Física 3D (Rapier ' + R.version() + ') ligada.'); return R; }).catch(e => { console.log('  Rapier não carregou, usando a física antiga:', e.message); return null; });
 const T = S.TILE, W = S.W, H = S.H, DT = S.DT, R = S.R;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const PRISOES = [1.75, 3, 5, 10]; // tempo na cela, em minutos (1,75 = 1:45)
+const textoPrisao = min => { const s = Math.round((min || 1.75) * 60); return s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`; };
 const HIST = 48; // 48 passos = 1,6 s de histórico de posição por jogador (ping + folga da tela + voo da bala)
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 const NOMES_BOTS = ['Zeca', 'Jão', 'Biel', 'Duda', 'Kiko', 'Tonho', 'Lelê', 'Juca', 'Tatá', 'Nino', 'Bebeto', 'Quinho'];
@@ -24,7 +26,7 @@ class Sala {
   constructor(srv, codigo, dados) {
     this.srv = srv; this.codigo = codigo;
     this.nome = dados.nome; this.criador = dados.criador;
-    this.cfg = Object.assign({ tam: 3, meta: 10000, tempo: 0, horario: 'ciclo', bots: true, prisao: 5, botNivel: 'normal' }, dados.cfg || {});
+    this.cfg = Object.assign({ tam: 3, meta: 10000, tempo: 0, horario: 'ciclo', bots: true, prisao: 1.75, botNivel: 'normal' }, dados.cfg || {});
     this.mundo = Object.assign(novoMundo(), dados.mundo || {});
     if (this.mundo.mapaVer !== S.MAPA_VER) { this.mundo.built = []; this.mundo.mapaVer = S.MAPA_VER; }
     if (!this.mundo.melh) this.mundo.melh = [{ oficina: 0, bau: 0, muro: 0, alarme: 0 }, { oficina: 0, bau: 0, muro: 0, alarme: 0 }];
@@ -483,7 +485,7 @@ class Sala {
   // ---------- derrubado, rendido, escoltado, cela ----------
   derrubar(q, atk, arma, cabeca) {
     if (q.carro) this.sairCarro(q, true);
-    Object.assign(q, { estado: 'caido', hp: 0, sangue: 60, fimSangue: this.t + 25, derrubadoPor: atk ? atk.id : 0, acao: null, recarga: null, curando: null, escoltadoPor: 0 });
+    Object.assign(q, { estado: 'caido', hp: 0, sangue: 60, fimSangue: this.t + 10, derrubadoPor: atk ? atk.id : 0, acao: null, recarga: null, curando: null, escoltadoPor: 0 });
     this.fecharCont(q);
     if (atk && atk.team !== q.team) this.xp(atk, 10);
     this.fx({ k: 'caiu', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
@@ -495,7 +497,14 @@ class Sala {
     this.fx({ k: 'levantou', x: Math.round(q.x), y: Math.round(q.y) });
   }
   // render: pega metade da mochila e do dinheiro e algema
+  // regra para não prender o time inteiro: o último do time que ainda não está algemado nem na cela não pode ser rendido
+  // (1x1 não tem cela, o preso volta na hora, então não entra na regra)
+  ultimoLivre(q) {
+    if (this.cfg.tam === 1) return false;
+    return !this.naPartida().some(o => o !== q && o.team === q.team && o.estado !== 'preso' && o.estado !== 'cela');
+  }
   render(q, p) {
+    if (this.ultimoLivre(q)) { this.aviso(p, `🚫 ${q.nick} é o último livre do time: não dá para render (os outros já estão presos)`); return; }
     const levou = [];
     let alterna = 0;
     q.inv.forEach((s, i) => {
@@ -523,6 +532,13 @@ class Sala {
   prender(q) {
     const cela = S.CELAS[q.captorTeam];
     if (q.carro) this.sairCarro(q, true);
+    // enquanto levavam, os colegas dele podem ter sido presos: sobrou só ele, então ele é solto
+    if (this.ultimoLivre(q)) {
+      const capt = this.jogadores.get(q.escoltadoPor);
+      this.soltar(q, '🔓 Você era o último do time livre: não dá para prender todo mundo, você foi solto!');
+      if (capt) this.aviso(capt, '🚫 Não dá para prender o time inteiro: o último inimigo foi solto');
+      return;
+    }
     // o cofre de quem foi preso paga o time que prendeu (1x1: 25% e volta na hora para a base; outros modos: 15% e cela)
     const x1 = this.cfg.tam === 1, capt = q.captorTeam, multa = Math.floor(this.mundo.cofre[q.team] * (x1 ? 0.25 : 0.15));
     this.mundo.cofre[q.team] -= multa; this.mundo.cofre[capt] += multa; this.sujo = true;
@@ -534,8 +550,8 @@ class Sala {
       this.checarMeta(); return;
     }
     const pos = cela.dentro[Math.floor(Math.random() * cela.dentro.length)];
-    Object.assign(q, { estado: 'cela', x: pos.x, y: pos.y, vx: 0, vy: 0, fimCela: this.t + (this.cfg.prisao || 5) * 60, escoltadoPor: 0, celaTeam: q.captorTeam });
-    this.fx({ k: 'msg', txt: `⛓️ ${q.nick} foi preso na cela dos ${S.NOMES_TIMES[q.captorTeam]} por ${this.cfg.prisao || 5} min (+$${multa}: 15% do cofre inimigo)`, big: 1 });
+    Object.assign(q, { estado: 'cela', x: pos.x, y: pos.y, vx: 0, vy: 0, fimCela: this.t + (this.cfg.prisao || 1.75) * 60, escoltadoPor: 0, celaTeam: q.captorTeam });
+    this.fx({ k: 'msg', txt: `⛓️ ${q.nick} foi preso na cela dos ${S.NOMES_TIMES[q.captorTeam]} por ${textoPrisao(this.cfg.prisao)} (+$${multa}: 15% do cofre inimigo)`, big: 1 });
     this.fx({ k: 'msg', soTime: q.team, txt: `🚨 ${q.nick} está preso na base inimiga! Invadam e abram a grade (segure E) para soltar`, alerta: 1, big: 1 });
     this.checarMeta();
   }
@@ -1338,7 +1354,10 @@ class Sala {
       for (const q of this.naPartida()) {
         if (q === p || !q.vivo || !q.estado || q.carro) continue; const d = dist(p, q); if (d >= bd) continue;
         if (q.estado === 'caido' && q.team === p.team && E) { alvo = q; dur = p.cls === 'medico' ? 2 : 4; tipo = 'levantar'; bd = d; }
-        else if (q.estado === 'caido' && q.team !== p.team && RB) { alvo = q; dur = p.cls === 'assaltante' ? 2 : 3; tipo = 'render'; bd = d; }
+        else if (q.estado === 'caido' && q.team !== p.team && RB) {
+          if (this.ultimoLivre(q)) { if (!(p.avUltimo > this.t)) { p.avUltimo = this.t + 3; this.aviso(p, `🚫 ${q.nick} é o último livre do time: não dá para render`); } continue; }
+          alvo = q; dur = p.cls === 'assaltante' ? 2 : 3; tipo = 'render'; bd = d;
+        }
         else if (q.estado === 'preso' && q.team === p.team && E) { alvo = q; dur = 5; tipo = 'algema'; bd = d; }
       }
       if (!alvo && p.cls === 'engenheiro') {
@@ -1936,7 +1955,7 @@ class Sala {
         if ([0, 20, 40, 60].includes(m.tempo)) this.cfg.tempo = m.tempo;
         if (['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario)) this.cfg.horario = m.horario;
         if (typeof m.bots === 'boolean') this.cfg.bots = m.bots;
-        if ([3, 5, 10].includes(m.prisao)) this.cfg.prisao = m.prisao;
+        if (PRISOES.includes(m.prisao)) this.cfg.prisao = m.prisao;
         if (S.BOT_NIVEIS[m.botNivel]) this.cfg.botNivel = m.botNivel;
         if (['guerra', 'treino'].includes(m.modo)) this.cfg.modo = m.modo;
         this.sujo = true; this.enviarSala(); return;
@@ -1955,8 +1974,9 @@ class Sala {
         // folga de interpolação que a tela de quem atira está usando agora (ms): entra na compensação de atraso
         if (typeof m.fg === 'number' && isFinite(m.fg)) p.folga = Math.max(0, Math.min(400, m.fg));
         p.inp = { mx: n(m.mx), my: n(m.my), corre: !!m.corre, agacha: !!m.agacha, pula: !!m.pula, ads: !!m.ads, f: !!m.f, e: !!m.e, rb: !!m.rb, ca: n(m.ca), cv: n(m.cv), cf: !!m.cf };
-        if (typeof m.a === 'number' && isFinite(m.a)) p.ang = m.a;
-        if (typeof m.pt === 'number' && isFinite(m.pt)) p.pitch = Math.max(-1.3, Math.min(1.3, m.pt));
+        // morto não gira o corpo: o ângulo é o que o corpo usa para cair para trás, e os outros jogadores veem o cadáver virar
+        if (p.vivo && typeof m.a === 'number' && isFinite(m.a)) p.ang = m.a;
+        if (p.vivo && typeof m.pt === 'number' && isFinite(m.pt)) p.pitch = Math.max(-1.3, Math.min(1.3, m.pt));
         return;
       }
     }

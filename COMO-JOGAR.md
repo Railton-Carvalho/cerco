@@ -34,7 +34,7 @@ Na primeira vez você digita o apelido; depois o jogo **entra direto no lobby**.
 
 ## Mundos salvos
 Cada mundo tem um código. **Tudo fica salvo** em `dados/salas/`: cofres, construções, territórios, melhorias da base, **baús** e a **mochila de cada um**.
-Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do dia, os bots e o **tempo na prisão (3, 5 ou 10 min)**.
+Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do dia, os bots e o **tempo na prisão (1:45, 3, 5 ou 10 min; o padrão é 1:45)**.
 
 ## Objetivo
 🏆 **Vence o time que encher o cofre até a meta** ($5.000, $10.000 ou $20.000). Depois começa uma nova guerra no mesmo mundo; baús e mochilas continuam, as melhorias da base zeram.
@@ -83,6 +83,7 @@ Compra na loja da base ($1.000, nível 3) ou vem às vezes no pacote aéreo. Com
 
 ## Render e prisão
 Inimigo com vida zerada fica **caído**. Segure **Y** nele para **render**: você pega metade da mochila e do dinheiro, e ele fica algemado. Leve até a **cela da sua base** (dá para pôr no carro) e ele fica preso pelo tempo escolhido no mundo. Os amigos dele podem tirar as algemas ou invadir e **abrir a grade** (segurando E).
+**Não dá para prender o time todo:** o último jogador do time que ainda não está algemado nem na cela não pode ser rendido. Se os colegas dele forem presos enquanto você o leva, ele é solto ao chegar na cela. No 1x1 não vale (o preso volta na hora).
 
 ## O mapa
 - **Bases nas pontas do mapa**, bem longe uma da outra, encostadas no anel de estradas (portão dos fundos sai direto nele).

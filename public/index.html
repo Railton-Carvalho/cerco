@@ -158,7 +158,7 @@
             <label>Meta do cofre<select id="cMeta"><option value="5000">$5.000 (curta)</option><option value="10000" selected>$10.000 (normal)</option><option value="20000">$20.000 (longa)</option></select></label>
             <label>Tempo da guerra<select id="cTempo"><option value="0" selected>Sem limite</option><option value="20">20 minutos</option><option value="40">40 minutos</option><option value="60">60 minutos</option></select></label>
             <label>Hora do dia<select id="cHora"><option value="ciclo">Muda sozinha</option><option value="dia">Sempre de dia</option><option value="tarde">Fim de tarde</option><option value="noite">Sempre de noite</option></select></label>
-            <label>Tempo na prisão<select id="cPrisao"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option></select></label>
+            <label>Tempo na prisão<select id="cPrisao"><option value="1.75" selected>1:45</option><option value="3">3 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option></select></label>
             <label>Bots<select id="cBotNivel"><option value="facil">Fácil: demoram a reagir e erram bastante</option><option value="normal" selected>Normal</option><option value="dificil">Difícil: reagem rápido e miram bem</option><option value="pro">Muito difícil</option></select></label>
             <label>Modo<select id="cModo"><option value="guerra" selected>Guerra (normal)</option><option value="treino">🎯 Treino livre</option></select></label>
           </div>
@@ -275,8 +275,10 @@
     <div class="subobj"><span id="terrs"></span><span id="relogio"></span></div>
   </div>
   <canvas id="minimapa" width="240" height="160"></canvas>
-  <div id="feed"></div>
-  <div id="msgs"></div>
+  <div id="colDir">
+    <div id="feed"></div>
+    <div id="msgs"></div>
+  </div>
   <div id="mira"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="p"></i><i class="anel"></i><svg class="recArco" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/></svg></div><div id="fps"></div>
   <div id="hitmarker"></div>
   <div id="prompt"></div>

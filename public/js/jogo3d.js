@@ -81,10 +81,10 @@ addEventListener('keydown', e => {
   // correr (Ajustes > Controles): 'segurar' = corre enquanto segura Shift; 'alternar' = Shift liga/desliga
   // (estilo Valorant, você continua andando no WASD); 'automatico' = Shift liga e o boneco vai sozinho para a frente
   const modoCorre = J.cfg.correr || 'automatico';
-  if (k === K('correr') && modoCorre === 'alternar' && !e.repeat) { G3.correToggle = !G3.correToggle; J.aviso(G3.correToggle ? '🏃 Corrida ligada (Shift de novo para andar)' : '🚶 Andando'); }
+  if (k === K('correr') && modoCorre === 'alternar' && !e.repeat) { G3.correToggle = !G3.correToggle; }
   // correndo sozinho e apertou W/A/S/D: para na hora e desliga a corrida
-  if (modoCorre === 'automatico' && G3.correLigado && [K('frente'), K('tras'), K('esq'), K('dir'), 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { G3.correLigado = false; G3.pararAteSoltar = true; J.aviso('🛑 Parou de correr'); }
-  if (k === K('correr') && modoCorre === 'automatico') { G3.correLigado = !G3.correLigado; J.aviso(G3.correLigado ? '🏃 Correndo para onde a câmera aponta (Shift de novo para parar)' : '🛑 Parou de correr'); }
+  if (modoCorre === 'automatico' && G3.correLigado && [K('frente'), K('tras'), K('esq'), K('dir'), 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { G3.correLigado = false; G3.pararAteSoltar = true; }
+  if (k === K('correr') && modoCorre === 'automatico') { G3.correLigado = !G3.correLigado; }
   // B: barreira tática. Toque = planta na hora; segurando = holograma no chão e planta ao soltar
   if (k === K('construir')) { if (J.obra) { J.obra = false; } else if (!G3.bSegura) { G3.bSegura = performance.now(); } }
   // Q: fortificar a base (parede/porta/mureta clicando); Q de novo troca a peça
@@ -825,7 +825,11 @@ function laco(agora) {
   listaAtual = J.interpolados();
   for (const p of listaAtual) {
     // local: corpo/braço usam o olhar da câmera DESTE quadro (não o angMira atrasado do frame anterior)
-    if (p.id === J.meuId) { if (pred) { p.x = pred.x; p.y = pred.y; p.z = pred.z; p.vpx = pred.vx; p.vpy = pred.vy; p.fl = (p.fl & ~1) | (pred.agach ? 1 : 0) | (inp.ads ? 4 : 0) | (pred.correndo ? 2 : 0) | (pred.chao ? 32 : 0); } p.ang = yaw; p.pitch = -(pitch - recuo); p.item = itemNaMao(); J.euAgora = p; }
+    if (p.id === J.meuId) { if (pred) { p.x = pred.x; p.y = pred.y; p.z = pred.z; p.vpx = pred.vx; p.vpy = pred.vy; p.fl = (p.fl & ~1) | (pred.agach ? 1 : 0) | (inp.ads ? 4 : 0) | (pred.correndo ? 2 : 0) | (pred.chao ? 32 : 0); } 
+      // morto: o corpo fica parado onde caiu. Antes o ângulo seguia a câmera (que gira em volta do corpo e o mouse),
+      // e o corpo é jogado para trás a partir desse ângulo: o cadáver deslizava em círculo conforme você mexia o mouse.
+      if (p.vivo) { G3.angMorte = null; p.ang = yaw; } else { if (G3.angMorte == null) G3.angMorte = yaw; p.ang = G3.angMorte; }
+      p.pitch = -(pitch - recuo); p.item = itemNaMao(); J.euAgora = p; }
     if (p.carro) { const v = carrosAtual.find(c => c.id === p.carro); if (v) { const k = v.mot === p.id ? 0 : listaAtual.filter(q => q.carro === v.id && q.id !== v.mot).findIndex(q => q.id === p.id) + 1; const [ox, oy] = S.ASSENTOS[k] || [0, 0], ca = Math.cos(v.ang), sa = Math.sin(v.ang); p.x = v.x + ca * ox - sa * oy; p.y = v.y + sa * ox + ca * oy; p.z = v.z || 0; p.motorista = v.mot === p.id; if (p.id !== J.meuId || v.mot === p.id) p.ang = v.ang; } }
     // inimigo só conta como visto com linha de visão — dinheiro na mão não marca no mapa
     p.visto = p.team === meuTime || (Math.hypot(p.x - mx, p.y - my) < 1500 && visivel(mx, my, p.x, p.y));

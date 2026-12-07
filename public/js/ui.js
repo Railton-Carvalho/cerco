@@ -10,6 +10,7 @@ const J = window.J = {
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const din = v => '$' + Math.floor(v).toLocaleString('pt-BR');
+const txtPrisao = min => { const s = Math.round((min || 1.75) * 60); return s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`; };
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const COR = ['#3b82f6', '#ef4444'], COR_CLARA = ['#93c5fd', '#fca5a5'], ICT = ['🦈', '🦂'];
 J.COR = COR; J.COR_CLARA = COR_CLARA;
@@ -283,12 +284,12 @@ function aviso(txt, big, alerta, tipo) {
   }
   const d = document.createElement('div');
   const ehBig = !!(big || opts.big || alerta || kind === 'danger');
-  const dur = opts.dur || (alerta || kind === 'danger' ? 5200 : ehBig || kind === 'event' ? 4000 : 2600);
+  const dur = opts.dur || (alerta || kind === 'danger' ? 4200 : ehBig || kind === 'event' ? 3200 : 2200);
   d.className = `aviso aviso--${kind}${ehBig || kind === 'event' ? ' aviso--big' : ''}${kind === 'danger' ? ' aviso--pulse' : ''}`;
   d.dataset.key = body; d.dataset.dur = dur;
   d.innerHTML = `<div class="aviso__icon">${icon || AVISO_ICO[kind] || '•'}</div><div class="aviso__body">${title ? `<b class="aviso__titulo">${esc(title)}</b>` : ''}<span class="aviso__txt">${esc(body)}</span></div><i class="aviso__bar" style="animation-duration:${dur}ms"></i>`;
   box.appendChild(d);
-  // no máximo 3 avisos na tela. ATENÇÃO: o antigo "while (box.children.length > 3)" nunca terminava (o aviso só
+  // no máximo 3 avisos na tela (pequenos, na direita). ATENÇÃO: o antigo "while (box.children.length > 3)" nunca terminava (o aviso só
   // sai do DOM depois, no setTimeout) e CONGELAVA o jogo no 4º aviso seguido: abates em sequência, sacos do
   // carro-forte… A página travava e o som cortava. Agora conta só os que ainda não estão saindo.
   const vivos = [...box.children].filter(c => !c.classList.contains('sai'));
@@ -583,11 +584,11 @@ function renderSala() {
   const sel = (id, ops, val) => `<select id="${id}" ${dono && !jogando ? '' : 'disabled'}>${ops.map(([v, t]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   $('#cfgSala').innerHTML = `<div class="cfg"><label>Times${sel('sTam', [[1, '1x1 (duelo)'], [2, '2x2'], [3, '3x3'], [4, '4x4']], s.cfg.tam)}</label><label>Meta${sel('sMeta', S.META.map(v => [v, din(v)]), meta)}</label>
     <label>Tempo${sel('sTempo', [[0, 'Sem limite'], [20, '20 min'], [40, '40 min'], [60, '60 min']], s.cfg.tempo)}</label><label>Hora${sel('sHora', [['ciclo', 'Muda sozinha'], ['dia', 'Dia'], ['tarde', 'Tarde'], ['noite', 'Noite']], s.cfg.horario)}</label>
-    <label>Tempo na prisão${s.cfg.tam === 1 ? `<select id="sPrisao" disabled><option value="${s.cfg.prisao || 5}">Volta na hora (1x1)</option></select>` : sel('sPrisao', [[3, '3 minutos'], [5, '5 minutos'], [10, '10 minutos']], s.cfg.prisao || 5)}</label>
+    <label>Tempo na prisão${s.cfg.tam === 1 ? `<select id="sPrisao" disabled><option value="${s.cfg.prisao || 1.75}">Volta na hora (1x1)</option></select>` : sel('sPrisao', [[1.75, '1:45'], [3, '3 minutos'], [5, '5 minutos'], [10, '10 minutos']], s.cfg.prisao || 1.75)}</label>
     <label>Inteligência dos bots${sel('sBotNivel', Object.entries(S.BOT_NIVEIS).map(([k, n]) => [k, n.nome]), s.cfg.botNivel || 'normal')}</label>
     <label>Modo${sel('sModo', [['guerra', 'Guerra'], ['treino', '🎯 Treino livre']], s.cfg.modo || 'guerra')}</label>
     <label class="check"><input type="checkbox" id="sBots" ${s.cfg.bots ? 'checked' : ''} ${dono && !jogando ? '' : 'disabled'}> Completar com bots</label>
-    <div class="regraPrisao">⛓️ Preso entrega <b>${s.cfg.tam === 1 ? '25%' : '15%'}</b> do cofre do time para o inimigo${s.cfg.tam === 1 ? ' e volta na hora para a base' : ` e fica ${s.cfg.prisao || 5} min na cela`}.</div></div>
+    <div class="regraPrisao">⛓️ Preso entrega <b>${s.cfg.tam === 1 ? '25%' : '15%'}</b> do cofre do time para o inimigo${s.cfg.tam === 1 ? ' e volta na hora para a base' : ` e fica ${txtPrisao(s.cfg.prisao)} na cela`}.</div></div>
     ${dono ? (jogando ? '<div class="avisoHost">As regras ficam travadas enquanto a guerra está rolando.</div>' : '') : `<div class="avisoHost">👑 Só o host (${esc(host)}) muda as regras, põe bots e começa a partida.</div>`}`;
   const mandar = () => J.enviar({ t: 'cfg', tam: +$('#sTam').value, meta: +$('#sMeta').value, tempo: +$('#sTempo').value, horario: $('#sHora').value, bots: $('#sBots').checked, prisao: +$('#sPrisao').value, botNivel: $('#sBotNivel').value, modo: $('#sModo').value });
   for (const id of ['#sTam', '#sMeta', '#sTempo', '#sHora', '#sBots', '#sPrisao', '#sBotNivel', '#sModo']) $(id).onchange = mandar;
@@ -698,7 +699,7 @@ J.atualizarHUD = function (dt, me, info) {
   const tela = $('#morte'); tela.style.display = morto || est ? 'flex' : 'none'; tela.classList.toggle('leve', !!est);
   if (morto) { $('#morte h2').textContent = 'VOCÊ FOI ELIMINADO'; $('#morteTxt').textContent = J.mortoPor ? `Quem te pegou: ${J.mortoPor}` : ''; $('#morteVolta').textContent = `Voltando na base em ${Math.ceil(eu.renasce || 0)} s…`; $('#morte small').textContent = 'Sua mochila ficou numa bolsa onde você caiu.'; }
   else if (est === 'caido') { $('#morte h2').textContent = '🩸 VOCÊ FOI DERRUBADO'; $('#morteTxt').textContent = `${eu.porQuem ? 'Por ' + eu.porQuem + ' · ' : ''}sangrando: ${Math.max(0, eu.estT)} s`; $('#morteVolta').textContent = 'Arraste-se para um lugar seguro (W A S D). Um amigo pode te levantar segurando E.'; $('#morte small').textContent = 'Se o inimigo te render, ele leva metade da mochila e te prende na base dele.'; }
-  else if (est === 'preso') { $('#morte h2').textContent = '🔗 VOCÊ FOI RENDIDO'; $('#morteTxt').textContent = `Algemado / no ombro do inimigo. Sem inimigo por perto, você foge em ${Math.max(0, eu.estT)} s`; $('#morteVolta').textContent = 'Seus amigos podem tirar as algemas segurando E perto de você.'; $('#morte small').textContent = `Se chegar na base deles, você vai para a cela por ${(J.sala && J.sala.cfg.prisao) || 5} minutos.`; }
+  else if (est === 'preso') { $('#morte h2').textContent = '🔗 VOCÊ FOI RENDIDO'; $('#morteTxt').textContent = `Algemado / no ombro do inimigo. Sem inimigo por perto, você foge em ${Math.max(0, eu.estT)} s`; $('#morteVolta').textContent = 'Seus amigos podem tirar as algemas segurando E perto de você.'; $('#morte small').textContent = `Se chegar na base deles, você vai para a cela por ${txtPrisao(J.sala && J.sala.cfg.prisao)}.`; }
   else if (est === 'cela') { $('#morte h2').textContent = '⛓️ PRESO NA CELA INIMIGA'; $('#morteTxt').textContent = `Falta ${mmss(Math.max(0, eu.estT))} para sair`; $('#morteVolta').textContent = 'Seus amigos podem invadir a base e abrir a grade (segurando E).'; $('#morte small').textContent = ''; }
   $('#cliqueJogar').style.display = !J.travado && !J.invAberto && !morto && !J.mapaAberto ? 'block' : 'none';
   if (J.placarAberto && pesado) desenharPlacar(me);
@@ -777,16 +778,16 @@ function desenharMapaEm(cv, info, me, grande) {
     rr(g, -L / 2, -Lg / 2, L, Lg, Lg * 0.35); g.fill(); g.stroke(); g.fillStyle = 'rgba(15,23,42,.8)'; g.fillRect(L * 0.08, -Lg * 0.32, L * 0.2, Lg * 0.64);
     g.restore();
   }
-  // jogadores: só aliados (seta). ponto vermelho de inimigo saiu — revelava a posição do outro time
+  // jogadores: aliados sempre (seta); inimigo só enquanto está na sua linha de visão (p.visto). Tiro ouvido não revela mais
   for (const p of info.lista || []) {
     if (!p.vivo || p.carro && p.id !== J.meuId) continue;
-    const aliado = p.team === meuTime, ouviu = !aliado && J.tiroMapa && performance.now() - (J.tiroMapa.get(p.id) || 0) < 3000;
-    if (!aliado && !p.visto && !ouviu) continue;
+    const aliado = p.team === meuTime;
+    if (!aliado && !p.visto) continue;
     const [x, y] = P(p.x, p.y);
     if (p.id === J.meuId) continue;
     if (p.fl & 512) { alfinete(g, x, y, '⛓️', grande ? 1.2 : 0.8, COR[meuTime], true); continue; }
     if (p.fl & 128) { alfinete(g, x, y, '🩸', grande ? 1.2 : 0.8, '#ef4444', true); continue; }
-    seta(g, x, y, p.ang, grande ? 1.4 : 1.0, J.corAliado(p.id, meuTime));
+    seta(g, x, y, p.ang, grande ? 1.4 : 1.0, aliado ? J.corAliado(p.id, meuTime) : COR[p.team]);
     if (grande) { g.font = '700 13px Segoe UI'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000'; const n = (J.nomes.get(p.id) || {}).nick || ''; g.strokeText(n, x, y - 14); g.fillStyle = '#fff'; g.fillText(n, x, y - 14); }
   }
   // você: cone de visão e seta grande
