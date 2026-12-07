@@ -466,7 +466,43 @@ function criarBolsa([, x, y, z]) {
 const c4s = [], gran = [];
 function criarC4() { const g = new T3.Group(); const b = new T3.Mesh(new T3.BoxGeometry(0.3, 0.12, 0.2), mat('c4', { color: 0x5b5b3e, roughness: 0.8 })); b.position.y = 0.06; b.castShadow = true; g.add(b); const led = new T3.Mesh(new T3.SphereGeometry(0.03, 8, 6), new T3.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 3 })); led.position.set(0.08, 0.14, 0); g.add(led); g.userData.led = led; scene.add(g); return g; }
 function criarGranada() { const g = new T3.Mesh(geo('granada3d', () => new T3.SphereGeometry(0.06, 12, 10)), mat('granadaM', { color: 0x3f5a2a, roughness: 0.6 })); g.scale.set(1, 1.25, 1); g.castShadow = true; scene.add(g); return g; }
-let forte3d = null, drop3d = null, dropVisto = '', anelBanco = null;
+let forte3d = null, drop3d = null, dropVisto = '', anelBanco = null, trem3d = null;
+// trem de carga: locomotiva diesel e 3 vagões (2 tanques de combustível e 1 fechado), frente no +x.
+// O comprimento total bate com S.TREM.comp (57 m), que é a área de atropelamento no servidor.
+function criarTrem() {
+  const g = new T3.Group(), b = (pai, sx, sy, sz, x, y, z, m) => { const o = new T3.Mesh(new T3.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; pai.add(o); return o; };
+  const mAzul = mat('tremAzul', { color: 0x1f3a5f, roughness: 0.45, metalness: 0.4 }), mAmarelo = mat('tremAmarelo', { color: 0xe8b21c, roughness: 0.5, metalness: 0.2 });
+  const mEsc = mat('tremEscuro', { color: 0x1d1f22, roughness: 0.6, metalness: 0.5 }), mFerrugem = mat('tremFerrugem', { color: 0x7a4a2e, roughness: 0.8, metalness: 0.3 });
+  const mTanque = mat('tremTanque', { color: 0x2a2c2f, roughness: 0.35, metalness: 0.6 }), mVidro = mat('tremVidro', { color: 0x14202c, roughness: 0.05, metalness: 0.9 });
+  const mRoda = mat('tremRoda', { color: 0x3a3b3d, roughness: 0.4, metalness: 0.8 });
+  const mFarol = new T3.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff2c0, emissiveIntensity: 2.5 });
+  const rodas = [];
+  const truque = (pai, x) => { b(pai, 2.6, 0.35, 2.0, x, 0.85, 0, mEsc); for (const dx of [-0.85, 0.85]) for (const z of [-0.78, 0.78]) { const r = new T3.Mesh(geo('rodaTrem', () => new T3.CylinderGeometry(0.46, 0.46, 0.14, 18)), mRoda); r.rotation.x = Math.PI / 2; r.position.set(x + dx, 0.74, z); pai.add(r); rodas.push(r); } };
+  // locomotiva (17 m): chassi, capô comprido, cabine na frente, faixa amarela, faróis e escapamento
+  const loco = new T3.Group(), Lc = 17; loco.position.x = 57 / 2 - Lc / 2; g.add(loco);
+  b(loco, Lc, 0.45, 3.0, 0, 1.25, 0, mEsc); b(loco, Lc - 0.4, 0.12, 3.1, 0, 1.52, 0, mAmarelo);
+  b(loco, Lc - 5.2, 2.5, 2.3, -2.2, 2.8, 0, mAzul); b(loco, Lc - 5.2, 0.28, 2.32, -2.2, 2.3, 0, mAmarelo);
+  b(loco, 3.6, 3.1, 3.0, Lc / 2 - 3.2, 3.1, 0, mAzul); b(loco, 3.62, 0.3, 3.02, Lc / 2 - 3.2, 2.35, 0, mAmarelo);
+  b(loco, 1.6, 1.4, 2.8, Lc / 2 - 0.75, 2.2, 0, mAzul);                                   // nariz
+  b(loco, 0.06, 0.9, 2.4, Lc / 2 - 1.37, 4.0, 0, mVidro); for (const z of [-1.51, 1.51]) b(loco, 1.4, 0.8, 0.04, Lc / 2 - 3.0, 4.0, z, mVidro);
+  for (const z of [-0.6, 0.6]) { const f = new T3.Mesh(geo('farolTrem', () => new T3.CircleGeometry(0.16, 14)), mFarol); f.rotation.y = Math.PI / 2; f.position.set(Lc / 2 + 0.06, 2.4, z); loco.add(f); }
+  const esc = new T3.Mesh(new T3.CylinderGeometry(0.16, 0.2, 0.6, 10), mEsc); esc.position.set(-3, 4.3, 0); loco.add(esc);
+  for (let k = 0; k < 4; k++) b(loco, 1.2, 0.08, 1.6, -6 + k * 1.6, 4.1, 0, mEsc);       // grades do radiador
+  truque(loco, -Lc / 2 + 2.6); truque(loco, Lc / 2 - 2.8);
+  // vagões (12,4 m cada, 0,8 m de engate entre eles)
+  const Lv = 12.4;
+  for (let k = 0; k < 3; k++) {
+    const v = new T3.Group(); v.position.x = 57 / 2 - Lc - 0.8 - Lv / 2 - k * (Lv + 0.8); g.add(v);
+    b(v, Lv, 0.35, 2.9, 0, 1.2, 0, mEsc);
+    if (k < 2) { // tanque de combustível
+      const t = new T3.Mesh(geo('tanqueTrem', () => new T3.CylinderGeometry(1.35, 1.35, Lv - 0.6, 22)), mTanque); t.rotation.z = Math.PI / 2; t.position.y = 2.75; t.castShadow = t.receiveShadow = true; v.add(t);
+      for (const s of [-1, 1]) { const tampa = new T3.Mesh(geo('tampaTanque', () => new T3.SphereGeometry(1.35, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), mTanque); tampa.rotation.z = -s * Math.PI / 2; tampa.scale.y = 0.35; tampa.position.set(s * (Lv / 2 - 0.3), 2.75, 0); v.add(tampa); }
+      b(v, 1.0, 0.35, 1.0, 0, 4.15, 0, mEsc); b(v, Lv - 1, 0.1, 0.25, 0, 2.75, 1.36, mAmarelo); b(v, Lv - 1, 0.1, 0.25, 0, 2.75, -1.36, mAmarelo);
+    } else { b(v, Lv, 2.7, 2.9, 0, 2.75, 0, mFerrugem); for (let i = -5; i <= 5; i++) b(v, 0.08, 2.6, 2.95, i * 1.1, 2.75, 0, mEsc); }
+    truque(v, -Lv / 2 + 2); truque(v, Lv / 2 - 2);
+  }
+  g.position.z = S.TREM.yC * TM; g.userData = { rodas }; scene.add(g); return g;
+}
 function criarForte() {
   const g = new T3.Group();
   const aco = mat('carroAco', { color: 0x8b9096, roughness: 0.32, metalness: 0.8 }), escuro = mat('carroEscuro', { color: 0x1e2226, roughness: 0.5, metalness: 0.4 }), vidro = mat('vidroCF', { color: 0x10161f, roughness: 0.05, metalness: 0.9 }), pneu = mat('pneuCF', { color: 0x111111, roughness: 0.9 });
@@ -920,6 +956,14 @@ function laco(agora) {
     atualizarHolograma(J.euAgora); atualizarLoot3d(tempo); ticPavio(); atualizarSensores3d(Sn.Sz || [], meuTime, tempo);
   if (Sn.F) { if (!forte3d) forte3d = criarForte(); const [x, y, , , dir] = Sn.F; forte3d.visible = true; forte3d.position.x = lerp(forte3d.position.x || px(x), px(x), Math.min(1, dt * 10)); forte3d.position.z = px(y); forte3d.rotation.y = dir > 0 ? 0 : Math.PI; forte3d.userData.giro.rotation.y += dt * 8; forte3d.userData.giro.material.emissiveIntensity = 1 + Math.sin(tempo * 10); }
   else if (forte3d) { forte3d.visible = false; forte3d.position.x = 0; }
+  if (Sn.Tr) {
+    if (!trem3d) trem3d = criarTrem();
+    const [x, dir, v] = Sn.Tr, alvoX = px(x);
+    if (!trem3d.visible || Math.abs(trem3d.position.x - alvoX) > 20) trem3d.position.x = alvoX;
+    trem3d.visible = true; trem3d.position.x = lerp(trem3d.position.x, alvoX, Math.min(1, dt * 10)); trem3d.rotation.y = dir > 0 ? 0 : Math.PI;
+    for (const r of trem3d.userData.rodas) r.rotation.y -= px(v) * dt / 0.46;
+    AU.motor('trem', true, x, S.TREM.yC * S.TILE, 300 + v, Math.min(1, v / 300), false);
+  } else if (trem3d) trem3d.visible = false;
   if (Sn.D) {
     if (!drop3d) drop3d = criarDrop();
     if (dropVisto !== Sn.D.join()) { dropVisto = Sn.D.join(); drop3d.userData.ini = tempo; }

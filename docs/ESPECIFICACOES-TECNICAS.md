@@ -94,7 +94,7 @@ Braços/arma em 1ª pessoa: cena separada (vmScene) desenhada por cima, sem atra
 ### 2.5 Terreno e chão
 - **Malha única** de 160 × 104 quadrados (`PlaneGeometry` com 16.640 vértices) com altura de cada
   vértice vinda de `S.alturaEm()` (a mesma conta que o servidor usa para física e linha de visão).
-- **Relevo**: morros grandes (até ~9,5 m) longe da cidade, morrinhos baixos no centro, vale do túnel
+- **Relevo**: morros grandes (até ~9,5 m) longe da cidade, morrinhos baixos no centro, leito plano da ferrovia no vale sul
   (−3,5 m), fundo do lago; **ruas alisadas** em 6 passadas (sem "calombo" no asfalto).
 - **Textura base**: um canvas pintado com o mapa inteiro (cada quadrado com sua variante: grama, asfalto,
   calçada, terra, piso das bases, posto…), com faixas de rua, meio-fio e sombra de contato nas paredes.
@@ -106,7 +106,7 @@ Braços/arma em 1ª pessoa: cena separada (vmScene) desenhada por cima, sem atra
 
 ### 2.6 Água
 Shader próprio (`criarMatAgua`): cor turquesa por profundidade, reflexo do céu, brilho do sol e ondas
-animadas pelo tempo. Usado no lago e no córrego do túnel.
+animadas pelo tempo. Usado no lago.
 
 ### 2.7 Vegetação
 - **Capim 3D**: tufos de 3 cartões cruzados (textura de canvas com lâminas verde-oliva e ponta seca),
