@@ -2,6 +2,7 @@
 // CERCO: uma sala (mundo salvo) com toda a regra do jogo.
 const S = require('./public/shared.js');
 const ANIM = require('./animais.js');
+const FERRO = require('./ferroviarios.js');
 // física 3D (Rapier): ligada por padrão. Para voltar à antiga: variável CERCO_FISICA=antiga
 const FIS = require('./public/fisica.js');
 let RAPIER = null;
@@ -170,7 +171,7 @@ class Sala {
     this.sortearCaixas(); this.sortearChao();
     this.iniciarPortoes(); this.sensores = [];
     this.carros = S.SPAWN_CARROS.map((s, i) => this.novoCarro(i + 1, s));
-    this.forte = null; this.drop = null; this.trem = null; this.banco = { ativo: false, prog: [0, 0], fim: 0 };
+    this.forte = null; this.drop = null; this.trem = null; this.ferroviarios = []; this.banco = { ativo: false, prog: [0, 0], fim: 0 };
     // a agenda não é sempre igual: a 1ª vez de cada evento varia ±20% e cada repetição ±25%
     this.agenda = AGENDA.map(([k, a, r]) => ({ k, t: a * (0.8 + Math.random() * 0.4), r }));
     this.ultimoDrop = -1; this.ultimaAvenida = -1;
@@ -465,6 +466,7 @@ class Sala {
       return;
     }
     const atk = this.jogadores.get(atkId);
+    if (atkId < 0) q.porNpc = this.t; // tiro de ferroviário: o feed mostra quem foi
     if (cabeca) {
         let mult = (S.ARMAS[arma] && S.ARMAS[arma].hs) || 2;
         // capacete só diminui o multiplicador do tiro de arma na cabeça (sniper continua doendo mais)
@@ -488,7 +490,7 @@ class Sala {
     Object.assign(q, { estado: 'caido', hp: 0, sangue: 60, fimSangue: this.t + 10, derrubadoPor: atk ? atk.id : 0, acao: null, recarga: null, curando: null, escoltadoPor: 0 });
     this.fecharCont(q);
     if (atk && atk.team !== q.team) this.xp(atk, 10);
-    this.fx({ k: 'caiu', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
+    this.fx({ k: 'caiu', a: atk ? atk.nick : this.nomeSemJogador(q, arma), b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
   }
   levantar(q, p) {
     Object.assign(q, { estado: '', hp: S.VIDA_MAX * 0.3, sangue: 0, escoltadoPor: 0 });
@@ -631,8 +633,9 @@ class Sala {
       if (atk.seq >= 3) { atk.recompensa = Math.min(1000, 250 * (atk.seq - 2)); this.fx({ k: 'msg', txt: `🎯 ${atk.nick} (${S.NOMES_TIMES[atk.team]}) está com a cabeça a prêmio: $${atk.recompensa}! Aparece no mapa de todo mundo`, big: 1 }); }
     }
     p.seq = 0; p.recompensa = 0; p.carga = false;
-    this.fx({ k: 'kill', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: p.nick, w: arma, ta: atk ? atk.team : -1, tb: p.team, ida: atk ? atk.id : 0, idb: p.id, hs: cabeca ? 1 : 0, x: Math.round(p.x), y: Math.round(p.y) });
+    this.fx({ k: 'kill', a: atk ? atk.nick : this.nomeSemJogador(p, arma), b: p.nick, w: arma, ta: atk ? atk.team : -1, tb: p.team, ida: atk ? atk.id : 0, idb: p.id, hs: cabeca ? 1 : 0, x: Math.round(p.x), y: Math.round(p.y) });
   }
+  nomeSemJogador(v, arma) { return arma === 'porco' ? '🐗 Porco selvagem' : v.porNpc && this.t - v.porNpc < 30 ? '👷 ' + S.FERROVIARIO.nome : ''; }
   pagarRecompensa(q, p) {
     if (!q.recompensa || !p || p.team === q.team) return;
     p.cash += q.recompensa; this.xp(p, 40);
@@ -705,6 +708,7 @@ class Sala {
     if (this.sensores) this.danoSensores(x, y, raio, dmgJog * 2, team);
     if (this.forte && dist(this.forte, { x, y }) < raio + 50) this.danoForte(dmgJog * 3.5, donoId);
     if (this.animais) ANIM.explosao(this, x, y, raio, dmgJog, donoId);
+    FERRO.explosao(this, x, y, raio, dmgJog, donoId);
   }
   atualizarBalas() {
     const m = this.mapa;
@@ -780,6 +784,7 @@ class Sala {
         }
         if (morta) break;
         if (this.animais && this.animais.length && ANIM.balaAcerta(this, b)) { morta = true; break; }
+        if (FERRO.balaAcerta(this, b)) { morta = true; break; }
         for (const c of this.carros) {
           if (c.morto || c.id === b.carro || bz > 52) continue;
           const dx = b.x - c.x, dy = b.y - c.y, ca = Math.cos(c.ang), sa = Math.sin(c.ang);
@@ -1616,37 +1621,40 @@ class Sala {
   // Com ele andando, quem estiver no trilho é atropelado (morre na hora) e carro no caminho explode.
   atualizarTrem() {
     const tr = this.trem; if (!tr) return;
-    const TR = S.TREM, alvo = S.MW / 2;
+    const TR = S.TREM, alvo = S.MW / 2 - tr.dir * TR.carga; // o vagão fechado (da carga) para no meio da estação
     if (tr.fase === 0) {
       const falta = (alvo - tr.x) * tr.dir;
       tr.v = Math.max(45, Math.min(TR.vel, Math.sqrt(Math.max(0, falta) * 2 * TR.freio)));
       tr.x += tr.dir * Math.min(tr.v * DT, Math.max(0, falta));
-      if (falta <= 1) { tr.x = alvo; tr.v = 0; tr.fase = 1; tr.ate = this.t + TR.parada; this.descarregarTrem(); }
+      if (falta <= 1) { tr.x = alvo; tr.v = 0; tr.fase = 1; tr.ate = this.t + TR.parada; tr.limite = this.t + TR.esperaMax; this.descarregarTrem(); }
     } else if (tr.fase === 1) {
-      if (this.t >= tr.ate) { tr.fase = 2; this.fx({ k: 'apito', x: Math.round(tr.x), y: TR.yC * T }); this.fx({ k: 'msg', txt: '🚂 O trem partiu da estação. Cuidado com o trilho!' }); }
+      // parte depois do tempo mínimo, quando os dois ferroviários já embarcaram (ou mortos); espera no máximo esperaMax
+      if (this.t >= tr.ate && (!FERRO.ocupados(this) || this.t >= tr.limite)) { FERRO.embarcarTodos(this); tr.fase = 2; this.fx({ k: 'apito', x: Math.round(tr.x), y: TR.yC * T }); this.fx({ k: 'msg', txt: '🚂 O trem partiu da estação. Cuidado com o trilho!' }); }
     } else {
       tr.v = Math.min(TR.vel, tr.v + 110 * DT); tr.x += tr.dir * tr.v * DT;
-      if (tr.dir > 0 ? tr.x > S.MW + TR.comp / 2 + 150 : tr.x < -TR.comp / 2 - 150) { this.trem = null; return; }
+      if (tr.dir > 0 ? tr.x > S.MW + TR.comp / 2 + 150 : tr.x < -TR.comp / 2 - 150) { this.trem = null; if (this.fis) this.fis.posTrem(null); return; }
     }
+    if (this.fis) this.fis.posTrem(tr.x); // caixa física: ninguém atravessa o trem, nem a pé, nem de carro, nem bala
     if (tr.v < 5) return;
     const y = TR.yC * T, mx = TR.comp / 2, my = TR.larg / 2;
     for (const p of this.naPartida()) if (p.vivo && !p.carro && Math.abs(p.x - tr.x) < mx + R && Math.abs(p.y - y) < my + R && (p.z || 0) < 130) this.dano(p, 9999, 0, 'trem', false);
     for (const c of this.carros) if (!c.morto && Math.abs(c.x - tr.x) < mx + 60 && Math.abs(c.y - y) < my + 40) { c.ultimoDono = 0; this.danoCarro(c, 1e6, 0, null); }
   }
-  // o trem larga 3 bolsas de carga na plataforma (em 3 dos 4 pontos, espelhados): arma boa com munição,
-  // uma peça de proteção e mais 2 coisas úteis
+  // dois ferroviários descem do vagão fechado com 3 bolsas de carga e largam cada uma num ponto da plataforma
+  // (3 dos 4, espelhados): arma boa com munição, uma peça de proteção e mais 2 coisas úteis
   descarregarTrem() {
-    const E = S.ESTACAO, pontos = E.loot.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    const E = S.ESTACAO, cargas = [];
     const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola');
     const extras = [['bandagem', 3], ['kit', 1], ['granada', 1], ['fumaca', 1], ['adrenalina', 1], ['material', 40], ['galao', 1], ['reparo', 1]];
-    for (const [tx, ty] of pontos) {
+    for (let k = 0; k < 3; k++) {
       const id = ids[Math.floor(Math.random() * ids.length)], arma = S.novaArma(id, S.sortearRaridade(0.6)), mun = S.ARMAS[id].mun;
       const eq = ['colete', 'capacete', 'mochila'][Math.floor(Math.random() * 3)], nv = Math.random() < 0.15 ? 3 : Math.random() < 0.5 ? 2 : 1;
       const itens = [arma, { id: mun, q: { cartucho: 16, mun_sniper: 12, mun_mg: 100 }[mun] || 60 }, { id: eq, q: 1, d: 100, r: nv }];
       for (const [eid, q] of extras.slice().sort(() => Math.random() - 0.5).slice(0, 2)) itens.push({ id: eid, q });
-      this.criarBolsa(tx * T + 20, ty * T + 20, itens, 'Trem de carga');
+      cargas.push(itens);
     }
-    this.fx({ k: 'msg', txt: `🚂 O trem PAROU na ${E.nome} e largou 3 bolsas de carga na plataforma! Ele sai em ${S.TREM.parada} s`, big: 1 });
+    FERRO.descer(this, this.trem, cargas);
+    this.fx({ k: 'msg', txt: `🚂 O trem PAROU na ${E.nome}! Dois ferroviários estão descendo 3 bolsas de carga para a plataforma. Não mexa com eles…`, big: 1 });
   }
   atualizarEventos() {
     const t = this.t;
@@ -1834,6 +1842,7 @@ class Sala {
     if (!this.avisouPrep && t >= S.PREP) { this.avisouPrep = true; this.fx({ k: 'msg', txt: '⚔️ A GUERRA COMEÇOU! As bases estão abertas', big: 1 }); }
     this.atualizarEventos();
     this.atualizarTrem();
+    FERRO.atualizar(this);
     if (this.estado !== 'jogo') return;
     const m = this.mapa;
     if (this.fis) this.fis.atualizar();
@@ -1938,6 +1947,7 @@ class Sala {
       C: this.caixas.filter(cx => cx.volta <= t).map(cx => [cx.id, cx.x, cx.y, cx.fora, cx.z || 0]),
       F: this.forte ? [Math.round(this.forte.x), this.forte.y, Math.ceil(this.forte.hp), this.forte.max, this.forte.dir] : null,
       D: this.drop ? [this.drop.x, this.drop.y] : null,
+      Np: this.ferroviarios && this.ferroviarios.length ? FERRO.retrato(this) : null,
       Tr: this.trem ? [Math.round(this.trem.x), this.trem.dir, Math.round(this.trem.v)] : null,
       bk: this.banco.ativo ? [+this.banco.prog[0].toFixed(1), +this.banco.prog[1].toFixed(1), Math.ceil(this.banco.fim - t)] : null,
       tr: this.mundo.terr.map(s => [s.dono, +s.prog.toFixed(2), s.disputa ? 1 : 0]),

@@ -816,6 +816,8 @@ function laco(agora) {
   // carros
   carrosAtual = J.carrosInterp();
   if (J.fis) for (const v of carrosAtual) if (!(predCarro && predCarro.id === v.id)) J.fis.posCarro({ id: v.id, x: v.x, y: v.y, ang: v.ang, z: v.z || 0, morto: v.morto });
+  // trem: a mesma caixa do servidor na física daqui, senão você atravessa o trem até o servidor te corrigir
+  if (J.fis && J.fis.posTrem) J.fis.posTrem(Sn.Tr ? (trem3d && trem3d.visible ? trem3d.position.x / S.ESC : Sn.Tr[0]) : null);
   meuCarro = me[15] ? carrosAtual.find(v => v.id === me[15]) : null;
   const souMotorista = meuCarro && J.eu && J.eu.assento === 0;
   if (souMotorista) {
@@ -904,6 +906,23 @@ function laco(agora) {
     );
     bp.raiz.rotation.y = Math.PI / 2 - ang + 0.35;
     bp._noOmbro = true;
+  }
+  // ferroviários do trem: o mesmo boneco dos jogadores, com roupa de serviço. Chegam a 20 Hz: a posição é suavizada
+  // aqui e a velocidade sai do quanto andou (é o que escolhe parado / andando / correndo na animação)
+  if (Sn.Np) for (const [id, x, y, ang, pit, viv, hp, look, arma, carrega, corre] of Sn.Np) {
+    vistos.add(id);
+    let b = bonecos.get(id);
+    if (b && b.real !== M3.real) { scene.remove(b.raiz); b = null; }
+    if (!b) { b = M3.criarBoneco(id, 0, 'atirador', S.FERROVIARIO.looks[look] || S.FERROVIARIO.looks[0]); scene.add(b.raiz); bonecos.set(id, b); b.npc = { x, y }; }
+    const s = b.npc, x0 = s.x, y0 = s.y, k = Math.min(1, dt * 10);
+    s.x += (x - s.x) * k; s.y += (y - s.y) * k;
+    const p = { id, x: s.x, y: s.y, z: 0, vpx: (s.x - x0) / Math.max(dt, 1e-3), vpy: (s.y - y0) / Math.max(dt, 1e-3), ang, pitch: pit, hp, colete: 0, vivo: !!viv, team: 0, cash: 0, item: arma || '', acao: -1, cls: 'atirador', fl: 32 | (corre ? 2 : 0) | (arma ? 4 : 0), carro: 0 };
+    if (!p.vivo && b.queda >= 1) b.morto = (b.morto || 0) + dt; else b.morto = 0;
+    b.raiz.visible = b.morto < 5;
+    M3.animarBoneco(b, p, dt, tempo, false, 0);
+    // bolsa de carga no ombro enquanto leva
+    if (carrega && viv && !b.bolsaOmbro) { const g = criarBolsa([0, 0, 0, 0]); g.remove(g.children[g.children.length - 1]); g.remove(g.children[g.children.length - 1]); scene.remove(g); g.position.set(0.2, 1.38, 0); g.rotation.set(0, 0, 0.2); b.raiz.add(g); b.bolsaOmbro = g; }
+    if (b.bolsaOmbro) b.bolsaOmbro.visible = !!(carrega && viv);
   }
   for (const [id, b] of bonecos) if (!vistos.has(id)) { scene.remove(b.raiz); bonecos.delete(id); }
   // carros 3D

@@ -445,7 +445,7 @@ S.criarMapa = function () {
     gF(x, y, S.CHAO.CASA);
     if (x !== E.x0 && x !== E.x1 && y !== E.y0 && y !== E.y1) continue;
     if (E.portas.some(([a, b]) => a === x && b === y)) continue;
-    gS(x, y, (y === E.y0 || y === E.y1) && E.janelas.includes(x) ? 5 : 1);
+    gS(x, y, E.janelas.some(([a, b]) => a === x && b === y) ? 5 : 1);
   }
   // ---- cidade no meio ----
   const setS = (x, y, v) => gS(x + OX, y + OY, v), setF = (x, y, v) => gF(x + OX, y + OY, v);
@@ -828,12 +828,27 @@ S.TERRITORIOS = [
 S.CASEBRES = [[20, 18], [30, 93], [29, 70], [5, 6], [40, 14], [5, 110], [40, 93]];
 // ferrovia no vale sul, de borda a borda (onde antes ficava o túnel). Tiles: y0..y1 leito de brita, yC eixo dos trilhos.
 // comp/larg: tamanho do trem (px); vel: velocidade de cruzeiro (px/s); parada: segundos parado na estação
-S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, vel: 430, freio: 150, parada: 14 };
+// alt: altura da caixa de colisão (4,4 m). carga: onde fica o vagão fechado (px do centro do trem, para trás):
+// o trem para com esse vagão na frente da estação, e é dele que descem os ferroviários com as bolsas
+S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, alt: 147, vel: 430, freio: 150, parada: 14, esperaMax: 45, carga: -730 };
 // Estação Carema (tiles absolutos): prédio x0..x1 × y0..y1, plataforma px0..px1 × py0..py1, pontos onde o trem larga a carga
+// Estação Carema, como a de verdade: casinha comprida de 14,4 x 6 m, paredes amarelas, telhado de barro de duas
+// águas com a cumeeira ao longo do trilho e "CAREMA" no oitão. Do lado do trilho, 4 portas altas; do lado da
+// cidade, porta dupla no meio e duas janelas; uma janela em cada oitão.
 S.ESTACAO = {
-  nome: 'Estação Carema', x0: 92, y0: 92, x1: 107, y1: 97,
-  portas: [[99, 92], [100, 92], [99, 97], [100, 97], [92, 94], [92, 95], [107, 94], [107, 95]], janelas: [94, 97, 102, 105],
+  nome: 'Estação Carema', x0: 94, y0: 93, x1: 105, y1: 97,
+  portas: [[96, 97], [99, 97], [100, 97], [103, 97], [99, 93], [100, 93]],
+  janelas: [[96, 93], [103, 93], [94, 95], [105, 95]],
   px0: 84, py0: 98, px1: 115, py1: 100, loot: [[89, 99], [95, 99], [104, 99], [110, 99]],
+};
+// os dois ferroviários que descem do trem com as bolsas (e revidam se levarem tiro)
+S.FERROVIARIO = {
+  nome: 'Ferroviário', hp: 160, vel: 150, corre: 250, alcance: 1100, desiste: 1800, raiva: 15, ouve: 1100,
+  reacao: 0.6, cadencia: 1.7, erro: 0.04, dano: 0.6, armas: ['escopeta', 'revolver'],
+  looks: [
+    { corpo: 'masculino', pele: '#a96f43', cabelo: 'raspado', corCabelo: '#0f0f0f', barba: 'cheia', roupa: 'colete', corRoupa: '#ea580c', calca: 'cargo', corCalca: '#1e3050', tenis: '#3a2a1a', chapeu: 'bone', corChapeu: '#ea580c', acessorio: 'nenhum', skin: 'padrao' },
+    { corpo: 'masculino', pele: '#6b4226', cabelo: 'careca', corCabelo: '#0f0f0f', barba: 'nenhuma', roupa: 'colete', corRoupa: '#facc15', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'chapeu', corChapeu: '#e5e7eb', acessorio: 'nenhum', skin: 'padrao' },
+  ],
 };
 S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48], [S.ESTACAO.px0 - 2, S.ESTACAO.y0 - 3, S.ESTACAO.px1 + 2, S.TREM.y1 + 1]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- farm ----------------
