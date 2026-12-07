@@ -50,7 +50,7 @@ const pe = (sala, x, y) => Math.max(S.alturaEm(sala.mapa, x, y), 0.7);
 
 function novo(sala, tipo) {
   const c = S.ANIMAIS[tipo], p = pontoLivre(sala, tipo, null);
-  const a = { id: sala.nObj++, tipo, x: p.x, y: p.y, z0: 0, ang: Math.random() * Math.PI * 2, hp: c.hp, max: c.hp, vivo: true, alvo: 0, raiva: 0, foge: 0, tem: false, dx: 0, dy: 0, espera: rnd(0, 3), volta: 0, morde: 0, preso: 0, contorna: 0, lado: 1 };
+  const a = { id: sala.nObj++, tipo, x: p.x, y: p.y, z0: 0, ang: Math.random() * Math.PI * 2, hp: c.hp, max: c.hp, vivo: true, alvo: 0, raiva: 0, foge: 0, tem: false, dx: 0, dy: 0, espera: rnd(0, 3), volta: 0, morde: 0, incomoda: 0, preso: 0, contorna: 0, lado: 1 };
   a.z0 = pe(sala, a.x, a.y);
   return a;
 }
@@ -119,6 +119,22 @@ function atualizar(sala) {
         continue;
       }
     }
+    // porco é bravo e defende o território: quem chega perto é encarado e ouve o rosnado; se não se afastar, apanha
+    if (a.tipo === 'porco') {
+      let perto = null, dp = c.territorio;
+      for (const q of sala.jogadores.values()) {
+        if (!q.vivo || !q.naPartida || q.estado || q.carro || Math.abs(sala.alt(q) + (q.z || 0) - a.z0) > 60) continue;
+        const d = Math.hypot(q.x - a.x, q.y - a.y); if (d < dp) { dp = d; perto = q; }
+      }
+      if (perto) {
+        if (!a.incomoda) sala.fx({ k: 'porcoRosna', id: a.id, x: Math.round(a.x), y: Math.round(a.y) });
+        a.incomoda += DT * (dp < c.territorio * 0.5 ? 2 : 1);
+        a.ang = Math.atan2(perto.y - a.y, perto.x - a.x); a.tem = false; a.espera = 0.6;
+        if (a.incomoda >= c.paciencia) { a.incomoda = 0; enfurecer(sala, a, perto); }
+        continue;
+      }
+      a.incomoda = Math.max(0, a.incomoda - DT * 0.7);
+    }
     // caranguejo assustado corre para longe de quem atirou
     if (a.foge > t && a.tem) { if (andar(sala, a, a.dx, a.dy, c.fuga) < 4) { a.tem = false; a.espera = rnd(0.5, 1.5); } continue; }
     // porco longe de casa (perseguiu alguém): volta correndo para a ilha
@@ -145,21 +161,22 @@ function dano(sala, a, amt, atkId, arma, cabeca) {
   sala.fx({ k: 'hit', x: Math.round(a.x), y: Math.round(a.y), z: Math.round(a.z0 + c.alt * 0.7), d: Math.round(amt), by: atkId, alvo: -a.id, hs: cabeca ? 1 : 0 });
   if (a.hp <= 0) { morrer(sala, a, atk); return; }
   if (a.tipo === 'porco') {
-    if (atk && atk.vivo) {
-      if (!a.alvo) sala.fx({ k: 'porcoGrita', id: a.id, x: Math.round(a.x), y: Math.round(a.y) });
-      a.alvo = atk.id; a.raiva = t + c.raiva; a.tem = false; a.espera = 0;
-      // bando: os outros porcos por perto ouvem o grito e atacam junto, o mesmo alvo
-      for (const o of sala.animais) {
-        if (o === a || o.tipo !== 'porco' || !o.vivo || o.alvo === atk.id || Math.hypot(o.x - a.x, o.y - a.y) > c.bando) continue;
-        if (!o.alvo) sala.fx({ k: 'porcoGrita', id: o.id, x: Math.round(o.x), y: Math.round(o.y) });
-        o.alvo = atk.id; o.raiva = t + c.raiva; o.tem = false; o.espera = 0;
-      }
-    }
+    if (atk && atk.vivo) enfurecer(sala, a, atk);
   } else {
     // foge para o ponto da ilha mais longe de quem atirou
     let melhor = null, dm = -1;
     for (let i = 0; i < 6; i++) { const p = pontoNaIlha(), d = atk ? Math.hypot(p.x - atk.x, p.y - atk.y) : Math.random(); if (d > dm) { dm = d; melhor = p; } }
     a.dx = melhor.x; a.dy = melhor.y; a.tem = true; a.foge = t + 3.5; a.espera = 0;
+  }
+}
+
+// porco com raiva de alguém; o bando por perto ouve o grito e ataca junto, o mesmo alvo
+function enfurecer(sala, a, atk) {
+  const c = S.ANIMAIS.porco, t = sala.t;
+  for (const o of sala.animais) {
+    if (o.tipo !== 'porco' || !o.vivo || (o !== a && (o.alvo === atk.id || Math.hypot(o.x - a.x, o.y - a.y) > c.bando))) continue;
+    if (!o.alvo) sala.fx({ k: 'porcoGrita', id: o.id, x: Math.round(o.x), y: Math.round(o.y) });
+    o.alvo = atk.id; o.raiva = t + c.raiva; o.tem = false; o.espera = 0; o.incomoda = 0;
   }
 }
 
@@ -198,10 +215,10 @@ function explosao(sala, x, y, raio, dmg, donoId) {
   }
 }
 
-// retrato para os jogadores: [id, tipo (0 caranguejo, 1 porco), x, y, ângulo, vida %, correndo]
+// retrato para os jogadores: [id, tipo (0 caranguejo, 1 porco), x, y, ângulo, vida %, correndo, humor (0 calmo, 1 incomodado, 2 com raiva)]
 function retrato(sala) {
   const t = sala.t, r = [];
-  for (const a of sala.animais) if (a.vivo) r.push([a.id, S.ANIMAL_TIPOS.indexOf(a.tipo), Math.round(a.x), Math.round(a.y), +a.ang.toFixed(2), Math.max(1, Math.round(a.hp / a.max * 100)), a.alvo || a.foge > t ? 1 : 0]);
+  for (const a of sala.animais) if (a.vivo) r.push([a.id, S.ANIMAL_TIPOS.indexOf(a.tipo), Math.round(a.x), Math.round(a.y), +a.ang.toFixed(2), Math.max(1, Math.round(a.hp / a.max * 100)), a.alvo || a.foge > t ? 1 : 0, a.alvo ? 2 : a.incomoda > 0.05 ? 1 : 0]);
   return r;
 }
 

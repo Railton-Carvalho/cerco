@@ -304,6 +304,7 @@ function tocar(nome, vol, pos, extra) {
     case 'torretaDesliga': tom(660, 0.25, V * 0.5, s('efeitos'), 'triangle', 220); break;
     // animais da ilha
     case 'porcoGrita': { const o = s('efeitos'); tom(520, 0.38, V * 0.8, o, 'sawtooth', 240); tom(780, 0.22, V * 0.35, o, 'square', 420, 0.03); ruido(1400, 0.3, V * 0.3, o, 'bandpass', 2, 0.02); break; }
+    case 'porcoRosna': { const o = s('efeitos'); tom(95, 0.7, V * 0.7, o, 'sawtooth', 75); tom(140, 0.55, V * 0.35, o, 'square', 110, 0.05); ruido(500, 0.6, V * 0.45, o, 'bandpass', 3, 0.02); break; } // rosnado grave de aviso
     case 'porcoMorde': { const o = s('efeitos'); tom(190, 0.16, V * 0.9, o, 'sawtooth', 95); ruido(900, 0.1, V * 0.6, o, 'bandpass', 2); depois(90, () => tom(130, 0.08, V * 0.6, saidaEm('efeitos', pos), 'square', 80)); break; }
     case 'porcoMorre': { const o = s('efeitos'); tom(420, 0.7, V * 0.9, o, 'sawtooth', 60); ruido(600, 0.5, V * 0.4, o, 'lowpass', 0.7, 0.05); break; }
     case 'caranguejoMorre': { const o = s('efeitos'); ruido(3200, 0.06, V * 0.7, o, 'highpass'); tom(1000, 0.05, V * 0.5, o, 'square', 600); depois(70, () => tom(700, 0.05, V * 0.4, saidaEm('efeitos', pos), 'square', 400)); break; }
