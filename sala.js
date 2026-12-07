@@ -1210,7 +1210,7 @@ class Sala {
       if (m.curto) { // botão direito: joga e gruda na 1ª coisa que bater (parede, portão, carro, chão)
         const g = S.lancarGranada(p.x, p.y, this.alt(p) + p.z, p.ang, p.pitch, p.vx, p.vy, 'c4');
         this.granadas.push(Object.assign(g, { c4: 1, fim: this.t + 9, dono: p.id, team: p.team }));
-        this.aviso(p, '💣 C4 jogada: explode 4 s depois de grudar'); this.fx({ k: 'joga', id: p.id }); return;
+        this.aviso(p, '💣 C4 jogada: explode 4 s depois de grudar'); this.fx({ k: 'arremesso', id: p.id }); this.fx({ k: 'joga', id: p.id }); return;
       }
       this.c4s.push({ x: p.x + Math.cos(p.ang) * 22, y: p.y + Math.sin(p.ang) * 22, team: p.team, dono: p.id, fim: this.t + 4 });
       this.aviso(p, '💣 C4 armada! Saia de perto (4 s)');
@@ -1814,7 +1814,7 @@ class Sala {
         const pouso = this.andarFisica(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
-        if (pouso > S.PULO.queda) this.dano(p, (pouso - S.PULO.queda) * 0.25, 0, 'queda', false);
+        if (pouso > S.PULO.queda) this.dano(p, (pouso - S.PULO.queda) * S.PULO.danoQueda, 0, 'queda', false);
       }
       // segurou o botão = atira sem parar em todas as armas (cada uma no seu ritmo: pistola rápido, sniper devagar)
       // correndo (Shift) não atira: solte o Shift para mirar e atirar

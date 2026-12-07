@@ -611,6 +611,9 @@ function pontaDaArma(id) {
 G3.fx = function (f, me) {
   if (!W3.pronto() || document.hidden) return;
   switch (f.k) {
+    // granada / fumaça / C4 jogada: dispara a animação de arremesso no boneco de quem jogou (o servidor já mandava o
+    // evento, mas o cliente não tinha quem tratasse: o boneco só soltava o item, sem jogar o braço)
+    case 'arremesso': { const b = bonecos.get(f.id); if (b && M3.arremessou) M3.arremessou(b); break; }
     case 'tiro': {
       const a = S.ARMAS[f.w] || S.ARMAS.pistola, pf = S.perfilRecoil(a, f.w), b = bonecos.get(f.id);
       if (b) { b.ultTiro = performance.now() / 1000; M3.disparou(b, a, f.w); }
