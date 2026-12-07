@@ -834,9 +834,11 @@ M3.criarBoneco = function (id, team, cls, look) {
   // carregando preso no ombro (Push_Loop = braços à frente segurando)
   ac1('Push_Loop', 'carrega');
   const bone = n => esq.bones.find(bn => bn.name === n) || null;
+  const osso = {}, repouso = {};
+  for (const bn of esq.bones) { osso[bn.name] = bn; repouso[bn.name] = bn.quaternion.clone(); }
   const holder = prender(esq, 'hand_r', new T3.Group());
   const b = {
-    raiz, giro, modelo, mixer, acts, esq, hit, med, holder, maoGrupo: holder.children[0], item: null, itemK: '',
+    raiz, giro, modelo, mixer, acts, esq, osso, repouso, hit, med, holder, maoGrupo: holder.children[0], item: null, itemK: '',
     queda: 0, ultTiro: -9, team, cls, real: true, armaSkin: v && v.armaSkin, passo: 0, fase: 0, x: 0, z: 0, vx: 0, vz: 0, giroV: 0, lean: 0,
     up: 0, lookKey: JSON.stringify(v), mortoAnim: false, noChaoAnt: true, squash: 0, landPeso: 0,
     spine01: bone('spine_01'), spine02: bone('spine_02'), spine03: bone('spine_03'), neck: bone('neck_01'), head: bone('Head'),
@@ -1496,10 +1498,104 @@ M3.arremessou = function (b) {
   b.kickVX += 0.25; b.kickVY += 0.4;
 };
 M3.trocarItem = function (b, k) { if (b.real) trocarItemReal(b, k, true); else if (procedural.trocar) procedural.trocar(b, k); };
+// gestos do lobby por cima do idle: o mixer escreve a pose e a gente aponta o osso depois
+const gV = [0, 1, 2, 3].map(() => new T3.Vector3()), gQ = [0, 1, 2, 3].map(() => new T3.Quaternion());
+const qChar = new T3.Quaternion(), gEixoY = new T3.Vector3(0, 1, 0), gEuler = new T3.Euler(), gCima = new T3.Vector3(), gUp = new T3.Vector3();
+function dirChar(x, y, z) { return gV[3].set(x, y, z).normalize().applyQuaternion(qChar); }
+function apontar(bone, rest, dirWorld) {
+  if (!bone || !rest) return;
+  bone.parent.updateWorldMatrix(true, false);
+  bone.parent.getWorldQuaternion(gQ[0]);
+  gV[0].copy(dirWorld).applyQuaternion(gQ[1].copy(gQ[0]).invert()).normalize();
+  gV[1].set(0, 1, 0).applyQuaternion(rest).normalize();
+  if (gV[0].dot(gV[1]) > 0.9995) gQ[2].identity();
+  else if (gV[0].dot(gV[1]) < -0.9995) gQ[2].setFromAxisAngle(gV[2].set(1, 0, 0), Math.PI);
+  else gQ[2].setFromUnitVectors(gV[1], gV[0]);
+  bone.quaternion.copy(gQ[2]).multiply(rest);
+  bone.updateWorldMatrix(false, false);
+}
+// palma para cima: no manequim a palma é o -Z local do osso da mão
+function palmaCima(bone, rest, dirWorld, cima) {
+  gUp.copy(cima);
+  apontar(bone, rest, dirWorld);
+  if (!bone) return;
+  bone.parent.getWorldQuaternion(gQ[0]);
+  gUp.applyQuaternion(gQ[1].copy(gQ[0]).invert());
+  const A = gV[0].set(1, 0, 0).applyQuaternion(bone.quaternion).dot(gUp);
+  const B = gV[1].set(0, 0, 1).applyQuaternion(bone.quaternion).dot(gUp);
+  bone.quaternion.multiply(gQ[3].setFromAxisAngle(gEixoY, Math.atan2(A, B) + Math.PI));
+}
+function somarOsso(bone, x, y, z) {
+  if (!bone) return;
+  bone.quaternion.multiply(gQ[3].setFromEuler(gEuler.set(x, y, z)));
+}
+function abrirMaos(b) {
+  for (const nome in b.repouso) if (/^(index_|middle_|ring_|pinky_|thumb_)/.test(nome) && b.osso[nome]) b.osso[nome].quaternion.copy(b.repouso[nome]);
+}
+function gesto67(b, t) {
+  b.giro.updateWorldMatrix(true, false);
+  b.giro.getWorldQuaternion(qChar);
+  const osc = Math.sin(t * Math.PI * 2 / 1.45);
+  gCima.set(0, 1, 0).applyQuaternion(qChar);
+  apontar(b.osso.upperarm_l, b.repouso.upperarm_l, dirChar(0.4, -0.58, 0.62));
+  apontar(b.osso.lowerarm_l, b.repouso.lowerarm_l, dirChar(-0.16, 0.22 + osc * 0.62, 1));
+  palmaCima(b.osso.hand_l, b.repouso.hand_l, dirChar(-0.1, 0.28 + osc * 0.62, 1), gCima);
+  apontar(b.osso.upperarm_r, b.repouso.upperarm_r, dirChar(-0.4, -0.58, 0.62));
+  apontar(b.osso.lowerarm_r, b.repouso.lowerarm_r, dirChar(0.16, 0.22 - osc * 0.62, 1));
+  palmaCima(b.osso.hand_r, b.repouso.hand_r, dirChar(0.1, 0.28 - osc * 0.62, 1), gCima);
+  abrirMaos(b);
+  if (b.osso.Head) b.osso.Head.quaternion.slerp(b.repouso.Head, 0.72);
+  somarOsso(b.osso.Head, 0.06, osc * 0.12, osc * 0.14);
+  somarOsso(b.osso.spine_01, 0.07, 0, osc * 0.04);
+  b.giro.position.set(0, Math.abs(osc) * 0.012, 0);
+}
+function pulsoJamal(u, centro) {
+  let d = u - centro; d -= Math.round(d / 6) * 6;
+  if (Math.abs(d) >= 0.48) return 0;
+  return Math.cos(d / 0.48 * Math.PI * 0.5);
+}
+function gestoJamal(b, t) {
+  b.giro.updateWorldMatrix(true, false);
+  b.giro.getWorldQuaternion(qChar);
+  const u = (t * 2.55) % 6;
+  const rd = Math.min(1, pulsoJamal(u, 0.5) + pulsoJamal(u, 4.5));
+  const le = Math.min(1, pulsoJamal(u, 1.5) + pulsoJamal(u, 3.5));
+  const lado = Math.sin((u - 1) / 6 * Math.PI * 2);
+  const quadril = rd - le;
+  const perna = (sinal, lift, coxa, canela, pe) => {
+    const k = lift;
+    apontar(b.osso[coxa], b.repouso[coxa], dirChar(sinal * (0.12 - k * 0.06), -1 + k * 0.5, 0.05 + k * 0.85));
+    apontar(b.osso[canela], b.repouso[canela], dirChar(sinal * 0.03, -1 + k * 0.28, 0.04 + k * 0.22));
+    apontar(b.osso[pe], b.repouso[pe], dirChar(sinal * 0.02, -0.28 - k * 0.35, 1));
+  };
+  perna(1, le, 'thigh_l', 'calf_l', 'foot_l');
+  perna(-1, rd, 'thigh_r', 'calf_r', 'foot_r');
+  const braco = (sinal, k, cimaN, baixoN, maoN) => {
+    const f = Math.max(0, Math.min(1, (k + 1) / 2));
+    apontar(b.osso[cimaN], b.repouso[cimaN], dirChar(sinal * 0.28, -0.84 + f * 0.12, -0.32 + f * 1.05));
+    apontar(b.osso[baixoN], b.repouso[baixoN], dirChar(sinal * 0.1, -0.58, -0.08 + f * 1.15));
+    apontar(b.osso[maoN], b.repouso[maoN], dirChar(sinal * 0.06, -0.72, 0.05 + f * 0.9));
+  };
+  braco(1, le - rd, 'upperarm_l', 'lowerarm_l', 'hand_l');
+  braco(-1, rd - le, 'upperarm_r', 'lowerarm_r', 'hand_r');
+  somarOsso(b.osso.spine_01, 0.05, 0, -quadril * 0.2);
+  somarOsso(b.osso.spine_02, 0, lado * 0.06, 0);
+  if (b.osso.Head) b.osso.Head.quaternion.slerp(b.repouso.Head, 0.45);
+  somarOsso(b.osso.Head, 0, lado * 0.18, 0);
+  b.giro.position.set(lado * 0.12, (rd + le) * 0.02, 0);
+}
 M3.poseLobby = function (b, t, fase, dt, anim) {
-  if (!b.real) return procedural.pose(b, t, fase);
-  const alvos = { [anim || 'idle']: 1 }; pesos(b, alvos, dt || 0.016);
+  if (!b.real || (b.real && !b.osso && (anim === '67' || anim === 'jamal'))) return procedural.pose(b, t, fase, anim);
+  const especial = anim === '67' || anim === 'jamal';
+  if (!especial && b.giro) b.giro.position.set(0, 0, 0);
+  const base = especial ? 'idle' : (anim || 'idle');
+  const alvos = {};
+  if (b.acts[base]) alvos[base] = 1;
+  pesos(b, alvos, dt || 0.016);
   b.mixer.update(dt || 0.016);
+  if (!b.osso) return;
+  if (anim === '67') gesto67(b, t);
+  else if (anim === 'jamal') gestoJamal(b, t);
 };
 M3.carregarPersonagens();
 })();

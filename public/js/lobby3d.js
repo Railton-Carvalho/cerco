@@ -145,8 +145,11 @@ function predioColorido(x, z, w, h, d, cor, ry) {
   g.position.set(x, 0, z); g.rotation.y = ry; return g;
 }
 const palmeiras = [];
-let gestoAte = 0;
-L3.gesto = () => { gestoAte = performance.now() / 1000 + 7; };
+let gestoAte = 0, gestoNome = '';
+L3.gesto = nome => {
+  gestoNome = nome || 'danca';
+  gestoAte = performance.now() / 1000 + (gestoNome === 'jamal' ? 10 : gestoNome === '67' ? 8 : 7);
+};
 function ajustar() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 L3.modo = m => { modo = m; };
 // lista: [{nick, visual, nivel, lider, eu}]
@@ -180,9 +183,15 @@ function laco(agora) {
   const a = camAlvo[modo] || camAlvo.jogar;
   camP.lerp(v3.set(...a.p), Math.min(1, dt * 3)); camO.lerp(new T3.Vector3(...a.o), Math.min(1, dt * 3));
   camera.position.copy(camP); camera.lookAt(camO);
+  const gestoOn = gestoNome && t < gestoAte;
+  if (!gestoOn && gestoNome) {
+    gestoNome = '';
+    const bt = $('#btGesto'); if (bt) bt.textContent = '🕺 GESTOS';
+    document.querySelectorAll('#lbGestos button.on').forEach(x => x.classList.remove('on'));
+  }
   bonecos.forEach((b, i) => {
     if (i === 0) b.raiz.rotation.y += ((giroMeu) - b.raiz.rotation.y) * Math.min(1, dt * 8);
-    M3.poseLobby(b, t, b.fase, dt, i === 0 ? (t < gestoAte ? 'danca' : 'idle') : 'conversa');
+    M3.poseLobby(b, t, b.fase, dt, i === 0 && gestoOn ? gestoNome : (i === 0 ? 'idle' : 'conversa'));
     if (!b.real) b.raiz.position.y = 0.145;
   });
   for (const p of pedestais) p.children[1].material.emissiveIntensity = 2 + Math.sin(t * 2) * 0.6;

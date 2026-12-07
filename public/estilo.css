@@ -334,6 +334,11 @@ input:focus,select:focus{border-color:#ffb800;box-shadow:0 0 0 3px rgba(255,184,
 .lbBaixo{position:absolute;left:18px;bottom:18px;z-index:3;display:flex;gap:6px}
 .lbBaixo button{background:var(--vidro);border:1px solid var(--vidroB);border-radius:12px;padding:11px 14px;font-weight:900;font-style:italic;font-size:13px;letter-spacing:.5px}
 .lbBaixo button:hover{border-color:#ffb800!important}
+.lbGestoWrap{position:relative}
+.lbGestos{display:none;position:absolute;left:0;bottom:calc(100% + 8px);flex-direction:column;gap:6px;min-width:220px;z-index:6}
+.lbGestos.aberto{display:flex}
+.lbGestos button{white-space:nowrap;text-align:left}
+.lbGestos button.on{border-color:#f5b301;background:linear-gradient(90deg,#f5b301,#ffd84d);color:#1a1300}
 #menu.painel .lbEsq,#menu.painel .lbOnline,#menu.painel .lbJogar,#menu.painel .lbBaixo,#menu.painel #lbVagas{display:none}
 /* ---------- nomes em cima dos bonecos ---------- */
 #lbVagas{position:absolute;inset:0;pointer-events:none;z-index:2}
