@@ -37,13 +37,16 @@ class Sala {
     this.spawns = S.SPAWNS(this.mapa);
     this.carregarConstrucoes();
     this.jogadores = new Map(); this.estado = 'lobby'; this.sujo = false;
+    this.espectadores = new Map(); // quem só assiste: não ocupa vaga, não aparece no mapa, não interfere
     this.nextId = 1; this.fxs = []; this.tcs = [];
     for (const b of this.mundo.bots) this.novoJogador(b.nick, true, b.team, b.cls);
   }
   get vazia() { return ![...this.jogadores.values()].some(p => !p.bot); }
+  // ninguém de verdade na sala (nem jogando nem assistindo): aí a sala pode pausar e sair da memória
+  get semNinguem() { return this.vazia && !this.espectadores.size; }
   humanos() { return [...this.jogadores.values()].filter(p => !p.bot); }
   // host = quem criou a sala; se ele não estiver na sala, o humano que entrou primeiro segura até ele voltar
-  host() { const h = this.humanos(); return h.find(p => p.nick.toLowerCase() === String(this.criador).toLowerCase()) || h[0] || null; }
+  host() { const h = this.humanos().concat([...this.espectadores.values()]); return h.find(p => p.nick.toLowerCase() === String(this.criador).toLowerCase()) || h[0] || null; }
   ehHost(p) { return !!p && this.host() === p; }
   naPartida() { return [...this.jogadores.values()].filter(p => p.naPartida); }
 
@@ -99,15 +102,28 @@ class Sala {
     this.enviarSala();
     return p;
   }
+  // ---------------- espectador ----------------
+  entrarEsp(ws, prof) {
+    const e = { id: this.nextId++, nick: prof.nick, esp: true, ws, prof, naPartida: false, bot: false };
+    this.espectadores.set(e.id, e);
+    this.enviarSala();
+    if (this.estado === 'jogo') this.mandarInicio(e);
+    return e;
+  }
+  mandarInicio(p) {
+    this.mandarTudo = true;
+    if (p.ws) p.ws.send(JSON.stringify({ t: 'inicio', id: p.esp ? 0 : p.id, esp: p.esp ? 1 : 0, built: this.listaConstrucoes(), chao: (this.chao || []).map(l => this.lootRede(l)), horario: this.horario(), fis: this.fis ? 1 : 0 }));
+  }
   tirarBot(team) { for (const [id, q] of this.jogadores) if (q.bot && q.team === team) { this.removerDoJogo(q); this.jogadores.delete(id); return true; } return false; }
   sair(p) {
+    if (p.esp) { this.espectadores.delete(p.id); if (this.semNinguem && this.estado === 'jogo') this.pausar(); this.enviarSala(); return; }
     if (this.fis) this.fis.tirarCorpo(p.id);
     if (p.carro) this.sairCarro(p, true);
     this.guardarMembro(p);
     this.fecharCont(p);
     this.jogadores.delete(p.id);
     this.sujo = true;
-    if (this.vazia && this.estado === 'jogo') this.pausar();
+    if (this.semNinguem && this.estado === 'jogo') this.pausar();
     this.enviarSala();
   }
   pausar() {
@@ -136,7 +152,7 @@ class Sala {
     if (this.treino && !p.bot) this.kitTreino(p);
     if (p.bot) { const arma = ['smg', 'escopeta', 'rifle', 'smgTatica', 'revolver', 'pistolaAuto', 'fuzilTatico', 'escopetaAuto'][Math.floor(Math.random() * 8)]; if (Math.random() < 0.6) { p.inv[1] = S.novaArma(arma, S.sortearRaridade(0.2)); p.sel = 1; } }
     this.nascer(p);
-    if (p.ws) p.ws.send(JSON.stringify({ t: 'inicio', id: p.id, built: this.listaConstrucoes(), chao: (this.chao || []).map(l => this.lootRede(l)), horario: this.horario(), fis: this.fis ? 1 : 0 }));
+    this.mandarInicio(p);
   }
   horario() { if (this.cfg.horario !== 'ciclo') return this.cfg.horario; return ['dia', 'tarde', 'noite'][Math.floor(Date.now() / 600000) % 3]; }
   nascer(p) {
@@ -181,6 +197,7 @@ class Sala {
     // completa os times com bots
     if (this.cfg.bots) for (const tm of [0, 1]) while (this.contagem()[tm] < this.cfg.tam) this.addBot(tm);
     for (const p of this.jogadores.values()) this.colocarNaPartida(p);
+    for (const e of this.espectadores.values()) this.mandarInicio(e);
     if (this.treino) { this.t = S.PREP; this.avisouPrep = true; this.fx({ k: 'msg', txt: '🎯 MODO TREINO: todas as armas, munição infinita, renasce na hora. Bots são bonecos que não atiram.', big: 1 }); }
     else this.fx({ k: 'msg', txt: `🛠️ PREPARAÇÃO (${S.PREP} s): abra caixas, compre na loja (L) e fortifique a base (B)`, big: 1 });
     this.enviarSala();
@@ -1967,6 +1984,8 @@ class Sala {
       if (p.invSujo) { p.ws.send(JSON.stringify({ t: 'inv', inv: p.inv, eq: p.eq, sel: p.sel })); p.invSujo = false; }
       p.ws.send('{"t":"s","eu":' + JSON.stringify(eu) + ',' + corpo);
     }
+    // espectador: o mesmo retrato de todo mundo (vê os dois times), sem dados pessoais
+    if (this.espectadores.size) { const msg = '{"t":"s","eu":{"esp":1},' + corpo; for (const e of this.espectadores.values()) if (e.ws) e.ws.send(msg); }
     for (const p of lista) if (p.bot) p.invSujo = false;
     this.fxs = []; this.tcs = [];
   }
@@ -1976,6 +1995,7 @@ class Sala {
     return {
       codigo: this.codigo, nome: this.nome, criador: this.criador, host: this.host() ? this.host().nick : this.criador, cfg: this.cfg, estado: this.estado,
       jogadores: [...this.jogadores.values()].map(p => ({ id: p.id, nick: p.nick, team: p.team, cls: p.cls, bot: p.bot, naPartida: p.naPartida, visual: p.prof ? p.prof.visual : S.visualAleatorio(p.id * 13 + p.nick.length), nivel: p.bot ? 0 : this.srv.nivel(p), titulo: p.bot ? 'Bot' : S.tituloDe(this.srv.nivel(p)) })),
+      espectadores: [...this.espectadores.values()].map(e => ({ id: e.id, nick: e.nick, nivel: this.srv.nivel(e) })),
       mundo: { guerra: this.mundo.guerra, cofre: this.mundo.cofre.map(Math.floor), terr: this.mundo.terr.map(s => s.dono), historico: this.mundo.historico.slice(0, 6), tempo: Math.floor(this.mundo.tempo),
         membros: Object.values(this.mundo.membros).map(m => ({ nick: m.nick, team: m.team, abates: m.abates, mortes: m.mortes, roubado: Math.floor(m.roubado || 0), depositado: m.depositado || 0 })).sort((a, b) => b.depositado + b.roubado - a.depositado - a.roubado).slice(0, 12) },
     };
@@ -1983,6 +2003,9 @@ class Sala {
   enviarSala() { this.srv.broadcastSala(this, Object.assign({ t: 'sala' }, this.resumo())); }
   onMsg(p, m) {
     const lobby = this.estado === 'lobby';
+    // espectador só manda nas regras se for o host; não troca de time, classe nem entra na guerra por aqui
+    if (p.esp && !['bot', 'tirarbots', 'cfg', 'comecar'].includes(m.t)) return;
+    if (p.esp && m.t === 'comecar' && !lobby) { if (this.estado === 'jogo') this.mandarInicio(p); return; }
     switch (m.t) {
       case 'time': {
         if (p.naPartida) return;

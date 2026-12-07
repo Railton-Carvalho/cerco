@@ -176,7 +176,7 @@
         </div>
         <div class="cardVidro">
           <h3>Entrar com código</h3>
-          <div class="linha"><input id="codigo" maxlength="5" placeholder="Ex.: K7P2X" style="text-transform:uppercase;letter-spacing:4px;font-weight:800"><button class="prim" id="btCodigo">ENTRAR</button></div>
+          <div class="linha"><input id="codigo" maxlength="5" placeholder="Ex.: K7P2X" style="text-transform:uppercase;letter-spacing:4px;font-weight:800"><button class="prim" id="btCodigo">ENTRAR</button><button id="btCodigoEsp" title="Entrar só para assistir a partida, sem jogar">👁 ASSISTIR</button></div>
           <div class="erro" id="erroMenu"></div>
         </div>
       </div>
@@ -226,6 +226,7 @@
       <div class="timeCard a"><div class="timeCab"><i>🦈</i><b>TUBARÕES</b></div><div id="timeA"></div></div>
       <div class="vsSelo">VS</div>
       <div class="timeCard b"><div class="timeCab"><i>🦂</i><b>ESCORPIÕES</b></div><div id="timeB"></div></div>
+      <div id="espLista" class="espLista"></div>
     </section>
     <section class="salaPainel salaClasse"><h3>Sua classe</h3><div class="classes" id="classes"></div></section>
     <section class="salaPainel salaSitu"><h3>Situação da guerra</h3><div id="situacao"></div></section>
@@ -237,6 +238,7 @@
       <button id="btBotA">+ Bot 🦈</button>
       <button id="btBotB">+ Bot 🦂</button>
       <button id="btTirar">Tirar bots</button>
+      <button id="btEsp" title="Assistir a guerra sem jogar: câmera livre ou seguindo qualquer jogador">👁 Assistir</button>
     </div>
     <div id="estadoSala" class="sub"></div>
     <button id="btComecar" class="salaComecar">▶ COMEÇAR GUERRA</button>
@@ -289,6 +291,7 @@
     <div id="msgs"></div>
   </div>
   <div id="mira"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="p"></i><i class="anel"></i><svg class="recArco" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/></svg></div><div id="fps"></div>
+  <div id="espBanner"></div>
   <div id="hitmarker"></div>
   <div id="prompt"></div>
   <div id="progresso"><i></i></div>
