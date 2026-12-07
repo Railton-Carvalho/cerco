@@ -70,8 +70,6 @@ addEventListener('keydown', e => {
   const k = J.nomeTecla(e); teclas[k] = true; if (e.code === 'Space') { teclas[' '] = true; e.preventDefault(); }
   if (e.ctrlKey && ['w', 's', 'd', 'a'].includes(k)) e.preventDefault();
   if (e.repeat || J.invAberto && k !== 'e') return;
-  // correndo sozinho e apertou W/A/S/D: para na hora e desliga a corrida
-  if (G3.correLigado && [K('frente'), K('tras'), K('esq'), K('dir'), 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { G3.correLigado = false; G3.pararAteSoltar = true; J.aviso('🛑 Parou de correr'); }
   if (k >= '1' && k <= '6') { G3.jogando = null; J.enviar({ t: 'sel', n: +k - 1 }); J.sel = +k - 1; J.som('troca', 1); }
   if (k === K('recarregar')) { if (G3.jogando) cancelarArremesso(); else J.enviar({ t: 'recarregar' }); }
   if (k === K('curar')) J.enviar({ t: 'curar' });
