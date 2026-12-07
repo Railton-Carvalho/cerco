@@ -778,16 +778,16 @@ function desenharMapaEm(cv, info, me, grande) {
     rr(g, -L / 2, -Lg / 2, L, Lg, Lg * 0.35); g.fill(); g.stroke(); g.fillStyle = 'rgba(15,23,42,.8)'; g.fillRect(L * 0.08, -Lg * 0.32, L * 0.2, Lg * 0.64);
     g.restore();
   }
-  // jogadores: só aliados (seta). Inimigo nunca aparece no mapa, nem visto de perto nem ouvido atirando
+  // jogadores: aliados sempre (seta); inimigo só enquanto está na sua linha de visão (p.visto). Tiro ouvido não revela mais
   for (const p of info.lista || []) {
     if (!p.vivo || p.carro && p.id !== J.meuId) continue;
     const aliado = p.team === meuTime;
-    if (!aliado) continue;
+    if (!aliado && !p.visto) continue;
     const [x, y] = P(p.x, p.y);
     if (p.id === J.meuId) continue;
     if (p.fl & 512) { alfinete(g, x, y, '⛓️', grande ? 1.2 : 0.8, COR[meuTime], true); continue; }
     if (p.fl & 128) { alfinete(g, x, y, '🩸', grande ? 1.2 : 0.8, '#ef4444', true); continue; }
-    seta(g, x, y, p.ang, grande ? 1.4 : 1.0, J.corAliado(p.id, meuTime));
+    seta(g, x, y, p.ang, grande ? 1.4 : 1.0, aliado ? J.corAliado(p.id, meuTime) : COR[p.team]);
     if (grande) { g.font = '700 13px Segoe UI'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000'; const n = (J.nomes.get(p.id) || {}).nick || ''; g.strokeText(n, x, y - 14); g.fillStyle = '#fff'; g.fillText(n, x, y - 14); }
   }
   // você: cone de visão e seta grande
