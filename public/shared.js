@@ -956,7 +956,7 @@ S.ilhaForma = (x, y) => Math.hypot((x - S.ILHA.cx) / S.ILHA.rx, (y - S.ILHA.cy) 
 // vel/corre/fuga em px/s (jogador: anda 200, corre 310); raio e alt em px (1 px = 3 cm); premio = dinheiro que cai ao morrer
 S.ANIMAIS = {
   caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 6, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
-  porco: { nome: 'Porco selvagem', icone: '🐗', n: 4, hp: 260, raio: 20, alt: 34, vel: 70, corre: 330, dano: 16, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 45, bando: 1400 },
+  porco: { nome: 'Porco selvagem', icone: '🐗', n: 4, hp: 260, raio: 20, alt: 34, vel: 60, corre: 285, dano: 11, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 45, bando: 1400 },
 };
 S.ANIMAL_TIPOS = ['caranguejo', 'porco'];
 // onde o animal pode pisar: caranguejo só na terra da ilha; porco também nada pelo lago e anda na praia
