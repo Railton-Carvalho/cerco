@@ -12,13 +12,19 @@ const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v)
 const LIMITE_Y = () => S.TREM.y0 * T + 18; // não pisa no leito (o trem está ali)
 
 // porta do vagão de carga, do lado da plataforma
+// dinheiro que vem junto com uma bolsa (0 = nenhum)
+function sortearGrana(chance = S.TREM.grana) { const [a, b] = S.TREM.granaV; return Math.random() < chance ? Math.round((a + Math.random() * (b - a)) / 10) * 10 : 0; }
+// larga uma bolsa de carga no chão e, se ela veio com dinheiro, o saco do lado
+function largar(sala, e, x, y, dono) {
+  sala.criarBolsa(x, y, e.itens, dono);
+  if (e.grana) sala.sacos.push({ id: sala.nObj++, x: x + 28, y: y + 8, v: e.grana });
+}
 function porta(tr) { return { x: tr.x + tr.dir * S.TREM.carga, y: S.TREM.y0 * T + 12 }; }
 
 // dois ferroviários descem com as 3 bolsas: o do oeste leva as do oeste, o do leste as do leste (a mais perto primeiro)
 function descer(sala, tr, cargas) {
   const pt = porta(tr), E = S.ESTACAO;
-  const pontos = E.loot.slice().sort(() => Math.random() - 0.5).slice(0, cargas.length).map(([tx, ty], k) => ({ x: tx * T + 20, y: ty * T + 20, itens: cargas[k] }));
-  const lados = [pontos.filter(p => p.x < pt.x), pontos.filter(p => p.x >= pt.x)];
+  const pontos = E.loot.slice().sort(() => Math.random() - 0.5).slice(0, cargas.length).map(([tx, ty], k) => ({ x: tx * T + 20, y: ty * T + 20, itens: cargas[k], grana: sortearGrana() }));  const lados = [pontos.filter(p => p.x < pt.x), pontos.filter(p => p.x >= pt.x)];
   // se um lado ficou sem nada (não acontece com 2+2 pontos, mas por garantia), divide ao meio
   if (!lados[0].length || !lados[1].length) { const todos = pontos.sort((a, b) => a.x - b.x), m = Math.ceil(todos.length / 2); lados[0] = todos.slice(0, m); lados[1] = todos.slice(m); }
   sala.ferroviarios = sala.ferroviarios || [];
@@ -71,7 +77,7 @@ function atualizar(sala) {
       const e = n.entregas[0];
       if (!e) { n.fase = 'volta'; continue; }
       if (andar(sala, n, e.x, e.y, FV.vel) < 4) {
-        sala.criarBolsa(e.x, e.y, e.itens, 'Trem de carga');
+        largar(sala, e, e.x, e.y, 'Trem de carga');
         sala.fx({ k: 'larga', x: Math.round(e.x), y: Math.round(e.y) });
         n.entregas.shift(); n.espera = 0.7;
       }
@@ -126,7 +132,7 @@ function morrer(sala, n, atk, arma, cabeca) {
   const resto = n.entregas.splice(0);
   const minha = [S.novaArma(n.arma, 1), { id: S.ARMAS[n.arma].mun, q: n.arma === 'escopeta' ? 12 : 24 }];
   if (resto.length) resto[0].itens.push(...minha); else resto.push({ itens: minha });
-  resto.forEach((e, k) => sala.criarBolsa(n.x + (k - (resto.length - 1) / 2) * 26, n.y, e.itens, 'Ferroviário'));
+  resto.forEach((e, k) => largar(sala, e, n.x + (k - (resto.length - 1) / 2) * 26, n.y, 'Ferroviário'));
   sala.fx({ k: 'kill', a: atk ? atk.nick : '', b: '👷 ' + FV.nome, w: arma || '', ta: atk ? atk.team : -1, tb: atk ? 1 - atk.team : 1, ida: atk ? atk.id : 0, idb: n.id, hs: cabeca ? 1 : 0, x: Math.round(n.x), y: Math.round(n.y) });
   // o colega vê e vai atrás de quem matou
   if (atk) for (const o of sala.ferroviarios) if (o !== n && o.vivo) irritar(sala, o, atk);
@@ -155,7 +161,7 @@ function explosao(sala, x, y, raio, dmg, donoId) {
 // o trem vai partir: quem ainda está fora embarca na hora; a carga que faltava entregar fica no ponto dela
 function embarcarTodos(sala) {
   const lista = sala.ferroviarios || [];
-  for (const n of lista) if (n.vivo) for (const e of n.entregas.splice(0)) sala.criarBolsa(e.x, e.y, e.itens, 'Trem de carga');
+  for (const n of lista) if (n.vivo) for (const e of n.entregas.splice(0)) largar(sala, e, e.x, e.y, 'Trem de carga');
   sala.ferroviarios = lista.filter(n => !n.vivo);
 }
 const ocupados = sala => (sala.ferroviarios || []).some(n => n.vivo);

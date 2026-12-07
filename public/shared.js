@@ -830,7 +830,7 @@ S.CASEBRES = [[20, 18], [30, 93], [29, 70], [5, 6], [40, 14], [5, 110], [40, 93]
 // comp/larg: tamanho do trem (px); vel: velocidade de cruzeiro (px/s); parada: segundos parado na estação
 // alt: altura da caixa de colisão (4,4 m). carga: onde fica o vagão fechado (px do centro do trem, para trás):
 // o trem para com esse vagão na frente da estação, e é dele que descem os ferroviários com as bolsas
-S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, alt: 147, vel: 430, freio: 150, parada: 14, esperaMax: 45, carga: -730 };
+S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, alt: 147, vel: 430, freio: 150, parada: 14, esperaMax: 45, carga: -730, raspao: 20, grana: 0.2, granaV: [150, 450] }; // grana: chance de cada bolsa vir com um saco de dinheiro (3 bolsas: ~metade das paradas tem dinheiro)
 // Estação Carema (tiles absolutos): prédio x0..x1 × y0..y1, plataforma px0..px1 × py0..py1, pontos onde o trem larga a carga
 // Estação Carema, como a de verdade: casinha comprida de 14,4 x 6 m, paredes amarelas, telhado de barro de duas
 // águas com a cumeeira ao longo do trilho e "CAREMA" no oitão. Do lado do trilho, 4 portas altas; do lado da
@@ -985,12 +985,14 @@ S.amostrarCurva = function (cv) {
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
 S.lagoForma = (x, y) => { const dx = (x - 100) / 21, dy = (y - 20) / 7, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
 // ilha dos caranguejos: uma elipse de terra no meio do lago (x, y em tiles). < terra é chão firme (grama no miolo, areia na beira)
-S.ILHA = { cx: 100, cy: 20, rx: 11, ry: 4, terra: 0.8, grama: 0.55, topo: 0.5 };
+// placa: onde fica a placa de madeira (tiles), na areia da beira sul, virada para a margem
+S.ILHA = { cx: 100, cy: 20, rx: 15, ry: 5.5, terra: 0.8, grama: 0.55, topo: 0.5, placa: [100.5, 23.6] };
+S.pertoDaPlaca = (xPx, yPx, folga = 0) => Math.abs(xPx / S.TILE - S.ILHA.placa[0]) < 1.6 + folga && Math.abs(yPx / S.TILE - S.ILHA.placa[1]) < 0.5 + folga;
 S.ilhaForma = (x, y) => Math.hypot((x - S.ILHA.cx) / S.ILHA.rx, (y - S.ILHA.cy) / S.ILHA.ry);
 // animais da ilha: caranguejo (inofensivo, foge) e porco selvagem (só ataca quem machucou).
 // vel/corre/fuga em px/s (jogador: anda 200, corre 310); raio e alt em px (1 px = 3 cm); premio = dinheiro que cai ao morrer
 S.ANIMAIS = {
-  caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 6, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
+  caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 8, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
   porco: { nome: 'Porco selvagem', icone: '🐗', n: 4, hp: 260, raio: 20, alt: 34, vel: 60, corre: 285, dano: 11, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 45, bando: 1400 },
 };
 S.ANIMAL_TIPOS = ['caranguejo', 'porco'];
@@ -1037,7 +1039,7 @@ S.calcularAlturas = function (mapa) {
     else { const d = cy < S.TREM.y0 ? S.TREM.y0 - cy : cy - S.TREM.y1 - 1; if (d < 3) h *= sm(0, 3, d); }
     const lg = S.lagoForma(cx, cy); if (lg < 1.25) h = Math.min(h, -1.4 * sm(1.25, 0.55, lg));
     // ilha dos caranguejos: o fundo do lago sobe até ficar acima da água (a água fica em 0,02 m)
-    const il = S.ilhaForma(cx, cy); if (il < 1.35) { const w = sm(1.35, 0.6, il); h = h * (1 - w) + S.ILHA.topo * w; }
+    const il = S.ilhaForma(cx, cy); if (il < 1.15) { const w = sm(1.15, 0.78, il); h = h * (1 - w) + S.ILHA.topo * w; }
     alt[cy * (W + 1) + cx] = h;
   }
   // sem barranco: nenhuma encosta passa de ~40° (dá para subir andando). Onde passa, os dois vértices se

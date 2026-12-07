@@ -105,6 +105,12 @@ fisicaPronta.then(R => {
   c.x = sala.trem.x + sala.trem.dir * (TR.comp / 2 + 200); c.y = TR.yC * T; c.vx = c.vy = 0;
   for (let i = 0; i < 30 * 5; i++) passo();
   ok(c.morto, 'carro parado no trilho explode quando o trem passa');
+  // raspão: encostado na lateral do trem andando, machuca e empurra, mas não mata
+  if (sala.trem && sala.trem.v > 50) {
+    outro.vivo = true; outro.hp = 100; outro.estado = ''; outro.z = 0; outro.x = sala.trem.x; outro.y = faceN - S.R + 3;
+    for (let i = 0; i < 30; i++) { passo(); if (outro.vivo && outro.y > faceN - S.R) outro.y = faceN - S.R + 3; }
+    ok(outro.vivo && outro.hp < 100 && outro.hp > 0, `encostar no lado do trem andando machuca mas não mata (vida 100 → ${Math.round(outro.hp)})`);
+  } else ok(false, 'o trem devia estar andando para testar o raspão');
   // retrato leva o trem e os ferroviários para a tela
   while (sala.trem) passo();
   sala.evento('trem');
@@ -113,5 +119,17 @@ fisicaPronta.then(R => {
   const snap = []; for (const p of [vit, outro]) { p.vivo = true; p.ws = { send: t => snap.push(t) }; }
   sala.nTickSnap = 0; sala.enviarSnapshot();
   ok(snap.some(t => t.includes('"Tr":[')) && snap.some(t => t.includes('"Np":[[')), 'o retrato enviado para a tela tem o trem e os ferroviários');
+  // carro-forte e trem nunca no mapa ao mesmo tempo, e o carro-forte é o mais raro dos dois
+  {
+    sala.trem = null; sala.fis.posTrem(null); sala.forte = null; sala.ferroviarios = [];
+    const ag = k => sala.agenda.find(a => a.k === k);
+    ag('carro').t = sala.t; ag('trem').t = sala.t; sala.atualizarEventos();
+    ok(!!sala.forte !== !!sala.trem && ag('trem').t >= sala.t + 59, 'carro-forte e trem marcados juntos: só um sai, o outro fica pelo menos 1 min depois');
+    let junto = false; sala.forte = null;
+    for (let i = 0; i < 30 * 60 * 20 && !junto; i += 5) { sala.t += S.DT * 5; sala.atualizarEventos(); if (sala.trem) { sala.trem.x += sala.trem.dir * 400 * S.DT * 5; if (Math.abs(sala.trem.x - S.MW / 2) > S.MW) sala.trem = null; } if (sala.forte && sala.trem) junto = true; }
+    ok(!junto, 'em 20 min de partida o carro-forte e o trem nunca estão no mapa juntos');
+    const r = k => sala.agenda.find(a => a.k === k).r;
+    ok(r('carro') > r('trem') * 2, `carro-forte mais raro que o trem (a cada ~${Math.round(r('carro') / 60)} min, o trem a cada ~${Math.round(r('trem') / 60)} min)`);
+  }
   process.exit(process.exitCode || 0);
 });

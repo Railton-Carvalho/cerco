@@ -128,12 +128,21 @@ let tremSom = null;
 function carregarTrem() {
   for (const n of ['buzina', 'motor']) fetch(`sons/trem/${n}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(buf => { TREM[n] = buf; }).catch(() => {});
 }
+// saída própria do trem: volume baixo e um limitador antes da mixagem, para a buzina e o motor gravados não estourarem
+let saidaTrem = null;
+function trilhaTrem() {
+  if (saidaTrem && saidaTrem.context === ac && saidaTrem.destino === (cats.carro || mestre)) return saidaTrem; // remontou o áudio: monta de novo
+  const g = ac.createGain(); g.gain.value = 0.55;
+  const lim = ac.createDynamicsCompressor(); lim.threshold.value = -20; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.25;
+  g.connect(lim); lim.connect(cats.carro || mestre); g.destino = cats.carro || mestre;
+  return (saidaTrem = g);
+}
 // buzina de locomotiva se ouve longe: panner próprio com alcance grande (o padrão some em ~60 m)
 function buzinaTrem(pos, vol) {
-  const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 35; p.rolloffFactor = 1; p.maxDistance = 600;
+  const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 14; p.rolloffFactor = 0.8; p.maxDistance = 600;
   if (pos) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2]; }
-  p.connect(cats.carro || mestre);
-  tocarAmostra(TREM.buzina, 0.9 * vol, pos ? p : (cats.carro || mestre));
+  p.connect(trilhaTrem());
+  tocarAmostra(TREM.buzina, 0.45 * vol, pos ? p : trilhaTrem());
 }
 // motor do trem em loop, preso na locomotiva: parado fica grave e baixo (marcha lenta), andando puxa mais alto.
 // Sem o arquivo (não carregou), cai no motor sintetizado de antes.
@@ -146,13 +155,13 @@ AU.trem = function (ligado, x, y, v) {
     const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
     const g = ac.createGain(); g.gain.value = 0;
     const pan = ac.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 10; pan.rolloffFactor = 1.1; pan.maxDistance = 400;
-    s.connect(f); f.connect(g); g.connect(pan); pan.connect(cats.carro); s.start(0, Math.random() * TREM.motor.duration);
+    s.connect(f); f.connect(g); g.connect(pan); pan.connect(trilhaTrem()); s.start(0, Math.random() * TREM.motor.duration);
     tremSom = { s, g, pan };
   }
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(v)) return;
   const t = ac.currentTime, k = Math.min(1, Math.max(0, v) / 430);
   tremSom.s.playbackRate.setTargetAtTime(0.6 + k * 0.55, t, 0.4);
-  tremSom.g.gain.setTargetAtTime(0.22 + k * 0.5, t, 0.4);
+  tremSom.g.gain.setTargetAtTime(0.12 + k * 0.28, t, 0.4);
   tremSom.pan.positionX.value = x * S.ESC; tremSom.pan.positionY.value = 2.5; tremSom.pan.positionZ.value = y * S.ESC;
   tremSom.visto = performance.now();
 };

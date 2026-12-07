@@ -862,9 +862,9 @@ function construirTelhados() {
   };
   placa('BANCO DO BRASIL', '#ffd21f', '#f2b705', BNC.x * TM, (oy + S.BANCO_L.y0) * TM - 0.08, Math.PI, 6.4, 4.4, '#1d3f99', '#1d3f99');
   placa('BANCO DO BRASIL', '#ffd21f', '#f2b705', BNC.x * TM, (oy + S.BANCO_L.y1) * TM + 0.08, 0, 6.4, 4.4, '#1d3f99', '#1d3f99');
-  // placa de madeira no rio: Ilha dos Caranguejos - MA
+  // placa de madeira na areia da beira sul da ilha, virada para a margem: Ilha dos Caranguejos - MA
   {
-    const tx = 100, ty = 24.2, x0 = (tx + 0.5) * TM, z0 = ty * TM, y0 = J.altM ? J.altM((tx + 0.5) * S.TILE, ty * S.TILE) : 0, g = new T3.Group();
+    const [tx, ty] = S.ILHA.placa, x0 = tx * TM, z0 = ty * TM, y0 = J.altM ? J.altM(tx * S.TILE, ty * S.TILE) : 0, g = new T3.Group();
     const cv = tela2d(1024, 384, (c, w, h) => {
       for (let k = 0; k < 4; k++) { const t = 0.85 + Math.random() * 0.25; c.fillStyle = `rgb(${126 * t | 0},${86 * t | 0},${50 * t | 0})`; c.fillRect(0, k * h / 4, w, h / 4); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, k * h / 4, w, 4);
         for (let i = 0; i < 40; i++) { c.strokeStyle = 'rgba(60,35,15,.25)'; c.lineWidth = 1.5; c.beginPath(); const yy = k * h / 4 + Math.random() * h / 4; c.moveTo(0, yy); c.bezierCurveTo(w * 0.3, yy + 6, w * 0.6, yy - 6, w, yy + 2); c.stroke(); } }
@@ -878,7 +878,7 @@ function construirTelhados() {
     const mPau = mat('pauPlaca', { color: 0x5a3a1e, roughness: 0.9 });
     const tab = new T3.Mesh(new T3.BoxGeometry(3.2, 1.2, 0.12), mTab); tab.position.y = 2.1; tab.castShadow = true; g.add(tab);
     for (const s of [-1, 1]) { const pau = new T3.Mesh(new T3.CylinderGeometry(0.09, 0.11, 2.8, 8), mPau); pau.position.set(s * 1.3, 1.4, -0.1); pau.castShadow = true; g.add(pau); }
-    g.position.set(x0, y0, z0); g.rotation.y = 0.12; scene.add(g);
+    g.position.set(x0, y0 - 0.05, z0); scene.add(g);
   }
   placa('⛽ POSTO GUILHON', '#c81e1e', '#7a0d0d', POC.x * TM, (POC.y + 2.2) * TM, 0, 7.2, 5.3);
   placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (oy + S.DESM_L.y0 + 0.5) * TM, 0, 4.6, 4.2);

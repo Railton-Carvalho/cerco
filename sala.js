@@ -14,7 +14,8 @@ const textoPrisao = min => { const s = Math.round((min || 1.75) * 60); return s 
 const HIST = 48; // 48 passos = 1,6 s de histórico de posição por jogador (ping + folga da tela + voo da bala)
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 const NOMES_BOTS = ['Zeca', 'Jão', 'Biel', 'Duda', 'Kiko', 'Tonho', 'Lelê', 'Juca', 'Tatá', 'Nino', 'Bebeto', 'Quinho'];
-const AGENDA = [['carro', 100, 240], ['drop', 200, 300], ['banco', 290, 360], ['lendaria', 150, 240], ['carga', 230, 300], ['trem', 70, 170]]; // [evento, primeira vez, repete a cada] (s)
+const EVENTO_FOLGA = 60; // s mínimos entre o carro-forte e o trem
+const AGENDA = [['carro', 160, 400], ['drop', 200, 300], ['banco', 290, 360], ['lendaria', 150, 240], ['carga', 230, 300], ['trem', 70, 170]]; // [evento, primeira vez, repete a cada] (s)
 
 function novoMundo() {
   return { guerra: 1, cofre: [0, 0], terr: S.TERRITORIOS.map(() => ({ dono: -1, prog: 0 })), baus: [Array(S.BAU).fill(null), Array(S.BAU).fill(null)],
@@ -1637,7 +1638,15 @@ class Sala {
     if (this.fis) this.fis.posTrem(tr.x); // caixa física: ninguém atravessa o trem, nem a pé, nem de carro, nem bala
     if (tr.v < 5) return;
     const y = TR.yC * T, mx = TR.comp / 2, my = TR.larg / 2;
-    for (const p of this.naPartida()) if (p.vivo && !p.carro && Math.abs(p.x - tr.x) < mx + R && Math.abs(p.y - y) < my + R && (p.z || 0) < 130) this.dano(p, 9999, 0, 'trem', false);
+    // só a frente mata (quem está no caminho da locomotiva); encostar na lateral machuca e empurra para fora, sem matar
+    for (const p of this.naPartida()) {
+      if (!p.vivo || p.carro || (p.z || 0) >= 130) continue;
+      const dy = p.y - y, frente = (p.x - tr.x) * tr.dir - mx; // > 0: à frente do bico; < 0: ao lado do trem
+      if (Math.abs(dy) >= my + R || frente >= R || frente < -TR.comp) continue;
+      if (frente > -R * 1.5 && Math.abs(dy) < my * 0.85) { this.dano(p, 9999, 0, 'trem', false); continue; }
+      const sg = dy < 0 ? -1 : 1; p.vy = sg * 260; p.y = y + sg * (my + R + 1);
+      if (this.t >= (p.tremBate || 0)) { p.tremBate = this.t + 0.8; this.dano(p, TR.raspao, 0, 'trem', false); }
+    }
     for (const c of this.carros) if (!c.morto && Math.abs(c.x - tr.x) < mx + 60 && Math.abs(c.y - y) < my + 40) { c.ultimoDono = 0; this.danoCarro(c, 1e6, 0, null); }
   }
   // dois ferroviários descem do vagão fechado com 3 bolsas de carga e largam cada uma num ponto da plataforma
@@ -1658,7 +1667,15 @@ class Sala {
   }
   atualizarEventos() {
     const t = this.t;
-    for (const a of this.agenda) if (t >= a.t) { a.t += a.r * (0.75 + Math.random() * 0.5); this.evento(a.k); }
+    for (const a of this.agenda) {
+      if (t < a.t) continue;
+      // carro-forte e trem nunca ao mesmo tempo: se o outro (ou ele mesmo) ainda está no mapa, espera mais um pouco
+      if ((a.k === 'carro' || a.k === 'trem') && (this.forte || this.trem)) { a.t = t + 40 + Math.random() * 30; continue; }
+      a.t += a.r * (0.75 + Math.random() * 0.5); this.evento(a.k);
+      // e o outro não sai logo em seguida: fica pelo menos ~1 min depois deste
+      const outro = a.k === 'carro' ? 'trem' : a.k === 'trem' ? 'carro' : null;
+      if (outro) for (const b of this.agenda) if (b.k === outro && b.t < t + EVENTO_FOLGA) b.t = t + EVENTO_FOLGA + Math.random() * 30;
+    }
     const f = this.forte;
     if (f) {
       // paradas no caminho: o carro-forte para um tempo para "descarregar" (chance de emboscada)
