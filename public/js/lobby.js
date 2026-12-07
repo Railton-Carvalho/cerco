@@ -45,7 +45,22 @@ eA('.modal').forEach(m => m.addEventListener('pointerdown', ev => { if (ev.targe
 const abrirMundos = () => { e$('#modalMundos').classList.add('on'); setTimeout(() => e$('#cNome').focus(), 50); };
 e$('#btCriarSala').onclick = abrirMundos; e$('#btCriarSala2').onclick = abrirMundos;
 e$('#lbNovidade').onclick = () => e$('#modalNovidades').classList.add('on');
-e$('#btGesto').onclick = () => { L3.gesto && L3.gesto(); };
+e$('#btGesto').onclick = ev => { ev.stopPropagation(); e$('#lbGestos').classList.toggle('aberto'); };
+eA('#lbGestos [data-gesto]').forEach(b => b.onclick = ev => {
+  ev.stopPropagation();
+  const nome = b.dataset.gesto;
+  L3.gesto && L3.gesto(nome);
+  eA('#lbGestos button').forEach(x => x.classList.toggle('on', x === b));
+  const rotulo = { danca: '🕺 DANÇA', '67': '👐 67', jamal: '🦶 PASSINHO' }[nome];
+  e$('#btGesto').textContent = rotulo;
+  toast(nome === '67' ? 'Six seven' : nome === 'jamal' ? 'Passinho do Jamal' : 'Dança');
+});
+document.addEventListener('pointerdown', ev => {
+  const box = e$('#lbGestos');
+  if (!box || !box.classList.contains('aberto')) return;
+  if (ev.target.closest && (ev.target.closest('#lbGestos') || ev.target.closest('#btGesto'))) return;
+  box.classList.remove('aberto');
+});
 e$('#btCfg').onclick = () => LB.abrirCfg(); e$('#btCfg2').onclick = () => LB.abrirCfg();
 e$('#lbPerfil').onclick = () => LB.abrirAba('perfil');
 

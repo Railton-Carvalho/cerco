@@ -161,13 +161,61 @@ M3.criarBoneco = function (id, team, cls, look) {
   hit.position.y = 0.92; raiz.add(hit);
   return { raiz, corpo, quadril, tronco, cabeca, extras, colete, capMil, bD, bE, pD, pE, saco, hit, item: null, itemK: '', fase: 0, mira: 0, giro: 0, queda: 0, agach: 0, ar: 0, x: 0, z: 0, vx: 0, vz: 0, ultTiro: -9, team, cls, passo: 0, sentado: 0, recarga: 0, lookKey: JSON.stringify(v) };
 };
+function pulsoPasso(u, centro) {
+  let d = u - centro; d -= Math.round(d / 6) * 6;
+  if (Math.abs(d) >= 0.48) return 0;
+  return Math.cos(d / 0.48 * Math.PI * 0.5);
+}
+function zerarPose(b) {
+  b.quadril.position.x = 0; b.quadril.rotation.z = 0; b.tronco.rotation.z = 0; b.tronco.rotation.y = 0;
+  b.cabeca.rotation.z = 0; b.corpo.position.x = 0; b.corpo.rotation.z = 0; b.corpo.rotation.y = 0;
+}
+// 67: cotovelos na frente do peito, palmas para cima, uma mão sobe enquanto a outra desce
+function pose67(b, t) {
+  zerarPose(b);
+  const osc = Math.sin(t * Math.PI * 2 / 1.45);
+  b.quadril.position.y = 0.95 + Math.abs(osc) * 0.012;
+  b.tronco.rotation.x = 0.08; b.tronco.scale.set(1, 1, 1);
+  b.cabeca.rotation.set(0.08, osc * 0.18, osc * 0.1);
+  b.bE.ombro.rotation.set(-1.05, 0.25, 0.5); b.bD.ombro.rotation.set(-1.05, -0.25, -0.5);
+  b.bE.cot.rotation.x = -1.25 + osc * 0.5; b.bD.cot.rotation.x = -1.25 - osc * 0.5;
+  b.bE.mao.rotation.set(0.4, 0, 0.8); b.bD.mao.rotation.set(0.4, 0, -0.8);
+  b.pD.coxa.rotation.set(0.04, 0, -0.06); b.pE.coxa.rotation.set(0.04, 0, 0.06);
+  b.pD.joelho.rotation.x = 0.08; b.pE.joelho.rotation.x = 0.08;
+  b.pD.pe.rotation.x = 0; b.pE.pe.rotation.x = 0;
+  b.corpo.position.y = Math.abs(osc) * 0.015;
+}
+// passinho do Jamal: três batidas, anda de lado, braço junto da perna, quadril ao contrário
+function poseJamal(b, t) {
+  zerarPose(b);
+  const u = (t * 2.55) % 6;
+  const rd = Math.min(1, pulsoPasso(u, 0.5) + pulsoPasso(u, 4.5));
+  const le = Math.min(1, pulsoPasso(u, 1.5) + pulsoPasso(u, 3.5));
+  const lado = Math.sin((u - 1) / 6 * Math.PI * 2);
+  const quadril = rd - le;
+  b.corpo.position.set(lado * 0.1, (rd + le) * 0.025, 0);
+  b.quadril.position.y = 0.95; b.quadril.rotation.z = quadril * 0.14;
+  b.tronco.rotation.set(0.04, lado * 0.12, -quadril * 0.16); b.tronco.scale.set(1, 1, 1);
+  b.cabeca.rotation.set(0, lado * 0.2, 0);
+  b.pD.coxa.rotation.set(-0.12 - rd * 0.85, 0, -0.06); b.pE.coxa.rotation.set(-0.12 - le * 0.85, 0, 0.06);
+  b.pD.joelho.rotation.x = 0.12 + rd * 1.05; b.pE.joelho.rotation.x = 0.12 + le * 1.05;
+  b.pD.pe.rotation.x = -rd * 0.35; b.pE.pe.rotation.x = -le * 0.35;
+  b.bD.ombro.rotation.set(-0.2 - rd * 0.95 + le * 0.35, 0, -0.16);
+  b.bE.ombro.rotation.set(-0.2 - le * 0.95 + rd * 0.35, 0, 0.16);
+  b.bD.cot.rotation.x = -0.4 - rd * 0.15; b.bE.cot.rotation.x = -0.4 - le * 0.15;
+  b.bD.mao.rotation.set(0, 0, 0); b.bE.mao.rotation.set(0, 0, 0);
+}
 // pose parada do lobby: respira, mexe os braços e olha em volta
-M3.poseLobby = function (b, t, fase = 0) {
+M3.poseLobby = function (b, t, fase = 0, anim) {
+  if (anim === '67') return pose67(b, t);
+  if (anim === 'jamal') return poseJamal(b, t);
+  zerarPose(b);
   const r = Math.sin(t * 1.6 + fase);
   b.quadril.position.y = 0.95 + r * 0.006; b.tronco.rotation.x = 0.02 + r * 0.015; b.tronco.scale.set(1, 1 + r * 0.008, 1);
   b.cabeca.rotation.y = Math.sin(t * 0.37 + fase) * 0.35; b.cabeca.rotation.x = Math.sin(t * 0.5 + fase) * 0.06;
   b.bD.ombro.rotation.set(0.05 + r * 0.03, 0, -0.12); b.bE.ombro.rotation.set(0.05 - r * 0.03, 0, 0.12);
   b.bD.cot.rotation.x = -0.15; b.bE.cot.rotation.x = -0.15;
+  b.bD.mao.rotation.set(0, 0, 0); b.bE.mao.rotation.set(0, 0, 0);
   b.pD.coxa.rotation.set(0, 0, -0.06); b.pE.coxa.rotation.set(0, 0, 0.06); b.pD.joelho.rotation.x = 0.03; b.pE.joelho.rotation.x = 0.03;
   b.pD.pe.rotation.x = 0; b.pE.pe.rotation.x = 0; b.corpo.rotation.x = 0; b.corpo.position.y = 0;
 };
