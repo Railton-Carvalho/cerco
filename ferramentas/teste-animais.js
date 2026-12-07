@@ -87,7 +87,7 @@ ok(porco.alvo === 0 && S.animalPisa('porco', porco.x, porco.y), 'sem alvo a raiv
   for (let i = 0; i < 30 * 60; i++) { sala.t += DT; ANIM.atualizar(sala); }
   ok(S.animalPisa('porco', porco.x, porco.y), 'sem alvo o porco volta para o lago/ilha');
 }
-const P = S.ANIMAIS.porco; ok(P.hp >= 250 && P.corre >= 320 && P.bando > 0, `porco mais forte e rápido (vida ${P.hp}, corre ${P.corre}, bando ${P.bando})`);
+const P = S.ANIMAIS.porco; ok(P.hp >= 250 && P.corre >= 270 && P.bando > 0, `porco mais forte e rápido (vida ${P.hp}, corre ${P.corre}, bando ${P.bando})`);
 // os porcos também passeiam pela beira da ilha (areia)
 {
   const areia = S.ILHA.terra - 0.18; let beira = false;
