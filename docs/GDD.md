@@ -100,7 +100,7 @@ Escolhido ao criar o mundo (Modo → "Treino livre") ou nas regras do mundo:
 - **Compensação de ping**: acertou na sua tela, acertou no servidor.
 
 ### 5.2 Vida, queda e prisão
-- 100 de vida. Colete e capacete absorvem parte do dano até quebrarem.
+- 200 de vida. Colete e capacete absorvem parte do dano até quebrarem.
 - Ao zerar a vida, você fica **caído** e **rasteja** esperando socorro (sangra por 10 s).
   - Um aliado **levanta** você (segurando E).
   - Um inimigo pode **finalizar** com tiros ou **render** você: algemado (pega metade da sua mochila).

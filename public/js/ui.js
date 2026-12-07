@@ -637,7 +637,7 @@ J.atualizarHUD = function (dt, me, info) {
   $('#relogio').textContent = rel;
   const eu = J.eu || {};
   $('#dinheiro').textContent = din(me[10]);
-  $('#barVida').style.width = Math.max(0, me[6]) + '%'; $('#numVida').textContent = Math.max(0, me[6]);
+  $('#barVida').style.width = Math.max(0, Math.min(100, me[6] / S.VIDA_MAX * 100)) + '%'; $('#numVida').textContent = Math.max(0, me[6]);
   // colete: barra cheia se estiver vestido; o número mostra quanto ele tira do dano de bala no corpo
   { const c = J.eq && J.eq.colete, red = c ? S.ARMADURA.colete[S.nivelEq(c)].red : 0; $('#barColete').style.width = (c ? 100 : 0) + '%'; $('#numColete').textContent = c ? `-${Math.round(red * 100)}%` : '0'; }
   $('#barFolego').style.width = (eu.sta || 0) + '%'; $('#icCapacete').textContent = me[14] & 64 ? '⛑️' : '';
