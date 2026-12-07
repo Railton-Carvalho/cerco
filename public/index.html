@@ -338,13 +338,18 @@
 
 <div id="resultado" class="tela"></div>
 <div id="carregando">
-  <h1 class="logo">CERCO</h1>
-  <div class="sublogo">Guerra de Quadrilhas</div>
-  <b id="cargaTitulo">Montando a cidade…</b>
-  <div class="cargaBar"><i id="cargaBarra"></i></div>
-  <div id="cargaPct">0%</div>
-  <small id="cargaTxt">Preparando o mapa</small>
+  <div class="cargaTopo">
+    <h1 class="logo">CERCO</h1>
+    <div class="sublogo">Guerra de Quadrilhas</div>
+  </div>
+  <div class="cargaBase">
+    <b id="cargaTitulo">Montando a cidade…</b>
+    <div class="cargaBar"><i id="cargaBarra"></i></div>
+    <div id="cargaPct">0%</div>
+    <small id="cargaTxt">Preparando o mapa</small>
+  </div>
 </div>
+<script>/* tela de carregamento: sorteia uma das artes */ document.getElementById('carregando').style.backgroundImage = 'url(img/carga' + (1 + Math.floor(Math.random() * 2)) + '.webp)';</script>
 
 <script src="shared.js"></script>
 <script src="cofre.js"></script>

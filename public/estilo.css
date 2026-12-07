@@ -221,14 +221,18 @@ kbd{background:#0e131b;border:1px solid var(--borda);border-bottom-width:3px;bor
 .venc{font-size:46px;font-weight:900;text-align:center;margin:10px 0 0;letter-spacing:2px}
 .placarfinal{display:flex;justify-content:center;gap:40px;font-size:28px;font-weight:800;margin:10px 0 24px}
 #resultado .card{max-width:960px;margin:0 auto}
-#carregando{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 18%,#1d2a3d 0%,#0b0f15 68%);z-index:30;gap:8px;font-size:22px;text-align:center;padding:24px}
-#carregando .logo{font-size:72px;margin:0}
-#carregando .sublogo{margin:0 0 28px}
-#carregando #cargaTitulo{font-size:18px;letter-spacing:1px;font-weight:700}
-#carregando .cargaBar{width:min(440px,86vw);height:10px;margin-top:16px;background:#121820;border:1px solid var(--borda);border-radius:99px;overflow:hidden}
-#carregando .cargaBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f5c518,#d9a406);border-radius:99px;transition:width .2s ease}
-#carregando #cargaPct{font-weight:800;color:var(--ouro);font-size:14px;letter-spacing:1px}
-#carregando small{color:var(--sub);font-size:14px;max-width:460px}
+#carregando{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:space-between;background:#0b0f15 center 30%/cover no-repeat;z-index:30;font-size:22px;text-align:center;padding:4vh 24px 3vh}
+#carregando::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 26%,rgba(0,0,0,0) 62%,rgba(0,0,0,.82) 100%)}
+#carregando>*{position:relative}
+#carregando .cargaTopo{display:flex;flex-direction:column;align-items:center}
+#carregando .logo{font-size:clamp(64px,11vw,150px);margin:0;letter-spacing:.12em;line-height:1;filter:drop-shadow(0 4px 0 #3a2400) drop-shadow(0 10px 24px rgba(0,0,0,.85))}
+#carregando .sublogo{margin:4px 0 0;font-weight:800;letter-spacing:.35em;text-transform:uppercase;font-size:clamp(14px,1.6vw,22px);color:#fff;text-shadow:0 2px 10px #000,0 0 2px #000}
+#carregando .cargaBase{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+#carregando #cargaTitulo{font-size:18px;letter-spacing:1px;font-weight:700;text-shadow:0 2px 8px #000}
+#carregando .cargaBar{width:min(560px,86vw);height:14px;margin-top:6px;background:rgba(10,8,5,.85);border:2px solid #d99a2b;border-radius:99px;overflow:hidden;box-shadow:0 0 18px rgba(245,170,40,.35)}
+#carregando .cargaBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f5c518,#e07b12);border-radius:99px;transition:width .2s ease}
+#carregando #cargaPct{font-weight:800;color:var(--ouro);font-size:14px;letter-spacing:1px;text-shadow:0 1px 4px #000}
+#carregando small{color:#e8e2d6;font-size:14px;max-width:460px;text-shadow:0 1px 6px #000}
 
 /* ================= LOBBY PREMIUM (menu à esquerda, personagem no meio, JOGAR embaixo à direita, amigos à direita) ================= */
 :root{--g-ouro:linear-gradient(135deg,#fff3a3 0%,#ffcc1a 38%,#ff8a00 100%);--g-ciano:linear-gradient(135deg,#67e8f9,#2563eb);--g-roxo:linear-gradient(135deg,#a78bfa,#db2777);
