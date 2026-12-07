@@ -845,6 +845,7 @@ S.ESTACAO = {
 S.FERROVIARIO = {
   nome: 'Ferroviário', hp: 160, vel: 150, corre: 250, alcance: 1100, desiste: 1800, raiva: 15, ouve: 1100,
   reacao: 0.6, cadencia: 1.7, erro: 0.04, dano: 0.6, armas: ['escopeta', 'revolver'],
+  desce: 4, intervalo: 2.5, // s até o 1º aparecer na porta do vagão depois que o trem para, e entre um e outro
   looks: [
     { corpo: 'masculino', pele: '#a96f43', cabelo: 'raspado', corCabelo: '#0f0f0f', barba: 'cheia', roupa: 'colete', corRoupa: '#ea580c', calca: 'cargo', corCalca: '#1e3050', tenis: '#3a2a1a', chapeu: 'bone', corChapeu: '#ea580c', acessorio: 'nenhum', skin: 'padrao' },
     { corpo: 'masculino', pele: '#6b4226', cabelo: 'careca', corCabelo: '#0f0f0f', barba: 'nenhuma', roupa: 'colete', corRoupa: '#facc15', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'chapeu', corChapeu: '#e5e7eb', acessorio: 'nenhum', skin: 'padrao' },

@@ -1,0 +1,14 @@
+Sons do trem de carga (CERCO)
+
+buzina.ogg
+  "AirChime K5LA.ogg", buzina de locomotiva diesel AirChime K5LA
+  Autor: HarveyHenkelmann
+  Fonte: https://commons.wikimedia.org/wiki/File:AirChime_K5LA.ogg
+  Licença: CC0 1.0 (domínio público) - http://creativecommons.org/publicdomain/zero/1.0/
+
+motor.ogg
+  "WWS DiesellocomotiveBediamoving.ogg", locomotiva diesel BEDIA em movimento
+  Autor: Work With Sounds / Technical Museum of Slovenia
+  Fonte: https://commons.wikimedia.org/wiki/File:WWS_DiesellocomotiveBediamoving.ogg
+  Licença: CC BY 4.0 - https://creativecommons.org/licenses/by/4.0/
+  (usado sem alterações no arquivo; o jogo muda só a velocidade e o volume ao tocar)

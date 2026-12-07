@@ -353,6 +353,7 @@ function processarFx(f, me) {
     case 'batida': AU.somEm('batida', f.x, f.y, 20, Math.min(1.2, f.f / 350)); break;
     case 'buzina': AU.somEm('buzina', f.x, f.y, 30); break;
     case 'apito': AU.somEm('apito', f.x, f.y, 120); break;
+    case 'desce': AU.somEm('porta', f.x, f.y, 40, 1); break; // ferroviário abriu a porta do vagão e desceu
     case 'larga': AU.somEm('mochilaFecha', f.x, f.y, 20, 1); break; // ferroviário largou uma bolsa de carga
     case 'porta': AU.somEm('porta', f.x, f.y, 30); break;
     case 'vidro': AU.somEm('vidro', f.x, f.y, f.z, 0.7); break;

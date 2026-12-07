@@ -981,8 +981,8 @@ function laco(agora) {
     if (!trem3d.visible || Math.abs(trem3d.position.x - alvoX) > 20) trem3d.position.x = alvoX;
     trem3d.visible = true; trem3d.position.x = lerp(trem3d.position.x, alvoX, Math.min(1, dt * 10)); trem3d.rotation.y = dir > 0 ? 0 : Math.PI;
     for (const r of trem3d.userData.rodas) r.rotation.y -= px(v) * dt / 0.46;
-    AU.motor('trem', true, x, S.TREM.yC * S.TILE, 300 + v, Math.min(1, v / 300), false);
-  } else if (trem3d) trem3d.visible = false;
+    AU.trem(true, x + dir * 667, S.TREM.yC * S.TILE, v); // som sai da locomotiva (20 m à frente do centro)
+  } else if (trem3d) { trem3d.visible = false; AU.trem(false); }
   if (Sn.D) {
     if (!drop3d) drop3d = criarDrop();
     if (dropVisto !== Sn.D.join()) { dropVisto = Sn.D.join(); drop3d.userData.ini = tempo; }

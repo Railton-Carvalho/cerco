@@ -27,7 +27,7 @@ function descer(sala, tr, cargas) {
     const arma = FV.armas[k % FV.armas.length];
     sala.ferroviarios.push({
       id: -(100000 + sala.nObj++), look: k, x: pt.x + (k ? 30 : -30), y: pt.y, ang: -Math.PI / 2, pitch: 0, hp: FV.hp, vivo: true,
-      entregas: lista, fase: 'leva', espera: 0.6 + k * 0.5, arma, alvo: 0, raiva: 0, saca: 0, prox: 0, tiros: 0, recarga: 0, correndo: false, some: 0,
+      entregas: lista, fase: 'desce', espera: FV.desce + k * FV.intervalo, arma, alvo: 0, raiva: 0, saca: 0, prox: 0, tiros: 0, recarga: 0, correndo: false, some: 0,
     });
   });
 }
@@ -55,6 +55,11 @@ function atualizar(sala) {
     const n = lista[i];
     if (!n.vivo) { if (t >= n.some) lista.splice(i, 1); continue; }
     n.correndo = false;
+    // ainda dentro do vagão, se preparando para descer (abre a porta, pega as bolsas): não aparece nem briga
+    if (n.fase === 'desce') {
+      if ((n.espera -= DT) > 0) continue;
+      n.fase = 'leva'; n.espera = 0; sala.fx({ k: 'desce', id: n.id, x: Math.round(n.x), y: Math.round(n.y) });
+    }
     // briga: encara quem atirou e revida enquanto durar a raiva
     if (n.alvo) {
       const q = sala.jogadores.get(n.alvo);
@@ -102,7 +107,7 @@ function brigar(sala, n, q) {
 
 // alguém machucou um ferroviário: ele (e o colega que ouvir) vai para cima de quem foi
 function irritar(sala, n, atk) {
-  if (!atk || !atk.vivo) return;
+  if (!atk || !atk.vivo || n.fase === 'desce') return;
   if (!n.alvo) { n.saca = sala.t + FV.reacao; sala.fx({ k: 'grito', id: n.id, x: Math.round(n.x), y: Math.round(n.y) }); }
   n.alvo = atk.id; n.raiva = sala.t + FV.raiva; n.espera = 0;
 }
@@ -131,7 +136,7 @@ function morrer(sala, n, atk, arma, cabeca) {
 function balaAcerta(sala, b) {
   if (b.npc || !sala.ferroviarios || !sala.ferroviarios.length) return false;
   for (const n of sala.ferroviarios) {
-    if (!n.vivo || (n.x - b.x) ** 2 + (n.y - b.y) ** 2 > (S.R + 4) ** 2) continue;
+    if (!n.vivo || n.fase === 'desce' || (n.x - b.x) ** 2 + (n.y - b.y) ** 2 > (S.R + 4) ** 2) continue;
     const zz = b.z - S.alturaEm(sala.mapa, n.x, n.y), alt = S.alturaCorpo(false);
     if (zz < -2 || zz > alt + 4) continue;
     const cabeca = zz > alt - 11, fd = S.calcularDanoPorDistancia(b.arma, ((b.alc0 || b.rest) - b.rest) * S.ESC);
@@ -142,7 +147,7 @@ function balaAcerta(sala, b) {
 }
 function explosao(sala, x, y, raio, dmg, donoId) {
   for (const n of sala.ferroviarios || []) {
-    if (!n.vivo) continue;
+    if (!n.vivo || n.fase === 'desce') continue;
     const d = Math.hypot(n.x - x, n.y - y); if (d < raio) dano(sala, n, dmg * (1 - d / raio * 0.6), donoId, 'boom', false);
   }
 }
@@ -156,8 +161,9 @@ function embarcarTodos(sala) {
 const ocupados = sala => (sala.ferroviarios || []).some(n => n.vivo);
 
 // retrato: [id, x, y, ângulo, pitch, vivo, vida %, visual, arma na mão ('' guardada), carregando bolsa, correndo]
+// (quem ainda está dentro do vagão esperando para descer não aparece)
 function retrato(sala) {
-  return (sala.ferroviarios || []).map(n => [n.id, Math.round(n.x), Math.round(n.y), +n.ang.toFixed(2), +n.pitch.toFixed(2), n.vivo ? 1 : 0, Math.max(0, Math.round(n.hp / FV.hp * 100)), n.look, n.alvo ? n.arma : '', n.entregas.length ? 1 : 0, n.correndo ? 1 : 0]);
+  return (sala.ferroviarios || []).filter(n => n.fase !== 'desce').map(n => [n.id, Math.round(n.x), Math.round(n.y), +n.ang.toFixed(2), +n.pitch.toFixed(2), n.vivo ? 1 : 0, Math.max(0, Math.round(n.hp / FV.hp * 100)), n.look, n.alvo ? n.arma : '', n.entregas.length ? 1 : 0, n.correndo ? 1 : 0]);
 }
 
 module.exports = { descer, atualizar, dano, balaAcerta, explosao, embarcarTodos, ocupados, retrato, porta };

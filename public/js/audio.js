@@ -50,7 +50,7 @@ function iniciar() {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     montarSaida();
     ruidoBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = ruidoBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    atualizarVolumes(); carregarPassos(); carregarUi(); carregarTiros();
+    atualizarVolumes(); carregarPassos(); carregarUi(); carregarTiros(); carregarTrem();
   } catch (e) { ac = null; }
 }
 addEventListener('pointerdown', iniciar); addEventListener('keydown', iniciar);
@@ -121,6 +121,44 @@ function tocarAmostra(buf, vol, saida, taxa = 1) {
   if (!Number.isFinite(vol) || !Number.isFinite(taxa)) return;
   const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = taxa;
   const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(saida); s.start();
+}
+// ---------------- trem gravado: buzina AirChime K5LA (CC0) e motor diesel (CC BY 4.0, Work With Sounds) ----------------
+const TREM = {};
+let tremSom = null;
+function carregarTrem() {
+  for (const n of ['buzina', 'motor']) fetch(`sons/trem/${n}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(buf => { TREM[n] = buf; }).catch(() => {});
+}
+// buzina de locomotiva se ouve longe: panner próprio com alcance grande (o padrão some em ~60 m)
+function buzinaTrem(pos, vol) {
+  const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 35; p.rolloffFactor = 1; p.maxDistance = 600;
+  if (pos) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2]; }
+  p.connect(cats.carro || mestre);
+  tocarAmostra(TREM.buzina, 0.9 * vol, pos ? p : (cats.carro || mestre));
+}
+// motor do trem em loop, preso na locomotiva: parado fica grave e baixo (marcha lenta), andando puxa mais alto.
+// Sem o arquivo (não carregou), cai no motor sintetizado de antes.
+AU.trem = function (ligado, x, y, v) {
+  if (!ac) return;
+  if (!TREM.motor) { if (ligado) AU.motor('trem', true, x, y, 300 + v, Math.min(1, v / 300), false); return; }
+  if (!ligado) { pararTrem(); return; }
+  if (!tremSom) {
+    const s = ac.createBufferSource(); s.buffer = TREM.motor; s.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
+    const g = ac.createGain(); g.gain.value = 0;
+    const pan = ac.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 10; pan.rolloffFactor = 1.1; pan.maxDistance = 400;
+    s.connect(f); f.connect(g); g.connect(pan); pan.connect(cats.carro); s.start(0, Math.random() * TREM.motor.duration);
+    tremSom = { s, g, pan };
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(v)) return;
+  const t = ac.currentTime, k = Math.min(1, Math.max(0, v) / 430);
+  tremSom.s.playbackRate.setTargetAtTime(0.6 + k * 0.55, t, 0.4);
+  tremSom.g.gain.setTargetAtTime(0.22 + k * 0.5, t, 0.4);
+  tremSom.pan.positionX.value = x * S.ESC; tremSom.pan.positionY.value = 2.5; tremSom.pan.positionZ.value = y * S.ESC;
+  tremSom.visto = performance.now();
+};
+function pararTrem() {
+  if (!tremSom) return; const m = tremSom; tremSom = null;
+  m.g.gain.setTargetAtTime(0, ac.currentTime, 0.5); setTimeout(() => { try { m.s.stop(); } catch (e) { } }, 3000);
 }
 // ---------------- tiros gravados (Free Firearm Sound Library, CC0) ----------------
 const TIROS = {}, TIRO_ALT = { pistola: ['pistola', 'pistola_b'], rifle: ['rifle', 'rifle_b'], dourada: ['dourada', 'rifle_b'] };
@@ -220,7 +258,7 @@ function tocar(nome, vol, pos, extra) {
     case 'alerta': for (let i = 0; i < 3; i++) tom(i % 2 ? 520 : 780, 0.14, V * 0.8, s('interface'), 'square', 0, i * 0.16); break;
     case 'evento': tom(440, 0.15, V * 0.7, s('interface'), 'triangle'); tom(660, 0.25, V * 0.7, s('interface'), 'triangle', 0, 0.12); break;
     case 'batida': { const o = s('carro'); ruido(260, 0.5, V * 1.8, o); tom(70, 0.3, V, o, 'square', 40); ruido(3000, 0.3, V * 0.5, o, 'highpass'); break; }
-    case 'apito': { const o = s('carro'); for (const [f0, at] of [[311, 0], [370, 0], [466, 0], [311, 1.1], [370, 1.1], [466, 1.1]]) tom(f0, 0.85, V * 0.45, o, 'sawtooth', f0 * 0.97, at); break; } // buzina de locomotiva (acorde, duas vezes)
+    case 'apito': { if (TREM.buzina) { buzinaTrem(pos, vol); break; } const o = s('carro'); for (const [f0, at] of [[311, 0], [370, 0], [466, 0], [311, 1.1], [370, 1.1], [466, 1.1]]) tom(f0, 0.85, V * 0.45, o, 'sawtooth', f0 * 0.97, at); break; } // buzina de locomotiva (acorde, duas vezes)
     case 'buzina': { const o = s('carro'); tom(410, 0.45, V * 0.7, o, 'square'); tom(520, 0.45, V * 0.5, o, 'square'); break; }
     case 'porta': { const o = s('carro'); ruido(900, 0.08, V * 0.6, o); depois(90, () => { ruido(400, 0.14, V * 0.8, saidaEm('carro', pos)); tom(120, 0.08, V * 0.5, saidaEm('carro', pos), 'sine'); }); break; }
     case 'alertaGas': for (let i = 0; i < 3; i++) tom(1100, 0.09, V * 0.55, s('interface'), 'square', 0, i * 0.18); break;
@@ -298,7 +336,7 @@ AU.motor = function (id, ligado, x, y, vel, acel, meu) {
   else { m.pan.positionX.value = x * S.ESC; m.pan.positionY.value = 0.6; m.pan.positionZ.value = y * S.ESC; }
   m.visto = performance.now();
 };
-AU.limparMotores = function () { const agora = performance.now(); for (const [id, m] of motores) if (agora - m.visto > 1500) { m.g.gain.value = 0; try { m.o.stop(); m.o2.stop(); } catch (e) { } motores.delete(id); } };
+AU.limparMotores = function () { const agora = performance.now(); if (tremSom && agora - tremSom.visto > 1500) pararTrem(); for (const [id, m] of motores) if (agora - m.visto > 1500) { m.g.gain.value = 0; try { m.o.stop(); m.o2.stop(); } catch (e) { } motores.delete(id); } };
 // ---------------- ambiente ----------------
 AU.ambiente = function (ligado, noite, perto) {
   if (!ac) return;

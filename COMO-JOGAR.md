@@ -137,6 +137,7 @@ O contador de FPS fica no canto da tela. Se estiver baixo, aperte **P** (alta, m
 - Colete 3D (Armor Metal) e corpos SWAT/Soldado: Quaternius (CC0).
 - Carros, prédios, postes e placas: Kenney (CC0). Sons de passos: Kenney Impact Sounds (CC0). Sons de interface: Kenney Interface Sounds (CC0).
 - Sons de tiro: Free Firearm Sound Library (Ben Jaszczak et al.), CC0 — OGG curtos em `public/sons/tiros/`.
+- Sons do trem (`public/sons/trem/`): buzina AirChime K5LA por HarveyHenkelmann (CC0, Wikimedia Commons); motor de locomotiva diesel por Work With Sounds / Technical Museum of Slovenia (CC BY 4.0, Wikimedia Commons).
 - Texturas de foto (tijolo, reboco, telha, asfalto, grama, terra/folhas, concreto, calçada, metal, telha metálica, casca) e props (bancos, barris, carros cobertos, hidrantes, arbustos, caixas, galões, caixa médica, bancos modulares): Poly Haven (CC0).
 - Carro esportivo: "Car Concept" (Khronos glTF Sample Assets), CC BY 4.0, © 2024 Darmstadt Graphics Group GmbH; modelo e texturas de Eric Chadwick, a partir de um modelo de domínio público de Unity Fan.
 - Lista de fontes grátis: `docs/ASSETS-GRATIS.md`. O resto é feito por código: armas, itens, casas, mapa, árvores e alguns sons sintéticos.

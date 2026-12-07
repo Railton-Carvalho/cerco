@@ -64,6 +64,11 @@ fisicaPronta.then(R => {
 
   // ---- ferroviário revida ----
   const [nA, nB] = sala.ferroviarios;
+  // descem com calma: ninguém aparece logo que o trem para; o 1º sai depois de FERROVIARIO.desce s e o 2º um pouco depois
+  ok(FERRO.retrato(sala).length === 0, 'logo que o trem para, os ferroviários ainda estão dentro do vagão');
+  const FV = S.FERROVIARIO, apareceu = [-1, -1];
+  for (let i = 0; i < 30 * 20 && apareceu[1] < 0; i++) { passo(); [nA, nB].forEach((n, k) => { if (apareceu[k] < 0 && n.fase !== 'desce') apareceu[k] = (i + 1) / 30; }); }
+  ok(Math.abs(apareceu[0] - FV.desce) < 0.2 && Math.abs(apareceu[1] - FV.desce - FV.intervalo) < 0.2, `descem um de cada vez, sem pressa (${apareceu[0].toFixed(1)} s e ${apareceu[1].toFixed(1)} s depois de parar)`);
   for (let i = 0; i < 30; i++) passo(); // começam a andar
   outro.x = nA.x + 400; outro.y = nA.y - 140; outro.vivo = true; outro.hp = 200; outro.estado = ''; outro.eq = { colete: null, capacete: null, mochila: null };
   FERRO.dano(sala, nA, 10, outro.id, 'pistola', false);
@@ -104,6 +109,7 @@ fisicaPronta.then(R => {
   while (sala.trem) passo();
   sala.evento('trem');
   while (sala.trem.fase !== 1) passo();
+  while (sala.ferroviarios.every(n => n.fase === 'desce')) passo(); // espera o 1º sair do vagão
   const snap = []; for (const p of [vit, outro]) { p.vivo = true; p.ws = { send: t => snap.push(t) }; }
   sala.nTickSnap = 0; sala.enviarSnapshot();
   ok(snap.some(t => t.includes('"Tr":[')) && snap.some(t => t.includes('"Np":[[')), 'o retrato enviado para a tela tem o trem e os ferroviários');
