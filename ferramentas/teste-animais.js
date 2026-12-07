@@ -61,7 +61,9 @@ for (let i = 0; i < 90; i++) { sala.t += DT; ANIM.atualizar(sala); }
 ok(jog.hp === 100, 'porco passeando ao lado do jogador não ataca');
 sala.balas.push(bala(porco, 20, jog.id)); sala.atualizarBalas();
 ok(porco.alvo === jog.id && porco.hp < porco.max, 'tiro no porco deixa ele com raiva do atirador');
-ok(outroP.alvo === 0, 'os outros porcos não entram na briga');
+const bando = sala.animais.filter(a => a.tipo === 'porco' && a !== porco);
+ok(bando.length > 0 && bando.every(a => a.alvo === jog.id), 'o bando todo entra na briga contra o mesmo jogador');
+for (const a of bando) { a.alvo = 0; a.raiva = 0; a.tem = false; } // o resto dos testes é só com este porco
 const hp0 = jog.hp; jog.x = porco.x + 90;
 for (let i = 0; i < 30 * 4; i++) { sala.t += DT; jog.x = Math.min(jog.x, porco.x + 90); ANIM.atualizar(sala); }
 ok(jog.hp < hp0, `o porco chega e morde o jogador (vida ${Math.round(hp0)} -> ${Math.round(jog.hp)})`);
@@ -71,6 +73,27 @@ ok(sala.fxs.some(f => f.k === 'porcoMorde'), 'a mordida avisa os clientes (som e
 porco.alvo = jog.id; porco.raiva = sala.t + 1; jog.x = 100; jog.y = 100;
 for (let i = 0; i < 30 * 5; i++) { sala.t += DT; ANIM.atualizar(sala); }
 ok(porco.alvo === 0 && S.animalPisa('porco', porco.x, porco.y), 'sem alvo a raiva passa e o porco continua no lago/ilha');
+
+// perseguição pelo mapa: o porco sai do lago atrás do jogador e depois volta para casa
+{
+  const lagoX = S.ILHA.cx * T, lagoY = S.ILHA.cy * T;
+  porco.x = lagoX; porco.y = lagoY; porco.tem = false; porco.espera = 0; porco.hp = porco.max;
+  jog.x = lagoX; jog.y = lagoY + 1100; jog.hp = 100; jog.estado = ''; jog.vivo = true; // bem fora do lago
+  porco.alvo = jog.id; porco.raiva = sala.t + S.ANIMAIS.porco.raiva;
+  let saiu = false;
+  for (let i = 0; i < 30 * 20; i++) { sala.t += DT; jog.hp = 100; porco.raiva = Math.max(porco.raiva, sala.t + 5); ANIM.atualizar(sala); if (!S.animalPisa('porco', porco.x, porco.y)) saiu = true; }
+  ok(saiu, `o porco persegue o jogador para fora do lago (chegou a ${Math.round(Math.hypot(porco.x - lagoX, porco.y - lagoY) / T)} quadrados da ilha)`);
+  porco.alvo = 0; porco.raiva = 0; porco.tem = false; jog.x = 100; jog.y = 100;
+  for (let i = 0; i < 30 * 60; i++) { sala.t += DT; ANIM.atualizar(sala); }
+  ok(S.animalPisa('porco', porco.x, porco.y), 'sem alvo o porco volta para o lago/ilha');
+}
+const P = S.ANIMAIS.porco; ok(P.hp >= 250 && P.corre >= 320 && P.bando > 0, `porco mais forte e rápido (vida ${P.hp}, corre ${P.corre}, bando ${P.bando})`);
+// os porcos também passeiam pela beira da ilha (areia)
+{
+  const areia = S.ILHA.terra - 0.18; let beira = false;
+  for (let i = 0; i < 400 && !beira; i++) { const p = ANIM.pontoNaIlha(1); if (S.ilhaForma(p.x / T, p.y / T) > areia) beira = true; }
+  ok(beira, 'o sorteio de pontos do porco alcança a beira da ilha');
+}
 
 // jogador no chão (derrubado) não é mordido de novo
 jog.x = porco.x + 40; jog.y = porco.y; jog.hp = 50; jog.estado = 'caido'; porco.alvo = jog.id; porco.raiva = sala.t + 10;
@@ -88,6 +111,7 @@ jog.estado = ''; jog.hp = 100; jog.vivo = true;
 
 // ---- porco morto: prêmio maior ----
 porco.hp = 5; porco.alvo = 0; const s1 = sala.sacos.length;
+for (const o of sala.animais) if (o !== porco) { o.x += 4000; o.alvo = 0; } // ninguém na frente da bala (a bala acerta o primeiro bicho que encontra)
 sala.balas.push(bala(porco, 40, jog.id)); sala.atualizarBalas();
 const sp = sala.sacos[sala.sacos.length - 1];
 ok(!porco.vivo && sala.sacos.length === s1 + 1 && sp.v >= 60 && sp.v <= 100, `porco morto solta mais dinheiro que o caranguejo ($${sp.v})`);

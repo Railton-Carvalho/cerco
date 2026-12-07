@@ -956,7 +956,7 @@ S.ilhaForma = (x, y) => Math.hypot((x - S.ILHA.cx) / S.ILHA.rx, (y - S.ILHA.cy) 
 // vel/corre/fuga em px/s (jogador: anda 200, corre 310); raio e alt em px (1 px = 3 cm); premio = dinheiro que cai ao morrer
 S.ANIMAIS = {
   caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 6, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
-  porco: { nome: 'Porco selvagem', icone: '🐗', n: 3, hp: 140, raio: 20, alt: 34, vel: 48, corre: 255, dano: 16, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 10 },
+  porco: { nome: 'Porco selvagem', icone: '🐗', n: 4, hp: 260, raio: 20, alt: 34, vel: 70, corre: 330, dano: 16, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 45, bando: 1400 },
 };
 S.ANIMAL_TIPOS = ['caranguejo', 'porco'];
 // onde o animal pode pisar: caranguejo só na terra da ilha; porco também nada pelo lago e anda na praia
@@ -1135,7 +1135,7 @@ S.BOT_NIVEIS = {
   dificil: { nome: 'Difícil',       reage: 0.25, mira: 0.035, pitch: 0.025, alcance: 850, gatilho: 1,   desvia: 1,   agacha: 0.35, kits: 3 },
   pro:     { nome: 'Muito difícil', reage: 0.15, mira: 0.02,  pitch: 0.015, alcance: 1000, gatilho: 1,  desvia: 1,   agacha: 0.45, kits: 4 },
 };
-S.PULO = { v: 245, g: 780, queda: 450 };
+S.PULO = { v: 245, g: 780, queda: 520, danoQueda: 0.15 }; // queda: velocidade de pouso a partir da qual dói; danoQueda: vida perdida por cada ponto acima disso
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;
 S.alturaCorpo = agach => agach ? 42 : 60;
 // p: {x,y,z,vx,vy,vz,chao,est(stamina),agach,team,mult}; inp: {mx,my,corre,agacha,pula,ads}
