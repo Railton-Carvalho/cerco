@@ -33,7 +33,7 @@ M3.carregarPersonagens = function () {
     eq('plateCarrier', 'plate_carrier.glb'),
     eq('armourVest', 'armour_vest.glb'),
     // peças modeladas no Blender (blender/equip.py); o ?v= força o navegador a baixar a versão nova
-    ...['masculino', 'feminino'].map(k => loader.loadAsync(DIR_EQ + 'equip_' + k + '.glb?v=3').then(g => { base['equip_' + k] = g.scene; }).catch(e => console.warn('peças do Blender não carregaram', e))),
+    ...['masculino', 'feminino'].map(k => loader.loadAsync(DIR_EQ + 'equip_' + k + '.glb?v=4').then(g => { base['equip_' + k] = g.scene; }).catch(e => console.warn('peças do Blender não carregaram', e))),
     ...['Hair_SimpleParted', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns', 'Hair_Beard'].map(cabelo),
     loader.loadAsync(DIR + 'animacoes.glb').then(g => { clips = {}; for (const c of g.animations) clips[c.name] = c; }),
   ]).then(() => { pronto = true; M3.real = true; }).catch(e => { console.warn('Bonecos realistas não carregaram, usando os simples.', e); });
@@ -839,7 +839,7 @@ M3.criarBoneco = function (id, team, cls, look) {
     raiz, giro, modelo, mixer, acts, esq, hit, med, holder, maoGrupo: holder.children[0], item: null, itemK: '',
     queda: 0, ultTiro: -9, team, cls, real: true, armaSkin: v && v.armaSkin, passo: 0, fase: 0, x: 0, z: 0, vx: 0, vz: 0, giroV: 0, lean: 0,
     up: 0, lookKey: JSON.stringify(v), mortoAnim: false, noChaoAnt: true, squash: 0, landPeso: 0,
-    spine02: bone('spine_02'), spine03: bone('spine_03'), neck: bone('neck_01'), head: bone('Head'),
+    spine01: bone('spine_01'), spine02: bone('spine_02'), spine03: bone('spine_03'), neck: bone('neck_01'), head: bone('Head'),
     clavR: bone('clavicle_r'), clavL: bone('clavicle_l'),
     upperR: bone('upperarm_r'), upperL: bone('upperarm_l'),
     thighL: bone('thigh_l'), thighR: bone('thigh_r'), handR: bone('hand_r'),
@@ -873,7 +873,9 @@ function avancarTroca(b, dt) {
   const tr = b.troca; if (!tr) { b.trocaFase = 0; return; }
   tr.t += dt;
   if (!tr.trocou && tr.t >= TROCA_DUR / 2) { trocarItemAgora(b, tr.para); tr.trocou = true; }
-  else if (tr.trocou && tr.para !== b.itemK && tr.t >= TROCA_DUR / 2) { tr.t = 0; tr.trocou = false; } // trocou de ideia no meio: baixa de novo
+  // trocou de ideia enquanto a arma nova subia: baixa de novo a partir da altura em que ela está
+  // (antes voltava o tempo para 0 e a arma "pulava" para cima antes de descer)
+  else if (tr.trocou && tr.para !== b.itemK && tr.t >= TROCA_DUR / 2) { tr.t = Math.max(0, TROCA_DUR - tr.t); tr.trocou = false; }
   b.trocaFase = Math.sin(Math.PI * Math.min(1, tr.t / TROCA_DUR));
   if (tr.t >= TROCA_DUR) { b.troca = null; b.trocaFase = 0; }
 }
@@ -938,8 +940,8 @@ function pesosLocMira(vel, fw, st, correndo, temStrafe) {
     if (st > 0) out.strafeL = wSide; else out.strafeR = wSide;
     if (fw < -0.5) out.walkBack = wFwd;
     else if (fw > 0.5) { out.jog = wFwd * 0.55; out.walk = wFwd * 0.45; }
-  } else if (fw < -0.55) {
-    if (temStrafe) out.walkBack = 1; else out.walk = 1;
+  } else if (fw < -0.55 && temStrafe) {
+    out.walkBack = 1;
   } else {
     return pesosLoc(vel, false);
   }
@@ -1060,6 +1062,15 @@ function apontarCano(b, piv) {
   piv.quaternion.premultiply(_qL);
   return k;
 }
+const BRACO_TROCA = 0.8; // quanto o braço direito desce na troca de arma (o esquerdo desce metade)
+// pernas viradas para onde o boneco anda (b.giroV): o tronco gira de volta para a mira, dividido pela coluna
+function torcerTronco(b) {
+  const g = b.giroV || 0; if (Math.abs(g) < 0.005) return;
+  const ossos = b.spine01 ? [[b.spine01, 0.3], [b.spine02, 0.3], [b.spine03, 0.25], [b.neck, 0.15]]
+    : b.spine03 ? [[b.spine02, 0.45], [b.spine03, 0.35], [b.neck, 0.2]] : [[b.spine02, 0.75], [b.neck, 0.25]];
+  let resto = 0;
+  for (const [o, f] of ossos) { if (o && o.parent) girarOsso(b, o, 'y', g * (f + resto)), resto = 0; else resto += f; }
+}
 function aplicarKickOssos(b) {
   const kz = b.kickZ || 0, ky = b.kickY || 0, kx = b.kickX || 0;
   const { sx, sy } = miraShake(b);
@@ -1071,6 +1082,7 @@ function aplicarKickOssos(b) {
       girarOsso(b, b.upperR, 'y', kx * 0.08 + sx * 0.25);
       girarOsso(b, b.spine02, 'p', kz * 0.12);
     }
+    if ((b.trocaFase || 0) > 0.01) { girarOsso(b, b.upperR, 'p', -b.trocaFase * BRACO_TROCA); girarOsso(b, b.upperL, 'p', -b.trocaFase * BRACO_TROCA * 0.5); }
     aplicarPivArma(b);
     return;
   }
@@ -1088,9 +1100,29 @@ function aplicarKickOssos(b) {
     addPitchQuat(b.spine02, -kz * 0.2);
     addPitchQuat(b.spine03, -kz * 0.28);
   }
+  // troca de arma: o braço desce junto com a arma (antes só a arma girava na mão parada)
+  const tf = b.trocaFase || 0;
+  if (tf > 0.01) { girarOsso(b, b.upperR, 'p', -tf * BRACO_TROCA); girarOsso(b, b.upperL, 'p', -tf * BRACO_TROCA * 0.5); }
   aplicarPivArma(b);
 }
+// Os ajustes daqui (mira, coice, troca, giro do tronco) são somados por cima do que o mixer escreveu nos ossos.
+// O mixer do three.js só reescreve um osso quando o resultado dele muda: com a pose de mira parada (ou osso sem
+// trilha, nos táticos) o osso fica com o nosso ajuste do quadro passado e o próximo soma em cima, até o tronco
+// girar sem parar. Então: se o osso ainda está igual ao que deixamos, volta para a última saída do mixer.
+function ossosProc(b) {
+  return b._ossosProc || (b._ossosProc = [b.spine01, b.spine02, b.spine03, b.neck, b.head, b.upperR, b.upperL, b.clavR, b.clavL, b.handR, b.thighL, b.thighR]
+    .filter((o, i, a) => o && a.indexOf(o) === i));
+}
+function voltarSaidaMixer(b) {
+  for (const o of ossosProc(b)) {
+    const u = o.userData;
+    if (u.qFim && o.quaternion.equals(u.qFim)) o.quaternion.copy(u.qMix);
+    else (u.qMix || (u.qMix = new T3.Quaternion())).copy(o.quaternion);
+  }
+}
+function guardarAjusteOssos(b) { for (const o of ossosProc(b)) (o.userData.qFim || (o.userData.qFim = new T3.Quaternion())).copy(o.quaternion); }
 function posMixerProcedural(b, pitch, mirando) {
+  voltarSaidaMixer(b);
   // clips aimU/aimD já inclinaram o tronco; residual leve + kick. Nunca mexer hand/clav com Euler.
   const pAlvo = mirando ? Math.max(-1.05, Math.min(1.15, pitch || 0)) : 0;
   const gap = Math.abs(pAlvo - (b.aimSpine || 0));
@@ -1101,18 +1133,16 @@ function posMixerProcedural(b, pitch, mirando) {
   if (b.tatico) {
     // táticos não têm clip de mirar para cima/baixo: a inclinação vem toda daqui, em eixo do mundo
     // (soma ~0,75 do ângulo entre coluna, pescoço e cabeça; braços acompanham)
-    // osso sem trilha na animação: o mixer não o reescreve, então o giro somaria a cada quadro (parte do corpo
-    // rodando sem parar). Se ele está igual ao que deixamos no quadro passado, volta para a pose de descanso.
-    const ossos = [b.spine02, b.spine03, b.neck, b.head, b.upperR, b.upperL];
-    for (const o of ossos) { if (!o) continue; const u = o.userData; if (!u.q0) u.q0 = o.quaternion.clone(); else if (u.qFim && o.quaternion.equals(u.qFim)) o.quaternion.copy(u.q0); }
+    // (osso sem trilha na animação: voltarSaidaMixer, lá em cima, impede o giro de somar a cada quadro)
     b.raiz.updateMatrixWorld(true);
     const lim = Math.max(-0.95, Math.min(0.95, sp));
     girarOsso(b, b.spine02, 'p', lim * 0.3);
     if (b.spine03 && b.spine03 !== b.spine02) girarOsso(b, b.spine03, 'p', lim * 0.2);
     girarOsso(b, b.neck, 'p', lim * 0.12);
     girarOsso(b, b.head, 'p', lim * 0.1);
+    torcerTronco(b);
     aplicarKickOssos(b);
-    for (const o of ossos) if (o) (o.userData.qFim || (o.userData.qFim = new T3.Quaternion())).copy(o.quaternion);
+    guardarAjusteOssos(b);
     b._pitchBone = sp;
     return;
   }
@@ -1126,13 +1156,10 @@ function posMixerProcedural(b, pitch, mirando) {
   // braço: só residual leve no upper (sem hand/clav de pitch)
   addPitchQuat(b.upperR, -sp * 0.2 * res);
   addPitchQuat(b.upperL, -sp * 0.08 * res);
+  torcerTronco(b);
   aplicarKickOssos(b);
+  guardarAjusteOssos(b);
   b._pitchBone = sp;
-  if (mirando && b._strafeAmt) {
-    const s = Math.max(-0.7, Math.min(0.7, b._strafeAmt));
-    if (b.thighL) { _qMira.setFromAxisAngle(_eulZ, s * 0.12); b.thighL.quaternion.multiply(_qMira); }
-    if (b.thighR) { _qMira.setFromAxisAngle(_eulZ, s * 0.12); b.thighR.quaternion.multiply(_qMira); }
-  }
 }
 /** Alinha yaw do corpo + pitchSm à mira real (sem delta em osso — evita mesh derretido). */
 M3.alinharMira = function (b, ang, pitch, forcar) {
@@ -1196,6 +1223,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   const localAtira = ehEu && !!(window.G3 && G3.atirando) && comArma0;
   // combate: ADS / atirando / tiro recente → tronco 100% na mira (não no strafe)
   const mirandoJa = comArma0 && (ads || localAtira || agora - b.ultTiro < 1.35);
+  if (b.mirandoJa && !mirandoJa) b.fimMira = agora; // acabou de parar de atirar: o corpo volta para o passo sem chicotear
   b.mirandoJa = mirandoJa; // o jogo3d só prende o seu boneco na mira quando está em combate
   const pitchTaxa = mirandoJa ? (ehEu ? 48 : 32) : (ehEu ? 28 : 16);
   b.pitchSm = lerp(b.pitchSm, p.pitch || 0, Math.min(1, dt * pitchTaxa));
@@ -1214,16 +1242,24 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
       else taxa = mirandoJa ? (gap > 0.12 ? 36 : 24) : 16;
     } else if (!sentado && !caidoE && p.vivo && vel > 0.55) {
       alvoCorpo = angVel;
-      taxa = 30; // vira para o lado do movimento sem atraso visível
+      taxa = agora - (b.fimMira || -9) < 0.5 ? 9 : 30; // vira para o lado do movimento sem atraso visível
     }
     b.angCorpo += wrapPi(alvoCorpo - b.angCorpo) * Math.min(1, dt * taxa);
   }
   const fw = b.vx * Math.cos(b.angCorpo) + b.vz * Math.sin(b.angCorpo), st = -b.vx * Math.sin(b.angCorpo) + b.vz * Math.cos(b.angCorpo);
-  // twist mínimo nas pernas: animações são só pra frente — giro grande = pés patinando
-  const giroMax = mirandoJa ? 0.12 : 0.08;
-  let giro = vel > 0.7 ? Math.atan2(st, Math.max(0.2, Math.abs(fw))) * (mirandoJa ? 0.2 : 0.15) : 0;
-  giro = Math.max(-giroMax, Math.min(giroMax, giro));
-  b.giroV = lerp(b.giroV, giro, Math.min(1, dt * 10));
+  // pernas: não há clip de andar de lado, então as pernas viram para onde o boneco anda (de ré, as costas
+  // apontam para o movimento) e o tronco gira de volta para a mira (torcerTronco). Antes o corpo todo ficava
+  // de frente para a mira e ele "deslizava" de lado com as pernas correndo para a frente.
+  // A direção das pernas é suavizada no mundo: quando o tronco vira rápido para a mira, as pernas não chicoteiam junto.
+  const pernasLivres = !sentado && !naAgua && !!p.vivo && !caidoE && !escoltadoE && !escoltandoE && !presoE && noChao;
+  let giro = 0;
+  if (pernasLivres && vel > 0.7) giro = fw < -0.45 ? -Math.atan2(st, -fw) : Math.atan2(st, Math.max(0.2, fw));
+  const GIRO_MAX = 1.1;
+  giro = Math.max(-GIRO_MAX, Math.min(GIRO_MAX, giro));
+  if (b.angPernas == null) b.angPernas = b.angCorpo + (b.giroV || 0);
+  b.angPernas += wrapPi(b.angCorpo + giro - b.angPernas) * Math.min(1, dt * 14);
+  b.giroV = Math.max(-GIRO_MAX, Math.min(GIRO_MAX, wrapPi(b.angPernas - b.angCorpo)));
+  b.angPernas = b.angCorpo + b.giroV;
   b.raiz.rotation.y = Math.PI / 2 - b.angCorpo; b.giro.rotation.y = -b.giroV;
   const leanAlvo = (!sentado && !naAgua && noChao && p.vivo && !caidoE) ? Math.max(-0.08, Math.min(0.08, -st * 0.01)) : 0;
   b.giroVPrev = b.giroV; b.lean = lerp(b.lean || 0, leanAlvo, Math.min(1, dt * 7));
@@ -1244,7 +1280,6 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   b._squashY = (1 - sq) * 0.06;
   // locomoção contínua (com hysteresis + lock no sprint quando Shift)
   let locPesos = null, modoEsp = null;
-  b._strafeAmt = 0;
   if (!p.vivo || caidoE || escoltadoE) { locPesos = null; b.locW = null; }
   else if (presoE && !escoltadoE && !sentado) { locPesos = suavizarLoc(b, { cIdle: 1 }, dt); modoEsp = 'cIdle'; }
   else if (sentado) { locPesos = suavizarLoc(b, motorista ? { drive: 1 } : { sit: 1 }, dt); modoEsp = motorista ? 'drive' : 'sit'; }
@@ -1261,19 +1296,19 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   } else if (agach) {
     locPesos = suavizarLoc(b, vel > 0.5 ? { cWalk: 1 } : { cIdle: 1 }, dt);
     modoEsp = vel > 0.5 ? 'cWalk' : 'cIdle';
-  } else if (mirandoJa && !correndo) {
+  } else if (mirandoJa) {
+    // atirando correndo também cai aqui: as pernas seguem o movimento e a parte de cima continua mirando
     const temStrafe = !!(b.acts.strafeL || b.acts.strafeR);
-    locPesos = suavizarLoc(b, pesosLocMira(vel, fw, st, false, temStrafe), dt);
+    locPesos = suavizarLoc(b, pesosLocMira(vel, fw, st, !!correndo, temStrafe), dt);
     modoEsp = locPesos.strafeL > 0.4 ? 'strafeL' : locPesos.strafeR > 0.4 ? 'strafeR' : locPesos.walkBack > 0.4 ? 'walkBack' : locPesos.jog > 0.4 ? 'jog' : locPesos.walk > 0.4 ? 'walk' : 'idle';
-    // Mixamo sem clip lateral: marca strafe p/ offset pós-mixer nas coxas
-    b._strafeAmt = (!temStrafe && vel > 0.45) ? Math.max(-1, Math.min(1, st / Math.max(1.2, vel))) : 0;
   } else {
     locPesos = suavizarLoc(b, pesosLoc(vel, !!correndo), dt);
     modoEsp = locPesos.sprint > 0.5 ? 'sprint' : locPesos.jog > 0.5 ? 'jog' : locPesos.walk > 0.5 ? 'walk' : 'idle';
   }
   // ré: inverte o ciclo do walk quando não há clip de walkBack
   const tras = (fw < -0.45 && vel > 0.4 && !(locPesos && locPesos.walkBack > 0.3)) ? -1 : 1;
-  const sprintando = !!(correndo || (locPesos && locPesos.sprint > 0.6));
+  // atirando: a arma continua na mira mesmo correndo (antes baixava e ele atirava com a arma balançando)
+  const sprintando = !mirandoJa && !!(correndo || (locPesos && locPesos.sprint > 0.6));
   // parte de cima
   let up = 0; const alvos = {}; b._poseMira = false;
   // movimento livre: correndo sem mirar/atirar, braços balançam com a arma baixa (nada de correr apontando)
