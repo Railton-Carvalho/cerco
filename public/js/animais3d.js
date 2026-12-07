@@ -1,7 +1,7 @@
 'use strict';
 // CERCO 3D: animais da ilha dos caranguejos (caranguejo e porco selvagem).
 // Modelos feitos de formas simples (sem arquivo externo). Frente do bicho = +x; tudo em metros.
-// O servidor manda a lista S.An = [id, tipo, x, y, ângulo, vida%, correndo] a 20 Hz; aqui a posição é suavizada.
+// O servidor manda a lista S.An = [id, tipo, x, y, ângulo, vida%, correndo, humor] a 20 Hz; aqui a posição é suavizada.
 (() => {
 const T3 = window.THREE, { geo, mat } = M3, ESC = S.ESC, px = v => v * ESC;
 const scene = W3.scene;
@@ -56,10 +56,11 @@ function criarPorco() {
   add(cabeca, esfera, pelo, 0.05, 0, 0, 0.26, 0.22, 0.21);
   const foc = add(cabeca, geo('pcFoc', () => new T3.CylinderGeometry(0.075, 0.1, 0.24, 10)), focinho, 0.3, -0.05, 0); foc.rotation.z = Math.PI / 2 + 0.12;
   add(cabeca, geo('pcNarina', () => new T3.CylinderGeometry(0.09, 0.09, 0.03, 10)), mat('pcNariz', { color: 0x5e4038, roughness: 0.7 }), 0.43, -0.065, 0).rotation.z = Math.PI / 2 + 0.12;
+  const olhos = [];
   for (const s of [-1, 1]) {
     add(cabeca, geo('pcPresa', () => new T3.ConeGeometry(0.022, 0.15, 6)), presa, 0.34, -0.13, s * 0.075).rotation.set(0, 0, 0.35);
     add(cabeca, geo('pcOrelha', () => new T3.ConeGeometry(0.07, 0.17, 6)), pelo, -0.02, 0.2, s * 0.13).rotation.set(s * 0.45, 0, -0.2);
-    add(cabeca, esfera, olhoM, 0.17, 0.07, s * 0.15, 0.025, 0.025, 0.025);
+    olhos.push(add(cabeca, esfera, olhoM, 0.17, 0.07, s * 0.15, 0.025, 0.025, 0.025));
   }
   add(corpo, geo('pcRabo', () => new T3.CylinderGeometry(0.012, 0.02, 0.22, 6)), peloEsc, -0.7, 0.72, 0).rotation.z = 0.9;
   // 4 pernas, articuladas no quadril/ombro (gira em z para balançar para frente e para trás)
@@ -70,7 +71,46 @@ function criarPorco() {
     add(p, geo('pcCasco', () => new T3.CylinderGeometry(0.045, 0.05, 0.07, 7)), peloEsc, 0, -0.39, 0);
     pernas.push(p);
   }
-  return { g, corpo, cabeca, pernas, alt: 1.15 };
+  return { g, corpo, cabeca, pernas, olhos, olhoM, alt: 1.15 };
+}
+
+// humor do porco em cima da cabeça: "!" amarelo = incomodado (afaste-se); símbolo de raiva vermelho = vai atacar
+const texHumor = {};
+function desenharHumor(k) {
+  if (texHumor[k]) return texHumor[k];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  if (k === 1) {
+    c.fillStyle = '#facc15'; c.strokeStyle = '#1a1a1a'; c.lineWidth = 8;
+    c.beginPath(); c.moveTo(64, 10); c.lineTo(120, 112); c.lineTo(8, 112); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#1a1a1a'; c.fillRect(57, 42, 14, 40); c.beginPath(); c.arc(64, 96, 8, 0, Math.PI * 2); c.fill();
+  } else {
+    // "veia saltando" de raiva: 4 arcos vermelhos com contorno escuro
+    for (const [cor, lw] of [['#2a0505', 26], ['#ef2b2b', 14]]) {
+      c.strokeStyle = cor; c.lineWidth = lw;
+      for (const [x, y] of [[40, 40], [88, 40], [40, 88], [88, 88]]) {
+        c.beginPath(); const sx = x < 64 ? -1 : 1, sy = y < 64 ? -1 : 1;
+        c.moveTo(x + sx * 24, y - sy * 2); c.quadraticCurveTo(x - sx * 2, y - sy * 2, x - sx * 2, y + sy * 24); c.stroke();
+      }
+    }
+  }
+  const t = new T3.CanvasTexture(cv); t.colorSpace = T3.SRGBColorSpace || t.colorSpace;
+  return (texHumor[k] = new T3.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+}
+const olhoRaiva = new T3.MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff1a0a, emissiveIntensity: 2.2, roughness: 0.3 });
+function mostrarHumor(a, humor, tempo) {
+  if (a.tp !== 1) return;
+  if (humor !== a.humor) {
+    a.humor = humor;
+    if (!a.marca && humor) { a.marca = new T3.Sprite(desenharHumor(humor)); a.marca.renderOrder = 6; a.g.add(a.marca); }
+    if (a.marca) { a.marca.visible = !!humor; if (humor) a.marca.material = desenharHumor(humor); }
+    for (const o of a.olhos) o.material = humor === 2 ? olhoRaiva : a.olhoM;
+  }
+  if (a.marca && humor) {
+    const pulso = humor === 2 ? 1 + Math.abs(Math.sin(tempo * 7)) * 0.25 : 1;
+    a.marca.scale.setScalar((humor === 2 ? 0.85 : 0.75) * pulso);
+    a.marca.position.set(0, a.alt + 0.75 +Math.sin(tempo * 4 + a.semente) * 0.05, 0);
+  }
 }
 
 // barrinha de vida que aparece quando o bicho apanhou (sempre de frente para a câmera)
@@ -118,7 +158,7 @@ function animar(a, dt, tempo, vel) {
 W3.atualizarAnimais = function (Sn, dt, tempo) {
   const lista = Sn.An || [], vistos = new Set();
   const k = Math.min(1, dt * 11);
-  for (const [id, tp, x, y, ang, pct, corre] of lista) {
+  for (const [id, tp, x, y, ang, pct, corre, humor] of lista) {
     vistos.add(id);
     let a = vivos.get(id);
     if (!a) { a = W3.criarAnimal(tp); a.fase = Math.random() * 6; a.semente = Math.random() * 10; a.lunge = 0; a.x = x; a.y = y; a.ang = ang; a.vel = 0; scene.add(a.g); vivos.set(id, a); }
@@ -132,10 +172,11 @@ W3.atualizarAnimais = function (Sn, dt, tempo) {
     a.g.rotation.y = -a.ang + (a.tp === 0 ? Math.PI / 2 : 0);               // caranguejo anda de lado: o corpo fica atravessado
     if (agua) a.g.position.y += Math.sin(tempo * 3 + a.semente) * 0.015;
     animar(a, dt, tempo, a.vel);
+    mostrarHumor(a, humor || 0, tempo);
     a.barra.visible = pct < 100; if (pct < 100) { a.barra.userData.cheio.scale.x = Math.max(0.02, pct / 100); a.barra.quaternion.copy(W3.camera.quaternion); a.barra.quaternion.premultiply(a.g.quaternion.clone().invert()); }
   }
   // sumiu do retrato = morreu: cai de lado (porco) ou de barriga para cima (caranguejo) e some
-  for (const [id, a] of vivos) if (!vistos.has(id)) { vivos.delete(id); a.barra.visible = false; mortos.push({ a, t0: tempo }); }
+  for (const [id, a] of vivos) if (!vistos.has(id)) { vivos.delete(id); a.barra.visible = false; if (a.marca) a.marca.visible = false; mortos.push({ a, t0: tempo }); }
   for (let i = mortos.length - 1; i >= 0; i--) {
     const { a, t0 } = mortos[i], t = tempo - t0, q = Math.min(1, t * 3.2);
     const ang = q * (a.tp === 1 ? Math.PI / 2 : Math.PI);

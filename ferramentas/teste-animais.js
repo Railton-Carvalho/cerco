@@ -57,7 +57,7 @@ ok(sala.animais.every(a => a.alvo === 0), 'ninguém ataca sem ser provocado');
   ok(praia === S.ANIMAIS.caranguejo.n, `os caranguejos ficam na areia da beira (${praia} de ${S.ANIMAIS.caranguejo.n})`);
 }
 const ret = ANIM.retrato(sala);
-ok(ret.length === sala.animais.length && ret.every(r => r.length === 7), 'o retrato leva todos os bichos vivos');
+ok(ret.length === sala.animais.length && ret.every(r => r.length === 8), 'o retrato leva todos os bichos vivos');
 
 // ---- tiro em caranguejo ----
 const bala = (a, dmg, dono) => ({ x: a.x, y: a.y, z: a.z0 + 6, vx: 300, vy: 0, vz: 0, dono, team: 0, dmg, arma: 'pistola', rest: 500, alc0: 500, carro: 0, vidro: -1, atraso: 0, nt: 0, lag: false, rh: 400 });
@@ -83,9 +83,27 @@ ok(cara.vivo && cara.hp === cara.max, 'o caranguejo renasce depois de um tempo')
 
 // ---- porco: só ataca quando atacado ----
 const porco = sala.animais.find(a => a.tipo === 'porco'), outroP = sala.animais.filter(a => a.tipo === 'porco')[1];
-jog.x = porco.x + 150; jog.y = porco.y; jog.hp = 100; jog.vivo = true; jog.estado = ''; jog.z = 0;
-for (let i = 0; i < 90; i++) { sala.t += DT; ANIM.atualizar(sala); }
-ok(jog.hp === 100, 'porco passeando ao lado do jogador não ataca');
+for (const a of sala.animais) { a.alvo = 0; a.raiva = 0; a.incomoda = 0; }
+// só este porco no teste de território (os outros saem de cena um pouco)
+const fora = sala.animais.filter(a => a.tipo === 'porco' && a !== porco); for (const a of fora) { a.vivo = false; a.volta = 1e9; }
+jog.x = porco.x + 400; jog.y = porco.y; jog.hp = 100; jog.vivo = true; jog.estado = ''; jog.z = 0;
+for (let i = 0; i < 90; i++) { sala.t += DT; ANIM.atualizar(sala); jog.x = porco.x + 400; jog.y = porco.y; }
+ok(jog.hp === 100 && porco.alvo === 0, 'porco não ataca quem passa longe dele');
+// território: chegou perto, ele encara e rosna (aviso); quem fica, apanha
+{
+  const P = S.ANIMAIS.porco; sala.fxs.length = 0;
+  for (let i = 0; i < 15; i++) { sala.t += DT; jog.x = porco.x + P.territorio * 0.7; jog.y = porco.y; ANIM.atualizar(sala); }
+  const humor = ANIM.retrato(sala).find(r => r[0] === porco.id)[7];
+  ok(porco.alvo === 0 && humor === 1 && sala.fxs.some(f => f.k === 'porcoRosna'), 'chegou perto do porco: ele rosna e fica incomodado (indicador amarelo)');
+  for (let i = 0; i < 30 * 3; i++) { sala.t += DT; jog.x = porco.x + P.territorio * 0.7; jog.y = porco.y; ANIM.atualizar(sala); }
+  ok(porco.alvo === jog.id && ANIM.retrato(sala).find(r => r[0] === porco.id)[7] === 2, `ficou ali: o porco ataca sozinho, sem levar tiro (indicador de raiva)`);
+  for (const a of sala.animais) { a.alvo = 0; a.raiva = 0; a.incomoda = 0; }
+  jog.x = porco.x + P.territorio * 0.7; for (let i = 0; i < 15; i++) { sala.t += DT; ANIM.atualizar(sala); }
+  jog.x = porco.x + 600; for (let i = 0; i < 30 * 5; i++) { sala.t += DT; jog.x = porco.x + 600; ANIM.atualizar(sala); }
+  ok(porco.alvo === 0 && porco.incomoda === 0, 'quem se afasta a tempo não é atacado e o porco se acalma');
+  jog.hp = 100;
+  for (const a of fora) { a.vivo = true; a.volta = 0; a.x = porco.x + 300; a.y = porco.y; }
+}
 sala.balas.push(bala(porco, 20, jog.id)); sala.atualizarBalas();
 ok(porco.alvo === jog.id && porco.hp < porco.max, 'tiro no porco deixa ele com raiva do atirador');
 const bando = sala.animais.filter(a => a.tipo === 'porco' && a !== porco);
