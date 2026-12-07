@@ -162,6 +162,8 @@ kbd{background:#0e131b;border:1px solid var(--borda);border-bottom-width:3px;bor
 .painel h3{margin:0 0 8px;font-size:16px}.painel h3 small{font-weight:400;color:var(--sub);font-size:12px;margin-left:8px}
 .grid{display:grid;grid-template-columns:repeat(6,64px);gap:6px}
 .grid .slot{cursor:grab}
+.slot img,.slotEq img{-webkit-user-drag:none;user-drag:none;user-select:none;-webkit-user-select:none}
+.slot,.slotEq{touch-action:none;user-select:none;-webkit-user-select:none}
 .grid .slot:hover{border-color:#64748b}
 .grid .slot.alvo{border-color:var(--verde)}
 .equip{display:flex;gap:8px;margin-top:12px;align-items:stretch}

@@ -27,4 +27,17 @@ sala.addBot(1); const bot = [...sala.jogadores.values()].pop(); bot.naPartida = 
 sala.matar(bot, mat, 'rifle', false);
 const bb = sala.bolsas[sala.bolsas.length - 1];
 ok(bb && bb.itens.some(x => x && x.id === 'rifle') && bb.itens.some(x => x && x.id === S.ARMAS.rifle.mun), 'bot morto larga o fuzil que tinha e a munição dele');
+// largar no chão (arrastar para fora do painel): item, metade da pilha e equipamento vestido
+mat.inv.fill(null); mat.inv[0] = S.novaArma('rifle', 1); mat.inv[2] = { id: 'pesada', q: 40 }; mat.sel = 0; mat.x = 5000; mat.y = 3000; mat.vivo = true;
+const n0 = sala.bolsas.length;
+sala.largar(mat, { i: 0 });
+ok(!mat.inv[0] && sala.bolsas.length === n0 + 1 && sala.bolsas[sala.bolsas.length - 1].itens.some(x => x && x.id === 'rifle'), 'largar a arma da mão cria a bolsa no chão');
+sala.largar(mat, { i: 2, q: 20 });
+ok(mat.inv[2] && mat.inv[2].q === 20, 'largar metade da pilha deixa a outra metade na mochila');
+mat.eq.colete = { d: 80, r: 2 };
+sala.largar(mat, { eq: 'colete' });
+const bc = sala.bolsas.find(o => o.itens.some(x => x && x.id === 'colete'));
+ok(!mat.eq.colete && bc && bc.itens.find(x => x && x.id === 'colete').r === 2, 'largar o colete vestido tira do corpo e deixa nível e desgaste no chão');
+sala.largar(mat, { eq: 'capacete' }); // não tem capacete: não pode inventar item
+ok(!sala.bolsas.some(o => o.itens.some(x => x && x.id === 'capacete')), 'largar equipamento que não está vestido não cria nada');
 process.exit(process.exitCode || 0);

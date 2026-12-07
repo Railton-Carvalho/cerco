@@ -963,9 +963,17 @@ class Sala {
   }
   largar(p, m) {
     if (!p.naPartida || !p.vivo) return;
-    const i = m.i | 0, s = p.inv[i]; if (!s) return;
-    const q = m.q ? Math.max(1, Math.min(s.q, m.q | 0)) : s.q;
-    const it = Object.assign({}, s, { q }); s.q -= q; if (!s.q) p.inv[i] = null;
+    let it;
+    if (m.eq) { // largar colete/capacete/mochila que está vestido
+      const k = ['capacete', 'mochila'].includes(m.eq) ? m.eq : 'colete', e = p.eq[k]; if (!e) return;
+      if (k === 'mochila' && !this.podeTirarMochila(p, S.INV)) { this.aviso(p, '🎒 Esvazie os espaços extras antes de tirar a mochila'); return; }
+      it = { id: k, q: 1, d: Math.round(e.d || 0), r: S.nivelEq(e) }; p.eq[k] = null; this.ajustarInv(p);
+    } else {
+      const i = m.i | 0, s = p.inv[i]; if (!s) return;
+      const q = m.q ? Math.max(1, Math.min(s.q, m.q | 0)) : s.q;
+      it = Object.assign({}, s, { q }); s.q -= q; if (!s.q) p.inv[i] = null;
+      if (i === p.sel) { p.recarga = null; p.curando = null; }
+    }
     let b = this.bolsas.find(o => dist(o, p) < 50 && o.itens.some(x => !x));
     if (b) { const extra = Object.assign({}, it); delete extra.id; delete extra.q; S.guardar(b.itens, it.id, it.q, extra); this.contMudou(b.itens); }
     else this.criarBolsa(p.x + Math.cos(p.ang) * 30, p.y + Math.sin(p.ang) * 30, [it], p.nick);
