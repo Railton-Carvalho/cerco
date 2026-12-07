@@ -323,7 +323,7 @@ function processarFx(f, me) {
       if (f.alvo === J.meuId) {
         J.vinheta = 1; if (window.G3) G3.tremer(0.25); som('dor', 1);
         // de onde veio o tiro: guarda a posição de quem atirou para o indicador em volta da mira
-        const atk = f.by && f.by !== J.meuId && J.ultimo && J.ultimo.P && J.ultimo.P.find(q => q[0] === f.by);
+        const atk = f.by && f.by !== J.meuId && J.ultimo && ((J.ultimo.P && J.ultimo.P.find(q => q[0] === f.by)) || (J.ultimo.Np && J.ultimo.Np.find(q => q[0] === f.by))); // jogador ou ferroviário
         if (atk) { J.danoDe = (J.danoDe || []).filter(d => d.by !== f.by && performance.now() - d.t < 2500); J.danoDe.push({ by: f.by, x: atk[1], y: atk[2], t: performance.now(), forte: Math.min(1, 0.45 + f.d / 60) }); }
       }
       break;
@@ -353,6 +353,7 @@ function processarFx(f, me) {
     case 'batida': AU.somEm('batida', f.x, f.y, 20, Math.min(1.2, f.f / 350)); break;
     case 'buzina': AU.somEm('buzina', f.x, f.y, 30); break;
     case 'apito': AU.somEm('apito', f.x, f.y, 120); break;
+    case 'larga': AU.somEm('mochilaFecha', f.x, f.y, 20, 1); break; // ferroviário largou uma bolsa de carga
     case 'porta': AU.somEm('porta', f.x, f.y, 30); break;
     case 'vidro': AU.somEm('vidro', f.x, f.y, f.z, 0.7); break;
     case 'renda': if (f.team === meuTime) aviso(`💵 ${f.nome}: +${din(f.v)} no cofre`, false, false, 'event'); break;
