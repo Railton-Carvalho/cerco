@@ -334,6 +334,8 @@ function processarFx(f, me) {
       break;
     }
     case 'levantou': som('curado', volumeEm(f.x, f.y)); break;
+    case 'porcoMorde': case 'porcoGrita': if (window.AU) AU.somEm(f.k, f.x, f.y, 20, 1); break;
+    case 'animalMorre': if (window.AU) AU.somEm(f.tp ? 'porcoMorre' : 'caranguejoMorre', f.x, f.y, 10, 1); break;
     case 'splash': AU.somEm('splash', f.x, f.y, 5, f.grande ? 1.4 : 1); break;
     case 'grade': AU.somEm('bauAbre', f.x, f.y, 40, 1.2); break;
     case 'kill': {
@@ -374,7 +376,7 @@ function processarFx(f, me) {
     case 'joga': AU.som('granada', f.id === J.meuId ? 1 : 0); break;
   }
 }
-function iconeMorte(w) { return { torreta: '🛰️', carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
+function iconeMorte(w) { return { torreta: '🛰️', carro: '🚗', boom: '💥', batida: '💥', queda: '⬇', porco: '🦷', escopeta: '🔫', sniper: '🎯' }[w] || '🔫'; }
 function desenharFeed() {
   const agora = performance.now(), box = $('#feed'); if (!box) return;
   J.feed = J.feed.filter(f => agora - f.t < 6500);

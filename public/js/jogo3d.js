@@ -675,7 +675,10 @@ G3.fx = function (f, me) {
     }
     case 'faisca': emitir(pAd, 6, px(f.x), px(f.z || 40), px(f.y), { vel: 5, dur: 0.25, s0: 0.06, s1: 0.02, c: C.faisca, grav: 9 }); emitir(pNo, 2, px(f.x), px(f.z || 40), px(f.y), { vel: 0.6, dur: 0.8, s0: 0.2, s1: 0.5, c: C.poeira, a: 0.35, sobe: 0.4 }); if (!f.z) decalque(px(f.x), px(f.y), 0.08, 0x111111, 15, 0.6); break;
     case 'vidro': emitir(pAd, 10, px(f.x), px(f.z), px(f.y), { vel: 3, dur: 0.6, s0: 0.04, c: C.vidro, grav: 9, a: 0.8 }); break;
-    case 'hit': emitir(pNo, f.hs ? 16 : 9, px(f.x), px(f.z), px(f.y), { vel: 2.6, dur: 0.5, s0: 0.09, s1: 0.05, c: C.sangue, grav: 9, a: 0.9 }); if (Math.random() < 0.35) decalque(px(f.x) + (Math.random() - 0.5), px(f.y) + (Math.random() - 0.5), 0.25 + Math.random() * 0.2, 0x4a0606, 20); break;
+    // animais da ilha: o porco avança na mordida; ao morrer sai um estouro de gotas
+    case 'porcoMorde': W3.animalMorde(f.id); break;
+    case 'animalMorre': emitir(pNo, f.tp ? 22 : 12, px(f.x), px(J.altM(f.x, f.y) / ESC + 12), px(f.y), { vel: 3, dur: 0.7, s0: 0.1, s1: 0.04, c: f.tp ? C.sangue : cor(0xd8472a), grav: 9, a: 0.95 }); break;
+    case 'hit': emitir(pNo, f.hs ? 16 : 9, px(f.x), px(f.z), px(f.y), { vel: 2.6, dur: 0.5, s0: 0.09, s1: 0.05, c: C.sangue, grav: 9, a: 0.9 }); if (f.alvo >= 0 && Math.random() < 0.35) decalque(px(f.x) + (Math.random() - 0.5), px(f.y) + (Math.random() - 0.5), 0.25 + Math.random() * 0.2, 0x4a0606, 20); break;
     case 'kill': case 'caiu': decalque(px(f.x), px(f.y), 0.8, 0x3d0404, 30, 0.9); break;
     case 'splash': emitir(pNo, f.grande ? 60 : 30, px(f.x), 0.2, px(f.y), { vel: f.grande ? 5 : 3, dur: 0.9, s0: 0.12, s1: 0.04, c: C.vidro, grav: 9, a: 0.8, sobe: 3 }); break;
     case 'levantou': emitir(pAd, 16, px(f.x), 1, px(f.y), { vel: 2, dur: 0.6, s0: 0.06, c: C.verde, sobe: 1.5 }); break;
@@ -906,6 +909,7 @@ function laco(agora) {
   gran.forEach((g, i) => { const k = Sn.G[i]; g.visible = !!k; if (k) { g.position.set(px(k[0]), px(k[2]) + 0.07, px(k[1])); g.rotation.x += dt * 8; } });
   atualizarArco(J.euAgora, tempo);
   atualizarTorretas3d(Sn, dt, tempo, meuTime, vivo && !estado && !meuCarro);
+  W3.atualizarAnimais(Sn, dt, tempo);
     atualizarHolograma(J.euAgora); atualizarLoot3d(tempo); ticPavio(); atualizarSensores3d(Sn.Sz || [], meuTime, tempo);
   if (Sn.F) { if (!forte3d) forte3d = criarForte(); const [x, y, , , dir] = Sn.F; forte3d.visible = true; forte3d.position.x = lerp(forte3d.position.x || px(x), px(x), Math.min(1, dt * 10)); forte3d.position.z = px(y); forte3d.rotation.y = dir > 0 ? 0 : Math.PI; forte3d.userData.giro.rotation.y += dt * 8; forte3d.userData.giro.material.emissiveIntensity = 1 + Math.sin(tempo * 10); }
   else if (forte3d) { forte3d.visible = false; forte3d.position.x = 0; }

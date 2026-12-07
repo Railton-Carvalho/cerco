@@ -427,6 +427,9 @@ S.criarMapa = function () {
     const n = S.lagoForma(x + 0.5, y + 0.5);
     const f0 = floor[I(x, y)], natural = f0 === S.CHAO.GRAMA || f0 === S.CHAO.TERRA || f0 === S.CHAO.AREIA;
     if (n < 1 && natural && !curva[I(x, y)]) gF(x, y, S.CHAO.AGUA); else if (n < 1.22 && f0 === S.CHAO.GRAMA) gF(x, y, S.CHAO.AREIA);
+    // ilha dos caranguejos no meio do lago: grama no miolo e areia na beira
+    const il = S.ilhaForma(x + 0.5, y + 0.5);
+    if (il < S.ILHA.terra) gF(x, y, il < S.ILHA.grama ? S.CHAO.GRAMA : S.CHAO.AREIA);
   }
   // túnel coberto no vale sul
   const tY = S.TUNEL.y0;
@@ -946,6 +949,21 @@ S.amostrarCurva = function (cv) {
 // forma do lago: < 1 é água
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
 S.lagoForma = (x, y) => { const dx = (x - 100) / 16, dy = (y - 18) / 5, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
+// ilha dos caranguejos: uma elipse de terra no meio do lago (x, y em tiles). < terra é chão firme (grama no miolo, areia na beira)
+S.ILHA = { cx: 100, cy: 18, rx: 9.5, ry: 3.4, terra: 0.8, grama: 0.55, topo: 0.5 };
+S.ilhaForma = (x, y) => Math.hypot((x - S.ILHA.cx) / S.ILHA.rx, (y - S.ILHA.cy) / S.ILHA.ry);
+// animais da ilha: caranguejo (inofensivo, foge) e porco selvagem (só ataca quem machucou).
+// vel/corre/fuga em px/s (jogador: anda 200, corre 310); raio e alt em px (1 px = 3 cm); premio = dinheiro que cai ao morrer
+S.ANIMAIS = {
+  caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 6, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
+  porco: { nome: 'Porco selvagem', icone: '🐗', n: 3, hp: 140, raio: 20, alt: 34, vel: 48, corre: 255, dano: 16, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 10 },
+};
+S.ANIMAL_TIPOS = ['caranguejo', 'porco'];
+// onde o animal pode pisar: caranguejo só na terra da ilha; porco também nada pelo lago e anda na praia
+S.animalPisa = (tipo, xPx, yPx) => {
+  const tx = xPx / S.TILE, ty = yPx / S.TILE;
+  return tipo === 'porco' ? S.lagoForma(tx, ty) < 1.2 : S.ilhaForma(tx, ty) < S.ILHA.terra - 0.04;
+};
 // morros: [x, y, raio, altura em m] — bordas N/S e flancos (snipers); espelhados
 S.MORROS = (() => { const l = [[34, 21, 14, 10.5], [52, 19, 10, 7.5], [34, 47, 11, 8], [43, 71, 11, 8.5], [20, 97, 14, 10.5], [51, 97, 11, 8], [76, 16, 9, 6.5], [9, 86, 10, 6]]; /* nos maiores campos abertos (longe de estrada, base e casa) */ return l.filter(m => m[2] > 0).flatMap(m => [m, [S.W - m[0], m[1], m[2], m[3]]]); })();
 // morrinhos baixos na praça e faixas verdes em volta da cidade
@@ -1001,6 +1019,8 @@ S.calcularAlturas = function (mapa) {
       }
     }
     const lg = S.lagoForma(cx, cy); if (lg < 1.25) h = Math.min(h, -1.4 * sm(1.25, 0.55, lg));
+    // ilha dos caranguejos: o fundo do lago sobe até ficar acima da água (a água fica em 0,02 m)
+    const il = S.ilhaForma(cx, cy); if (il < 1.35) { const w = sm(1.35, 0.6, il); h = h * (1 - w) + S.ILHA.topo * w; }
     alt[cy * (W + 1) + cx] = h;
   }
   // sem barranco: nenhuma encosta passa de ~40° (dá para subir andando). Onde passa, os dois vértices se

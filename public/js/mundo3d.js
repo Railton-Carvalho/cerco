@@ -1207,7 +1207,30 @@ function construirLagoTunel() {
     agua.rotation.x = -Math.PI / 2; agua.position.set((x0 - 1 + nx / 2) * TM, 0.02, (y0 - 1 + ny / 2) * TM); agua.userData.naoMesclar = true; agua.renderOrder = 2; scene.add(agua);
     W3.agua = agua;
   }
+  construirIlha();
   construirTunel();
+}
+// ilha dos caranguejos (no meio do lago, de frente para a placa da beira sul): pedras e tufos de capim
+function construirIlha() {
+  const IL = S.ILHA, hM = (tx, ty) => S.alturaEm(base(), tx * S.TILE, ty * S.TILE) * S.ESC;
+  const noChao = (tx, ty, lim = 0.7) => S.ilhaForma(tx, ty) < lim;
+  const g = new T3.Group();
+  // pedras (esferas amassadas) espalhadas pela beira, sempre em terra firme
+  const mPedra = mat('ilhaPedra', { color: 0x8a8780, roughness: 0.95 }), rnd = rng(77);
+  for (let i = 0, n = 0; i < 80 && n < 9; i++) {
+    const tx = IL.cx + (rnd() * 2 - 1) * IL.rx * 0.75, ty = IL.cy + (rnd() * 2 - 1) * IL.ry * 0.75;
+    if (!noChao(tx, ty, 0.72)) continue; n++;
+    const r = 0.14 + rnd() * 0.2, p = new T3.Mesh(geo('ilhaPedraG', () => new T3.IcosahedronGeometry(1, 1)), mPedra);
+    p.scale.set(r * (1 + rnd() * 0.5), r * 0.6, r * (1 + rnd() * 0.5)); p.rotation.y = rnd() * 6; p.position.set(tx * TM, hM(tx, ty) + r * 0.2, ty * TM); p.castShadow = p.receiveShadow = true; g.add(p);
+  }
+  // tufos de capim
+  const mCapim = mat('ilhaCapim', { color: 0x5c8a3a, roughness: 0.9, side: T3.DoubleSide });
+  for (let i = 0, n = 0; i < 120 && n < 26; i++) {
+    const tx = IL.cx + (rnd() * 2 - 1) * IL.rx * 0.7, ty = IL.cy + (rnd() * 2 - 1) * IL.ry * 0.7;
+    if (!noChao(tx, ty, 0.5)) continue; n++;
+    const t = new T3.Mesh(geo('ilhaCapimG', () => new T3.ConeGeometry(0.1, 0.42, 5)), mCapim); t.position.set(tx * TM, hM(tx, ty) + 0.18, ty * TM); t.scale.set(1 + rnd(), 0.7 + rnd() * 0.8, 1 + rnd()); t.rotation.z = (rnd() - 0.5) * 0.3; g.add(t);
+  }
+  scene.add(g);
 }
 // túnel: muros de contenção ao longo das rampas, abóbada de concreto no trecho coberto (o morro por cima é o
 // próprio relevo), bocas com emboque de concreto e faixa zebrada, laje com guarda-corpo lá em cima e luzes dentro
