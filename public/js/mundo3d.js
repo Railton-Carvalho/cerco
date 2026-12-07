@@ -884,17 +884,7 @@ function construirTelhados() {
   placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (oy + S.DESM_L.y0 + 0.5) * TM, 0, 4.6, 4.2);
   placa('🦈 TUBARÕES', '#1d4ed8', '#0b1f55', (bx + 18) * TM + 0.08, (oy + 27) * TM, Math.PI / 2, 4.2, 3.6);
   placa('ESCORPIÕES 🦂', '#b91c1c', '#4c0909', (W - 18 - bx) * TM - 0.08, (oy + 27) * TM, -Math.PI / 2, 4.2, 3.6);
-  // fonte/monumento da Praça Central
-  {
-    const fonte = new T3.Group();
-    const baseF = new T3.Mesh(new T3.CylinderGeometry(2.2, 2.4, 0.35, 24), mat('fonteBase', { color: 0xb8b2a6, roughness: 0.7 }));
-    baseF.position.y = 0.18; fonte.add(baseF);
-    const pe = new T3.Mesh(new T3.CylinderGeometry(0.35, 0.45, 1.4, 12), mat('fontePe', { color: 0x9a9488, roughness: 0.65 }));
-    pe.position.y = 1.0; fonte.add(pe);
-    const taca = new T3.Mesh(new T3.CylinderGeometry(1.1, 0.7, 0.35, 20), mat('fonteTaca', { color: 0xc4beb2, roughness: 0.55 }));
-    taca.position.y = 1.85; fonte.add(taca);
-    fonte.position.set(PRC.x * TM, 0, PRC.y * TM); scene.add(fonte);
-  }
+  // (a fonte/monumento do meio saiu: o banco no centro da praça já é o ponto de referência)
 }
 // outdoors grandes às margens das avenidas (propaganda Softlar + campanha Dr Milton)
 async function construirOutdoors() {
@@ -1697,16 +1687,16 @@ function montarCidade2() {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (F(x, y) === 0 && SB(x, y) === 0 && SB(x + 1, y) === 0 && SB(x - 1, y) === 0 && SB(x, y + 1) === 0 && SB(x, y - 1) === 0 && Rr() < 0.05) arvores.push([x, y]);
   // (árvores só de enfeite saíram: dava para atravessar. Agora toda árvore do mapa tem tronco de verdade)
   // bancos de praça nas calçadas, barris no desmanche e no posto, carros cobertos com lona
-  if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
+  if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && !S.noCentro(x, y) && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
   // objetos pequenos não precisam projetar sombra (é a parte mais cara da sombra e quase não aparece)
   if (modelos.barril) for (const [dx, dz] of [[-4.2, -2.4], [-3.6, -2.9], [4.1, 2.2], [4.6, 2.8], [3.9, -2.6]]) semSombra(instanciar('barril', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.62));
   if (modelos.carroCoberto) for (const [x, y, ry] of [[ox + 40.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2], [ox + 55.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2]]) semSombra(instanciar('carroCoberto', x * TM, y * TM, ry, 4.4));
   // hidrantes, arbustos, caixas e galões (Poly Haven já no disco / novos props da cidade)
-  if (modelos.hidrante) { let k = 0; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 17 + y * 41) % 37 === 0 && k < 10) { k++; semSombra(instanciar('hidrante', (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 0.85, true)); } }
+  if (modelos.hidrante) { let k = 0; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (F(x, y) === 6 && SB(x, y) === 0 && !S.noCentro(x, y) && (x * 17 + y * 41) % 37 === 0 && k < 10) { k++; semSombra(instanciar('hidrante', (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 0.85, true)); } }
   if (modelos.arbustoA || modelos.arbustoB) {
     let k = 0;
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-      if (F(x, y) !== 0 || SB(x, y) !== 0 || (x * 13 + y * 29) % 11 !== 0 || k >= 28) continue;
+      if (F(x, y) !== 0 || SB(x, y) !== 0 || S.noCentro(x, y) || (x * 13 + y * 29) % 11 !== 0 || k >= 28) continue;
       const nome = ((x + y) & 1) ? 'arbustoA' : 'arbustoB'; if (!modelos[nome]) continue;
       k++; semSombra(instanciar(nome, (x + 0.45 + Rr() * 0.1) * TM, (y + 0.45 + Rr() * 0.1) * TM, Rr() * 6, 1.1 + Rr() * 0.5, true));
     }
@@ -1714,14 +1704,21 @@ function montarCidade2() {
   if (modelos.caixaMadeira) for (const [dx, dz] of [[-5.1, 1.8], [-4.4, 2.4], [5.0, -1.6]]) semSombra(instanciar('caixaMadeira', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.9));
   if (modelos.galao) for (const [x, y] of [[ox + 47.2, oy + 8.4], [ox + 48.1, oy + 8.7], [S.espelho(ox + 47.2), oy + 8.4]]) semSombra(instanciar('galao', x * TM, y * TM, Rr() * 6, 0.55));
   if (modelos.caixaMedica) for (const [x, y] of [[ox + 18.5, oy + 28.5], [S.espelho(ox + 18.5), oy + 28.5], [ox + 72.5, oy + 36.5]]) semSombra(instanciar('caixaMedica', x * TM, y * TM, Rr() * 1.2, 0.7));
-  if (modelos.bancoMod) for (const [x, y, ry] of [[ox + 47.5, oy + S.PRACA_L.y0 + 1.2, 0], [ox + 48.5, oy + S.PRACA_L.y1 - 1.2, Math.PI], [ox + 42.5, oy + ((S.PRACA_L.y0 + S.PRACA_L.y1) / 2), Math.PI / 2]]) semSombra(instanciar('bancoMod', x * TM, y * TM, ry, 2.2));
-  for (const [x, y] of [[40, S.DESM_L.y0], [55, S.DESM_L.y0], [42, S.DESM_L.cy | 0], [53, S.DESM_L.cy | 0], [39, S.DESM_L.y1 - 1], [56, S.DESM_L.y1 - 1]]) instanciar('construction-cone', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, Rr() * 6, 0.7, true);
-  for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46], [ox + 36, oy + S.PRACA_L.y0], [ox + 59, oy + S.BANCO_L.y1]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
+  for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
   // semáforos só nos 4 cruzamentos principais (avenida N/S × ruas laterais) — 1 por esquina
   for (const [x, z] of [[24, 10], [71, 10], [24, 53], [71, 53]].map(([a, b]) => [a + ox, b + oy])) {
     instanciar('traffic-light', (x + 0.5) * TM, (z + 0.5) * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
   }
-  for (const [x, y] of [[41, S.PRACA_L.y0], [54, S.PRACA_L.y0], [41, S.PRACA_L.y1], [54, S.PRACA_L.y1]]) instanciar('planter', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, 0, 1.3);
+  // ilhas de detalhe do centro (S.ILHAS): cada peça fica no quadrado que o mapa já marca como sólido
+  // (o que se vê é o que bloqueia), encostada em fachada ou canto de muro. Espelhadas para o outro lado.
+  const ilhaModelo = { vaso: [['planter'], 1.3], banco: [['bancoMod', 'bancoPraca', 'planter'], 1.8], cacamba: [['dumpster'], 1.8], cone: [['construction-cone'], 0.7] };
+  for (const il of S.ILHAS) for (const e of [0, 1]) {
+    const m = ilhaModelo[il.tipo]; if (!m) continue; // árvore: sai no laço das árvores (solid 6)
+    const nome = m[0].find(n => modelos[n]); if (!nome) continue;
+    const x = e ? S.espelho(ox + il.x) : ox + il.x, y = oy + il.y;
+    const o = instanciar(nome, (x + 0.5) * TM, (y + 0.5) * TM, il.ry || 0, m[1], il.tipo === 'cone');
+    if (o && il.tipo !== 'cacamba') semSombra(o);
+  }
   // postes de energia: só nas entradas do anel (antes a cada 7 tiles no perímetro)
   for (const [x, y] of [[ox - 4, 2.4], [ox + S.TW / 2, 2.4], [ox + S.TW + 4, 2.4], [ox - 4, H - 2.4], [ox + S.TW / 2, H - 2.4], [ox + S.TW + 4, H - 2.4]]) {
     instanciar('electricity-pole', x * TM, y * TM, 0, 7, true);
@@ -1741,7 +1738,7 @@ function montarCidade2() {
     if (m0) instanciar(nome, (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, m0.userData.alt * (0.92 + Rr() * 0.16), true);
   }
   // fardos de feno no campo
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0 && !S.noCentro(x, y)) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
   instanciar('detail-awning', (POC.x - 0.1) * TM, (oy + S.POSTO_L.y1 - 2.4) * TM, Math.PI, 3.2);
 }
 W3.pronto = () => pronto;
