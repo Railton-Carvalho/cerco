@@ -335,7 +335,7 @@ function processarFx(f, me) {
       break;
     }
     case 'levantou': som('curado', volumeEm(f.x, f.y)); break;
-    case 'porcoMorde': case 'porcoGrita': if (window.AU) AU.somEm(f.k, f.x, f.y, 20, 1); break;
+    case 'porcoMorde': case 'porcoGrita': case 'porcoRosna': if (window.AU) AU.somEm(f.k, f.x, f.y, 20, 1); break;
     case 'animalMorre': if (window.AU) AU.somEm(f.tp ? 'porcoMorre' : 'caranguejoMorre', f.x, f.y, 10, 1); break;
     case 'splash': AU.somEm('splash', f.x, f.y, 5, f.grande ? 1.4 : 1); break;
     case 'grade': AU.somEm('bauAbre', f.x, f.y, 40, 1.2); break;
