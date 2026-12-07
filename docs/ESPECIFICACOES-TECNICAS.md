@@ -241,14 +241,16 @@ A direção realista (mais capim, árvores com folhas) pesa mais; ainda não foi
 
 | Pasta | Tamanho | Origem / licença |
 |---|---|---|
-| `public/modelos/personagens` | 96 MB | personagens glTF + animações (texturas JPG 1024) |
-| `public/modelos/real` | 58 MB | Poly Haven (CC0) — banco, barril, carro coberto; CarConcept (CC BY 4.0) |
-| `public/texturas` | 19 MB | Poly Haven (CC0): grama, asfalto, concreto, tijolo, reboco, telha, madeira, casca, terra |
-| `public/modelos/cars, commercial, roads, suburban` | ~4 MB | Kenney (CC0) |
-| `public/sons` | 26 arquivos | Kenney (CC0) — passos e efeitos |
+| `public/modelos/personagens` | ~96 MB | Quaternius Superhero + animações; extras Kenney/Grab3D |
+| `public/modelos/equip` | ~3 MB | Quaternius SWAT, Soldado, Armor Metal/Couro/Ouro (CC0) — colete/capacete/corpos táticos |
+| `public/modelos/real` | ~58 MB+ | Poly Haven (CC0) — banco, barril, carro coberto, hidrante, arbustos, caixa, galão, caixa médica, banco modular; CarConcept (CC BY 4.0) |
+| `public/texturas` | ~25 MB | Poly Haven (CC0): grama, asfalto, concreto, calçada, metal, telha metálica, tijolo, reboco, telha, madeira, casca, terra/folhas |
+| `public/modelos/cars` | ~5 MB | Quaternius Ultimate Cars (padrão) + Kenney (LOD/van) CC0 |
+| `public/sons` | passos + UI + tiros | Kenney (passos/UI) + Free Firearm Sound Library (tiros, CC0) |
 | `public/lib/three.min.js` | 849 KB | three.js r186 (MIT) |
 
 Créditos completos em `COMO-JOGAR.md`.
+Fontes grátis leves para novos assets (CC0, GLB 1K, OGG): [ASSETS-GRATIS.md](ASSETS-GRATIS.md).
 
 **Otimização (28/11/2026)** — `node ferramentas/otimizar-assets.js` (Node + ffmpeg, sem baixar nada; originais em `assets-originais/`):
 texturas regravadas (rugosidade e objetos pequenos em 512/256 px), `animacoes.glb` só com as 21 animações usadas,

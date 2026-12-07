@@ -1,1 +1,4 @@
 Texturas: Poly Haven (polyhaven.com), licença CC0 (domínio público).
+Inclui: aerial_grass_rock, asphalt_02, bark_willow_02, brown_mud_leaves_01,
+concrete_wall_008, concrete_pavement, corrugated_iron, metal_plate,
+painted_plaster_wall, red_brick_03, roof_tiles_14, sandy_gravel_02, wood_planks_grey.

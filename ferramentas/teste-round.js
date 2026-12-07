@@ -5,6 +5,16 @@ const S = require(require('path').join(__dirname, '..', 'public', 'shared.js'));
 const srv = { nivel: () => 99, xp() {}, missao() {}, contarMorte() {}, contarAbate() {}, contarRoubo() {}, fimDeGuerra() {}, broadcastSala() {}, salvarSala() {}, erro() {} };
 const ok = (c, m) => console.log(c ? 'OK  ' : 'ERRO', m);
 const T = S.TILE;
+// corredor E–O livre e plano (o mapa novo tem morro/árvore onde os testes antigos fixavam 40,27)
+const corredorEO = (mapa, n = 28) => {
+  const livre = (tx, ty) => tx > 1 && ty > 1 && tx < S.W - 2 && ty < S.H - 2 && !mapa.solid[S.I(tx, ty)] && !(mapa.andar && mapa.andar[S.I(tx, ty)]) && mapa.floor[S.I(tx, ty)] !== S.CHAO.AGUA;
+  for (let ty = 8; ty < S.H - 8; ty++) for (let tx = 8; tx < S.W - n - 8; tx++) {
+    let bom = true, h0 = S.alturaEm(mapa, tx * T + 20, ty * T + 20);
+    for (let k = 0; k <= n && bom; k++) { if (!livre(tx + k, ty) || !livre(tx + k, ty - 1) || !livre(tx + k, ty + 1)) bom = false; else if (Math.abs(S.alturaEm(mapa, (tx + k) * T + 20, ty * T + 20) - h0) > 4) bom = false; }
+    if (bom) return [tx, ty];
+  }
+  return [10, 10];
+};
 // 1) caixas sorteadas: diferentes a cada partida, espalhadas, nenhuma em parede/água/base
 {
   const a = new Sala(srv, 'A', { nome: 't', criador: 'x', cfg: { tam: 1, meta: 99999, bots: true } }); a.comecar();
@@ -13,9 +23,9 @@ const T = S.TILE;
   ok(iguais < 3, `caixas mudam de lugar entre partidas (${iguais}/${a.caixas.length} iguais)`);
   let ruins = 0; for (const c of a.caixas) if (!a.lugarLivreCaixa(Math.floor(c.x / T), Math.floor(c.y / T))) ruins++;
   ok(!ruins, `nenhuma caixa em parede, água ou base (${ruins} ruins)`);
-  // espalhamento: quantas das 4x3 regiões do mapa têm caixa
-  const reg = new Set(a.caixas.map(c => Math.floor(c.x / S.MW * 4) + ',' + Math.floor(c.y / S.MH * 3)));
-  ok(reg.size >= 11, `caixas espalhadas: ${reg.size}/12 regiões do mapa têm caixa (${a.caixas.length} caixas, ${a.caixas.filter(c => c.fora).length} fora da cidade)`);
+  // espalhamento: o loot comum fica no chão (pega com F) e cobre o mapa todo; as caixas são só as especiais
+  const reg = new Set(a.chao.map(l => Math.floor(l.x / S.MW * 4) + ',' + Math.floor(l.y / S.MH * 3)));
+  ok(reg.size >= 11 && a.caixas.length === S.N_CAIXAS && a.caixas.every(c => c.rar === 3 || c.rar === 4), `loot do chão espalhado: ${reg.size}/12 regiões do mapa (${a.chao.length} itens) · ${a.caixas.length} caixas especiais (épicas e lendárias)`);
   // as caixas de dentro das casas ficam juntas de propósito (loot de casa); a distância vale para as de fora
   const m0 = a.mapa, deFora = a.caixas.filter(c => m0.floor[S.I(Math.floor(c.x / T), Math.floor(c.y / T))] !== S.CHAO.CASA);
   let dmin = 1e9; for (const c of deFora) for (const d of deFora) if (c !== d) dmin = Math.min(dmin, Math.hypot(c.x - d.x, c.y - d.y));
@@ -40,7 +50,8 @@ const T = S.TILE;
 {
   const s = new Sala(srv, 'G', { nome: 't', criador: 'x', cfg: { tam: 1, meta: 99999, bots: true } }); s.comecar();
   const [a, b] = [...s.jogadores.values()]; for (const q of [a, b]) { q.bot = false; q.inp = {}; }
-  a.x = 40 * T; a.y = 27 * T + 20; a.ang = 0; a.pitch = 0; a.vx = a.vy = 0; s.t = 60;
+  const [gx, gy] = corredorEO(s.mapa, 28);
+  a.x = gx * T + 20; a.y = gy * T + 20; a.ang = 0; a.pitch = 0; a.vx = a.vy = 0; s.t = 60;
   a.inv[2] = null; S.guardar(a.inv, 'granada', 3); a.sel = a.inv.findIndex(x => x && x.id === 'granada'); a.proxTiro = 0; s.usarItem(a);
   const g = s.granadas[0]; let maxX = 0;
   for (let i = 0; i < 30 * 3 && s.granadas.length; i++) { s.atualizarGranadas(); if (s.granadas[0]) maxX = s.granadas[0].x; s.fxs = []; }

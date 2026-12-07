@@ -1,0 +1,25 @@
+# Publicação no Render (plano grátis). Passo a passo em docs/PUBLICAR-RENDER.md
+# No painel do Render: New > Blueprint > escolha este repositório. Ele lê este arquivo e cria o serviço.
+services:
+  - type: web
+    name: cerco
+    runtime: node
+    plan: free
+    # região mais perto do Brasil entre as do Render
+    region: virginia
+    branch: main
+    buildCommand: npm ci --omit=dev --no-audit --no-fund
+    # --sem-link: no Render não tem túnel do Cloudflare, o próprio Render dá o endereço https
+    startCommand: node server.js --sem-link
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # pasta dos perfis e mundos salvos. Atenção: no plano grátis o disco é apagado quando o servidor
+      # dorme, reinicia ou é atualizado (nível, XP e mundos voltam do zero)
+      - key: CERCO_DADOS
+        value: /opt/render/project/src/dados
+      # plano grátis tem 512 MB: segura o heap do Node abaixo disso (os arquivos em cache ficam fora do heap)
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=320

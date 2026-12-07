@@ -34,7 +34,7 @@ Na primeira vez você digita o apelido; depois o jogo **entra direto no lobby**.
 
 ## Mundos salvos
 Cada mundo tem um código. **Tudo fica salvo** em `dados/salas/`: cofres, construções, territórios, melhorias da base, **baús** e a **mochila de cada um**.
-Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do dia, os bots e o **tempo na prisão (3, 5 ou 10 min)**.
+Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do dia, os bots e o **tempo na prisão (1:45, 3, 5 ou 10 min; o padrão é 1:45)**.
 
 ## Objetivo
 🏆 **Vence o time que encher o cofre até a meta** ($5.000, $10.000 ou $20.000). Depois começa uma nova guerra no mesmo mundo; baús e mochilas continuam, as melhorias da base zeram.
@@ -44,15 +44,15 @@ Ao criar o mundo você escolhe o tamanho dos times, a meta, o tempo, a hora do d
 | 🎒 Loot no chão | Armas, munição, kits, coletes, granadas e mais ficam **espalhados pelo mapa e dentro das casas** (inclusive no 2º andar). Chegue perto e aperte **F** para pegar. O anel embaixo mostra a raridade. O que é pego aparece de novo em outro lugar |
 | 🟪🟨 Caixas especiais | Só **épicas (roxas)** e **lendárias (douradas)**: segure **E**. Sempre vem arma da raridade da caixa, munição, proteção nível 2 ou 3, um item tático e dinheiro |
 | ⭐ Caixa lendária | Aparece num lugar perigoso (túnel, morros, estrada do lago). Abrir leva 10 s e **todo mundo fica sabendo**. Vem arma épica/lendária, proteção nível 3, adrenalina e $400 |
-| 🏪 Assaltos | Mercadinhos e farmácias: segure **T** 12 s. O **alarme toca para todos**. $450 a $750. O caixa enche de novo em 3 min |
+| 🏪 Assaltos | Mercadinhos e farmácias: segure **Y** 12 s. O **alarme toca para todos**. $450 a $750. O caixa enche de novo em 3 min |
 | 📦 Carga | Cai num canto do mapa. Leve até o **seu cofre** (fica mais lento carregando): **+$900 no cofre** e $150 para você. Se cair, a carga fica no chão |
 | 🔧 Desmanche | Pare um **carro roubado** (que não é da sua base) dentro do Desmanche e segure **E** 6 s: $500 a $900 |
 | ⛽ Posto e 🔧 Desmanche | **Territórios**: fique dentro sem inimigos até dominar. Cada um paga **$60 a cada 30 s** |
-| 🏭 Oficina da base | Melhoria comprada na loja: rende dinheiro sozinha no cofre. O inimigo pode **sabotar** (8 s segurando T) e ela para por 2 min |
+| 🏭 Oficina da base | Melhoria comprada na loja: rende dinheiro sozinha no cofre. O inimigo pode **sabotar** (8 s segurando Y) e ela para por 2 min |
 | 🎯 Cabeça a prêmio | Quem derruba 3 ou mais seguidos aparece no mapa de todo mundo e vale de $250 a $1000 para quem derrubar ou render |
 | 🚚 Carro-forte · 🏦 Banco · 📦 Pacote | Eventos: exploda o carro-forte, segure o banco 20 s ($2000), pegue o pacote (Fuzil Dourado) |
 | ⛓️ Prender inimigo | Renda, leve até a cela da sua base: +$250 no cofre |
-| 💰 Cofre inimigo | Segure **T** no cofre deles para roubar |
+| 💰 Cofre inimigo | Segure **Y** no cofre deles para roubar |
 
 ⚠️ **Dinheiro na mão não conta**: leve até o seu cofre e segure **E**. Se morrer, 70% do dinheiro cai e **sua mochila inteira fica numa bolsa** no chão. Guarde o que é valioso no **baú do time**.
 
@@ -72,8 +72,18 @@ Passe o mouse em cima da arma na mochila para ver dano, pente e alcance.
 
 **Itens**: bandagem, kit médico, **colete, capacete e mochila nível 1, 2 e 3** (a mochila dá +4/+8/+12 espaços), **placa de proteção** (conserta o colete), **adrenalina** (corre 25% mais e cura aos poucos), granada, **granada de fumaça** (ninguém enxerga através, nem a mira gruda), C4, material, kit de reparo e galão.
 
+**Pegar loot**: na bolsa, no baú ou na caixa, é só **clicar no item** que ele vai para a mochila (arrastar continua servindo para organizar).
+
+### Torreta remota
+Compra na loja da base ($1.000, nível 3) ou vem às vezes no pacote aéreo. Com ela na mão, o **holograma** mostra onde vai ficar (verde pode, vermelho não); clique monta no chão à sua frente. Não dá para montar em cofre, porta/portão, escada, baú/loja, cela ou em cima de alguém. Limite: 1 por jogador e 2 por time. Ela some em **90 s**, com **150 balas** gastas ou com **250 de vida** perdidos (bala e explosão inimiga).
+
+- **Sozinha (vigia):** cuida de um cone de 110° à frente, até 28 m. Ao ver um inimigo dá um **bip duplo**, trava 0,6 s e começa a atirar. Fumaça e parede escondem você dela.
+- **Pelo tablet (T):** a câmera vai para o topo da torreta e você gira 360°, até 48 m, atirando mais rápido e mais preciso (botão direito aproxima). **Seu corpo fica parado e exposto**: se ele levar um tiro, o controle cai na hora e a tela pisca em vermelho.
+- **Engenheiro:** segure **E** perto da torreta do seu time para consertá-la.
+
 ## Render e prisão
-Inimigo com vida zerada fica **caído**. Segure **T** nele para **render**: você pega metade da mochila e do dinheiro, e ele fica algemado. Leve até a **cela da sua base** (dá para pôr no carro) e ele fica preso pelo tempo escolhido no mundo. Os amigos dele podem tirar as algemas ou invadir e **abrir a grade** (segurando E).
+Inimigo com vida zerada fica **caído**. Segure **Y** nele para **render**: você pega metade da mochila e do dinheiro, e ele fica algemado. Leve até a **cela da sua base** (dá para pôr no carro) e ele fica preso pelo tempo escolhido no mundo. Os amigos dele podem tirar as algemas ou invadir e **abrir a grade** (segurando E).
+**Não dá para prender o time todo:** o último jogador do time que ainda não está algemado nem na cela não pode ser rendido. Se os colegas dele forem presos enquanto você o leva, ele é solto ao chegar na cela. No 1x1 não vale (o preso volta na hora).
 
 ## O mapa
 - **Bases nas pontas do mapa**, bem longe uma da outra, encostadas no anel de estradas (portão dos fundos sai direto nele).
@@ -90,17 +100,18 @@ Inimigo com vida zerada fica **caído**. Segure **T** nele para **render**: voc�
 |---|---|
 | W A S D | andar |
 | Shift | liga a corrida (aperte de novo para voltar a andar) |
-| Ctrl (segurar) / C | agachar |
+| C (segurar; ou liga/desliga nas configurações) | agachar (correndo: **desliza**, e dá para pular do carrinho) |
 | Espaço | pular (no carro: freio de mão) |
 | Clique / botão direito | atirar ou usar o item / mirar |
 | 1 a 6 ou rodinha | trocar item |
 | R · H | recarregar · curar |
 | F | pegar loot do chão · entrar e sair do carro |
 | E | ajudar e abrir: abrir baú/bolsa/loja, trancar portão (segurando: caixa, depositar no seu cofre, pacote, carga, levantar amigo, tirar algemas, abrir a cela, vender carro) |
-| T | atacar (segurando): roubar o cofre inimigo, arrombar o baú inimigo, render inimigo caído, assaltar loja, sabotar oficina |
+| Y | atacar (segurando): roubar o cofre inimigo, arrombar o baú inimigo, render inimigo caído, assaltar loja, sabotar oficina |
 | F · G | entrar/sair do carro · buzina |
 | B · Q | construir · trocar parede/porta/mureta |
 | V | 1ª / 3ª pessoa |
+| T | controlar a sua torreta pelo tablet (T de novo sai) |
 | Tab · L · M · X | mochila · loja (e melhorias da base) · mapa · placar |
 | P | qualidade dos gráficos |
 
@@ -121,8 +132,10 @@ O contador de FPS fica no canto da tela. Se estiver baixo, aperte **P** (alta, m
 
 ## Créditos
 - Motor 3D: three.js (licença MIT).
-- Bonecos e animações: Quaternius, Universal Base Characters e Universal Animation Library (CC0).
-- Carros, prédios, postes e placas: Kenney (CC0). Sons de passos: Kenney Impact Sounds (CC0).
-- Texturas de foto (tijolo, reboco, telha, asfalto, grama, terra, concreto, casca de árvore) e bancos, barris e carros cobertos: Poly Haven (CC0).
+- Bonecos e animações: Quaternius (Universal Base Characters, Universal Animation Library, SWAT, Soldado, Armor), CC0. Extras: Kenney Blocky Characters (CC0).
+- Colete 3D (Armor Metal) e corpos SWAT/Soldado: Quaternius (CC0).
+- Carros, prédios, postes e placas: Kenney (CC0). Sons de passos: Kenney Impact Sounds (CC0). Sons de interface: Kenney Interface Sounds (CC0).
+- Sons de tiro: Free Firearm Sound Library (Ben Jaszczak et al.), CC0 — OGG curtos em `public/sons/tiros/`.
+- Texturas de foto (tijolo, reboco, telha, asfalto, grama, terra/folhas, concreto, calçada, metal, telha metálica, casca) e props (bancos, barris, carros cobertos, hidrantes, arbustos, caixas, galões, caixa médica, bancos modulares): Poly Haven (CC0).
 - Carro esportivo: "Car Concept" (Khronos glTF Sample Assets), CC BY 4.0, © 2024 Darmstadt Graphics Group GmbH; modelo e texturas de Eric Chadwick, a partir de um modelo de domínio público de Unity Fan.
-- O resto é feito por código: armas, itens, casas, mapa, árvores e sons.
+- Lista de fontes grátis: `docs/ASSETS-GRATIS.md`. O resto é feito por código: armas, itens, casas, mapa, árvores e alguns sons sintéticos.

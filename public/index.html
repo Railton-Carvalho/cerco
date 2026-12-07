@@ -70,7 +70,16 @@
     <button class="lbBtJogar" id="btJogar"><span>JOGAR</span></button>
   </div>
   <div class="lbBaixo">
-    <button data-aba="cofre">🗄 COFRE</button><button data-aba="cofre" data-cat="arma">🔫 ARMA</button><button id="btGesto">🕺 GESTO</button><button id="btCfg2">⚙ AJUSTES</button>
+    <button data-aba="cofre">🗄 COFRE</button><button data-aba="cofre" data-cat="arma">🔫 ARMA</button>
+    <div class="lbGestoWrap">
+      <div class="lbGestos" id="lbGestos">
+        <button type="button" data-gesto="danca">🕺 Dança</button>
+        <button type="button" data-gesto="67">👐 67</button>
+        <button type="button" data-gesto="jamal">🦶 Passinho do Jamal</button>
+      </div>
+      <button id="btGesto" type="button">🕺 GESTOS</button>
+    </div>
+    <button id="btCfg2">⚙ AJUSTES</button>
   </div>
 
   <!-- painéis -->
@@ -158,7 +167,8 @@
             <label>Meta do cofre<select id="cMeta"><option value="5000">$5.000 (curta)</option><option value="10000" selected>$10.000 (normal)</option><option value="20000">$20.000 (longa)</option></select></label>
             <label>Tempo da guerra<select id="cTempo"><option value="0" selected>Sem limite</option><option value="20">20 minutos</option><option value="40">40 minutos</option><option value="60">60 minutos</option></select></label>
             <label>Hora do dia<select id="cHora"><option value="ciclo">Muda sozinha</option><option value="dia">Sempre de dia</option><option value="tarde">Fim de tarde</option><option value="noite">Sempre de noite</option></select></label>
-            <label>Tempo na prisão<select id="cPrisao"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option></select></label>
+            <label>Tempo na prisão<select id="cPrisao"><option value="1.75" selected>1:45</option><option value="3">3 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option></select></label>
+            <label>Bots<select id="cBotNivel"><option value="facil">Fácil: demoram a reagir e erram bastante</option><option value="normal" selected>Normal</option><option value="dificil">Difícil: reagem rápido e miram bem</option><option value="pro">Muito difícil</option></select></label>
             <label>Modo<select id="cModo"><option value="guerra" selected>Guerra (normal)</option><option value="treino">🎯 Treino livre</option></select></label>
           </div>
           <label class="check"><input type="checkbox" id="cBots" checked> Completar os times com bots</label>
@@ -274,9 +284,11 @@
     <div class="subobj"><span id="terrs"></span><span id="relogio"></span></div>
   </div>
   <canvas id="minimapa" width="240" height="160"></canvas>
-  <div id="feed"></div>
-  <div id="msgs"></div>
-  <div id="mira"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="p"></i><i class="anel"></i><svg id="arcoRec" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18"/></svg></div><div id="fps"></div>
+  <div id="colDir">
+    <div id="feed"></div>
+    <div id="msgs"></div>
+  </div>
+  <div id="mira"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="p"></i><i class="anel"></i><svg class="recArco" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/></svg></div><div id="fps"></div>
   <div id="hitmarker"></div>
   <div id="prompt"></div>
   <div id="progresso"><i></i></div>
@@ -302,7 +314,7 @@
 <div id="inventario">
   <div class="painel">
     <div class="col">
-      <h3>Mochila <small>arraste os itens · Shift+clique move rápido · clique direito usa/veste</small></h3>
+      <h3>Mochila <small>clique no item da bolsa/baú pega · arraste para organizar · clique direito usa/veste</small></h3>
       <div class="sub">Barra rápida (teclas 1 a 6)</div>
       <div class="grid" id="gHot"></div>
       <div class="sub" style="margin-top:8px">Mochila</div>
@@ -325,7 +337,14 @@
 </div>
 
 <div id="resultado" class="tela"></div>
-<div id="carregando"><b>Montando a cidade…</b><small>(na primeira vez demora alguns segundos)</small></div>
+<div id="carregando">
+  <h1 class="logo">CERCO</h1>
+  <div class="sublogo">Guerra de Quadrilhas</div>
+  <b id="cargaTitulo">Montando a cidade…</b>
+  <div class="cargaBar"><i id="cargaBarra"></i></div>
+  <div id="cargaPct">0%</div>
+  <small id="cargaTxt">Preparando o mapa</small>
+</div>
 
 <script src="shared.js"></script>
 <script src="cofre.js"></script>
@@ -338,6 +357,7 @@
 <script src="js/boneco3d.js"></script>
 <script src="js/personagem.js"></script>
 <script src="js/mundo3d.js"></script>
+<script src="js/animais3d.js"></script>
 <script src="js/jogo3d.js"></script>
 <script src="js/lobby3d.js"></script>
 <script src="js/lobby.js"></script>

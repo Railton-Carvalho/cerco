@@ -107,7 +107,8 @@ S.COFRE.sort((a, b) => S.CATS_COFRE.findIndex(c => c[0] === a.cat) - S.CATS_COFR
 
 const NOME_REQ = { nivel: n => 'Nível ' + n, abates: n => n + ' abates', vitorias: n => n + ' vitórias', depositado: n => '$' + n.toLocaleString('pt-BR') + ' depositados', levantou: n => n + ' amigos levantados', assist: n => n + ' assistências' };
 // st = { nivel, abates, vitorias, depositado, levantou, assist }
-S.temItem = (it, st) => !!it && Object.entries(it.req || {}).every(([k, n]) => ((st && st[k]) || 0) >= n);
+// SEM_NIVEL: nível não trava cofre, capa, avatar nem moldura. Abates, vitórias e depósitos continuam.
+S.temItem = (it, st) => !!it && Object.entries(it.req || {}).every(([k, n]) => (S.SEM_NIVEL && k === 'nivel') || ((st && st[k]) || 0) >= n);
 S.reqTexto = it => Object.entries(it.req || {}).map(([k, n]) => (NOME_REQ[k] || (x => k + ' ' + x))(n)).join(' · ');
 const ROSTO = ['mascara', 'bandanaRosto', 'balaclava'];
 // veste um item por cima do visual atual (máscara nova tira a antiga e vice-versa)

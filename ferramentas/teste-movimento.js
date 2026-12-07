@@ -12,10 +12,11 @@ const DT = 1 / 30;
   const andar = (p, inp, seg) => { let pouso = 0; for (let k = 0; k < Math.round(seg / DT); k++) { pouso = Math.max(pouso, fis.passoJogador(p, inp, DT)); fis.atualizar(); } return pouso; };
   const T = S.TILE, livre = (tx, ty) => !m.solid[S.I(tx, ty)] && !(m.andar && m.andar[S.I(tx, ty)]);
   // acha um corredor livre de n quadrados na horizontal, plano, longe de tudo
-  const corredor = (n, plano = true) => { for (let ty = 20; ty < S.H - 20; ty++) for (let tx = 10; tx < S.W - n - 10; tx++) { let bom = true; for (let k = -2; k <= n + 2 && bom; k++) for (let d = -2; d <= 2 && bom; d++) if (!livre(tx + k, ty + d)) bom = false; if (bom && plano) { const h0 = S.alturaEm(m, tx * T, ty * T), h1 = S.alturaEm(m, (tx + n) * T, ty * T); if (Math.abs(h1 - h0) > 2) bom = false; } if (bom) return [tx, ty]; } return null; };
+  const corredor = (n, plano = true) => { for (let ty = 20; ty < S.H - 20; ty++) for (let tx = 10; tx < S.W - n - 10; tx++) { let bom = true; for (let k = -2; k <= n + 2 && bom; k++) for (let d = -2; d <= 2 && bom; d++) if (!livre(tx + k, ty + d)) bom = false; if (bom && plano) { const h0 = S.alturaEm(m, tx * T, ty * T); for (let k = 0; k <= n * 4 && bom; k++) for (const dy of [0, 20, 40]) if (Math.abs(S.alturaEm(m, tx * T + k * 10, ty * T + dy) - h0) > 2) { bom = false; break; } } /* plano no caminho todo, não só nas pontas */ if (bom) return [tx, ty]; } return null; };
 
   // 1) correr no plano: mesma velocidade da física antiga
-  { const [tx, ty] = corredor(14); const p = jog(tx * T + 20, ty * T + 20); const q = Object.assign({}, p);
+  // corredor de 18 quadros: correndo 1,5 s (372 px/s) passa de 14
+  { const [tx, ty] = corredor(18); const p = jog(tx * T + 20, ty * T + 20); const q = Object.assign({}, p);
     andar(p, { mx: 1, corre: true }, 1.5); for (let k = 0; k < 45; k++) S.passoJogador(m, q, { mx: 1, corre: true }, DT);
     ok(Math.abs(p.x - q.x) < 8 && Math.abs(p.z) < 1 && p.chao, `[dif ${(p.x - q.x).toFixed(1)} px, z ${p.z.toFixed(2)}] ` + `correr 1,5 s no plano: nova ${((p.x - tx * T - 20) * S.ESC).toFixed(2)} m · antiga ${((q.x - tx * T - 20) * S.ESC).toFixed(2)} m · no chão ${p.chao}`); }
 
@@ -42,7 +43,7 @@ const DT = 1 / 30;
     ok(p.z < 3, `desceu a escada: ${(p.z * S.ESC).toFixed(2)} m`); }
 
   // 5) sacos de areia (baixo): bloqueia andando, passa pulando
-  { let sx = null; for (let i = 0; i < m.solid.length && !sx; i++) { const tx = i % S.W, ty = (i / S.W) | 0; if (tx > 10 && tx < S.W - 10 && ty > 10 && ty < S.H - 10 && m.solid[i] === 4 && livre(tx - 1, ty) && livre(tx - 2, ty) && livre(tx + 1, ty) && livre(tx + 2, ty) && livre(tx - 1, ty - 1) && livre(tx - 1, ty + 1) && livre(tx + 1, ty - 1) && livre(tx + 1, ty + 1) && Math.abs(S.alturaEm(m, (tx - 2) * T, ty * T) - S.alturaEm(m, (tx + 2) * T, ty * T)) < 3) sx = [tx, ty]; }
+  { let sx = null; for (let i = 0; i < m.solid.length && !sx; i++) { const tx = i % S.W, ty = (i / S.W) | 0; if (tx > 10 && tx < S.W - 10 && ty > 10 && ty < S.H - 10 && m.solid[i] === 4 && livre(tx - 1, ty) && livre(tx - 2, ty) && livre(tx + 1, ty) && livre(tx + 2, ty) && livre(tx - 1, ty - 1) && livre(tx - 1, ty + 1) && livre(tx + 1, ty - 1) && livre(tx + 1, ty + 1) && (() => { const hs = [-2, -1, 0, 1, 2].map(d => S.alturaEm(m, (tx + d) * T + 20, ty * T + 20)); return Math.max(...hs) - Math.min(...hs) < 3; })()) sx = [tx, ty]; } // chão plano de verdade (morro grande perto não serve)
     if (!sx) ok(false, 'sem saco de areia isolado para testar');
     else {
       const p = jog((sx[0] - 2) * T + 20, sx[1] * T + 20); andar(p, { mx: 1 }, 1.2);

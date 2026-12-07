@@ -60,7 +60,10 @@ M3.criarArma = function (id) {
     g.add2(perfil('rvCabo', [[-0.035, 0.024], [0.0, 0.024], [-0.01, -0.07], [-0.03, -0.085], [-0.06, -0.075], [-0.05, 0.0]], 0.032), m.mad);
     g.add2(perfil('rvGuarda', [[0.0, 0.02], [0.035, 0.02], [0.04, -0.01], [0.005, -0.014], [0.008, -0.006], [0.032, -0.005], [0.03, 0.012]], 0.008), M.cromo);
     g.add2(new T3.BoxGeometry(0.006, 0.01, 0.008), M.cromo, 0, 0.078, 0.2);
-    g.userData.ponta = 0.21; g.userData.mira = 0.078; return g;
+    g.userData.ponta = 0.21; g.userData.mira = 0.078;
+    g.userData.recoil = { z: 0, rx: 0, ry: 0, vz: 0, vrx: 0, vry: 0, shake: 0 };
+    g.userData.recoilBase = { z: 0, rx: 0, ry: 0 };
+    return g;
   }
   if (k === 'pistola') {
     g.add2(perfil('pSlide', [[-0.045, 0.024], [0.155, 0.024], [0.158, 0.03], [0.158, 0.058], [-0.04, 0.058], [-0.048, 0.05]], 0.03), m.metal);
@@ -120,7 +123,41 @@ M3.criarArma = function (id) {
     for (const s of [-1, 1]) g.add2(new T3.CylinderGeometry(0.006, 0.006, 0.2, 6), m.escuro, s * 0.03, -0.04, 0.8, 0.25, 0, s * 0.3);
     g.add2(new T3.BoxGeometry(0.07, 0.035, 0.2), M.preto, 0, 0.1, 0.05); g.userData.ponta = 0.97;
   }
+  // estado de recuo do modelo (impulso + mola em M3.impulsarArma / atualizarRecoilArma)
+  g.userData.recoil = { z: 0, rx: 0, ry: 0, vz: 0, vrx: 0, vry: 0, shake: 0 };
+  g.userData.recoilBase = { z: 0, rx: 0, ry: 0 };
   return g;
+};
+/** Impulso no modelo 3D da arma (eixo local: recuo Z, pitch cima, yaw lateral). */
+M3.impulsarArma = function (g, perfil, mul = 1) {
+  if (!g || !g.userData) return;
+  const r = g.userData.recoil || (g.userData.recoil = { z: 0, rx: 0, ry: 0, vz: 0, vrx: 0, vry: 0, shake: 0 });
+  const pf = perfil || {};
+  const m = Math.max(0.15, mul);
+  r.vz -= (pf.coiceTraseiro || 0.3) * m * 0.042;
+  r.vrx -= (pf.coiceCima || 0.4) * m * 0.2;
+  r.vry += (Math.random() - 0.5) * 2 * (pf.coiceLateral || 0.15) * m * 0.14;
+  r.shake = Math.min(0.7, (r.shake || 0) * 0.4 + (pf.tremorRajada || 0) * m * 0.28);
+};
+/** Integra mola do modelo da arma. Recoil soma SOBRE a pose de mira (piv no personagem.js); não zera aimYaw/aimPitch. */
+M3.atualizarRecoilArma = function (g, dt, perfil) {
+  if (!g || !g.userData) return;
+  const r = g.userData.recoil; if (!r) return;
+  const base = g.userData.recoilBase || (g.userData.recoilBase = { z: 0, rx: 0, ry: 0 });
+  const pf = perfil || {};
+  const recup = Math.max(0.35, pf.velocidadeRecuperacao || 1);
+  const k = 95 * recup, d = 14 * Math.sqrt(recup);
+  r.vz += (-k * r.z - d * r.vz) * dt;
+  r.vrx += (-k * r.rx - d * r.vrx) * dt;
+  r.vry += (-k * r.ry - d * r.vry) * dt;
+  r.z += r.vz * dt; r.rx += r.vrx * dt; r.ry += r.vry * dt;
+  r.shake = Math.max(0, (r.shake || 0) - dt * (2.2 * recup));
+  const t = performance.now() * 0.001, sh = r.shake || 0;
+  const sx = sh * Math.sin(t * 52) * 0.012, sy = sh * Math.cos(t * 41) * 0.01;
+  // base = pose de empunhadura; r.* = coice/tremorRajada do perfil — composto no Group filho do piv de mira
+  g.position.z = base.z + r.z + sx * 0.4;
+  g.rotation.x = base.rx + r.rx + sy;
+  g.rotation.y = base.ry + r.ry + sx;
 };
 M3.criarItemMao = function (id) {
   if (S.ARMAS[id]) return M3.criarArma(id);
@@ -142,6 +179,13 @@ M3.criarItemMao = function (id) {
     g.add2(cil('grTopo', 0.014, 0.016, 0.02), m.cinza, 0, 0.065, 0);
     g.add2(new T3.BoxGeometry(0.012, 0.075, 0.006), m.cinza, 0.022, 0.035, 0.0, 0, 0, -0.25);
     g.add2(new T3.TorusGeometry(0.014, 0.0025, 6, 18), m.cinza, -0.025, 0.07, 0, 0, Math.PI / 2);
+  } else if (id === 'torreta') {
+    // tablet de controle da torreta: corpo emborrachado, tela verde com a mira e antena
+    const tela = new T3.MeshBasicMaterial({ toneMapped: false, map: tex(tela2d(192, 128, (gg, w, h) => { gg.fillStyle = '#04140c'; gg.fillRect(0, 0, w, h); gg.strokeStyle = '#34d399'; gg.lineWidth = 3; gg.beginPath(); gg.arc(w / 2, h / 2, 26, 0, 7); gg.moveTo(w / 2 - 44, h / 2); gg.lineTo(w / 2 + 44, h / 2); gg.moveTo(w / 2, h / 2 - 40); gg.lineTo(w / 2, h / 2 + 40); gg.stroke(); gg.fillStyle = '#34d399'; gg.font = '700 16px monospace'; gg.fillText('TORRETA', 8, 20); gg.fillRect(8, h - 16, 90, 6); }), 1, 1) });
+    g.add2(new T3.BoxGeometry(0.22, 0.015, 0.15), m.escuro, 0, 0, 0);
+    g.add2(new T3.BoxGeometry(0.19, 0.004, 0.12), [m.escuro, m.escuro, tela, m.escuro, m.escuro, m.escuro], 0, 0.009, 0);
+    for (const s of [-1, 1]) g.add2(new T3.BoxGeometry(0.03, 0.03, 0.17), m.pol, s * 0.115, 0, 0);
+    g.add2(cil('antTab', 0.004, 0.004, 0.09), m.cinza, 0.09, 0.05, -0.06);
   } else if (id === 'c4') {
     for (let i = 0; i < 3; i++) g.add2(perfil('c4tij', [[-0.1, -0.02], [0.1, -0.02], [0.1, 0.02], [-0.1, 0.02]], 0.05, 0.006), m.massa, (i - 1) * 0.052, 0, 0);
     for (const z of [-0.06, 0.06]) g.add2(new T3.BoxGeometry(0.165, 0.045, 0.018), m.fita, 0, 0, z);

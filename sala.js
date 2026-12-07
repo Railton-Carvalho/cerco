@@ -1,13 +1,16 @@
 'use strict';
 // CERCO: uma sala (mundo salvo) com toda a regra do jogo.
 const S = require('./public/shared.js');
+const ANIM = require('./animais.js');
 // física 3D (Rapier): ligada por padrão. Para voltar à antiga: variável CERCO_FISICA=antiga
 const FIS = require('./public/fisica.js');
 let RAPIER = null;
 const fisicaPronta = process.env.CERCO_FISICA === 'antiga' ? Promise.resolve(null) : FIS.carregar().then(R => { RAPIER = R; if (!process.env.CERCO_QUIETO) console.log('  Física 3D (Rapier ' + R.version() + ') ligada.'); return R; }).catch(e => { console.log('  Rapier não carregou, usando a física antiga:', e.message); return null; });
 const T = S.TILE, W = S.W, H = S.H, DT = S.DT, R = S.R;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const HIST = 45; // 45 passos = 1,5 s de histórico de posição por jogador (ping + tempo de voo da bala)
+const PRISOES = [1.75, 3, 5, 10]; // tempo na cela, em minutos (1,75 = 1:45)
+const textoPrisao = min => { const s = Math.round((min || 1.75) * 60); return s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`; };
+const HIST = 48; // 48 passos = 1,6 s de histórico de posição por jogador (ping + folga da tela + voo da bala)
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 const NOMES_BOTS = ['Zeca', 'Jão', 'Biel', 'Duda', 'Kiko', 'Tonho', 'Lelê', 'Juca', 'Tatá', 'Nino', 'Bebeto', 'Quinho'];
 const AGENDA = [['carro', 100, 240], ['drop', 200, 300], ['banco', 290, 360], ['lendaria', 150, 240], ['carga', 230, 300]]; // [evento, primeira vez, repete a cada] (s)
@@ -18,11 +21,12 @@ function novoMundo() {
     built: [], membros: {}, bots: [], tempo: 0, historico: [], criado: Date.now(), ultimo: Date.now() };
 }
 
+const FIXOS = ['C', 'As', 'Of', 'ce', 'meta', 'Rc', 'cofre', 'prox'];
 class Sala {
   constructor(srv, codigo, dados) {
     this.srv = srv; this.codigo = codigo;
     this.nome = dados.nome; this.criador = dados.criador;
-    this.cfg = Object.assign({ tam: 3, meta: 10000, tempo: 0, horario: 'ciclo', bots: true, prisao: 5 }, dados.cfg || {});
+    this.cfg = Object.assign({ tam: 3, meta: 10000, tempo: 0, horario: 'ciclo', bots: true, prisao: 1.75, botNivel: 'normal' }, dados.cfg || {});
     this.mundo = Object.assign(novoMundo(), dados.mundo || {});
     if (this.mundo.mapaVer !== S.MAPA_VER) { this.mundo.built = []; this.mundo.mapaVer = S.MAPA_VER; }
     if (!this.mundo.melh) this.mundo.melh = [{ oficina: 0, bau: 0, muro: 0, alarme: 0 }, { oficina: 0, bau: 0, muro: 0, alarme: 0 }];
@@ -73,7 +77,7 @@ class Sala {
     const p = {
       id: this.nextId++, nick, bot, team, cls: cls || 'atirador', ws: null, prof: null, naPartida: false,
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, chao: true, est: 100, agach: false, ang: 0, pitch: 0,
-      hp: 100, eq: { colete: null, capacete: null }, inv: S.novoInv(), sel: 0, vivo: false, renasceEm: 0, inp: {}, cash: 0,
+      hp: S.VIDA_MAX, eq: { colete: null, capacete: null }, inv: S.novoInv(), sel: 0, vivo: false, renasceEm: 0, inp: {}, cash: 0,
       recarga: null, proxTiro: 0, curando: null, acao: null, abrindo: null, carro: 0, assento: -1, bloom: 0, ultimoDano: 0,
       stats: { abates: 0, mortes: 0, roubado: 0, depositado: 0, construido: 0, xp: 0, cabeca: 0 }, invSujo: true, rouboAcc: 0, atropelo: 0,
     };
@@ -123,6 +127,7 @@ class Sala {
     p.sel = 0; p.invSujo = true;
   }
   colocarNaPartida(p) {
+    this.mandarTudo = true; // quem entra recebe os campos fixos no próximo pacote
     if (p.naPartida || this.estado !== 'jogo') return;
     p.naPartida = true;
     const m = this.mundo.membros[p.nick.toLowerCase()];
@@ -137,7 +142,7 @@ class Sala {
   nascer(p) {
     const l = this.spawns[p.team], s = l[Math.floor(Math.random() * l.length)];
     p.estado = ''; p.escoltadoPor = 0;
-    Object.assign(p, { x: s.x, y: s.y, z: 0, vx: 0, vy: 0, vz: 0, chao: true, zf: null, est: 100, hp: 100, vivo: true, acao: null, recarga: null, curando: null, proxTiro: 0, path: null, bloom: 0 });
+    Object.assign(p, { x: s.x, y: s.y, z: 0, vx: 0, vy: 0, vz: 0, chao: true, zf: null, est: 100, hp: S.VIDA_MAX, vivo: true, acao: null, recarga: null, curando: null, proxTiro: 0, path: null, bloom: 0 });
     p.ang = p.team === 0 ? 0 : Math.PI; p.pitch = 0;
     if (this.treino && !p.bot) this.kitTreino(p); // treino: volta sempre com tudo
     else if (!p.inv.some(s2 => s2 && S.ARMAS[s2.id])) this.kitInicial(p);
@@ -151,7 +156,7 @@ class Sala {
     p.inv = S.novoInv(p.eq);
     let k = 0;
     for (const id of Object.keys(S.ARMAS)) { const a = S.novaArma(id, S.ARMAS[id].rarFixa != null ? S.ARMAS[id].rarFixa : 4); p.inv[k++] = a; }
-    for (const [id, q] of [['granada', 4], ['fumaca', 4], ['c4', 3], ['kit', 3], ['bandagem', 8], ['placa', 4], ['adrenalina', 3], ['material', 300], ['reparo', 3], ['galao', 2]]) S.guardar(p.inv, id, q);
+    for (const [id, q] of [['granada', 4], ['fumaca', 4], ['c4', 3], ['kit', 3], ['bandagem', 8], ['adrenalina', 3], ['material', 300], ['reparo', 3], ['galao', 2], ['torreta', 1]]) S.guardar(p.inv, id, q);
     for (const id of new Set(Object.values(S.ARMAS).map(a => a.mun))) S.guardar(p.inv, id, S.ITENS[id].pilha);
     p.cash = 99999; p.sel = 0; p.invSujo = true;
   }
@@ -161,12 +166,14 @@ class Sala {
     this.estado = 'jogo'; this.t = 0;
     // cada partida nova começa com a mochila zerada (só quem cair e voltar na MESMA partida recupera o que tinha)
     for (const k in this.mundo.membros) { const mb = this.mundo.membros[k]; mb.inv = null; mb.eq = null; mb.cash = 0; }
-    this.balas = []; this.granadas = []; this.fumacas = []; this.lendaria = null; this.carga = null; this.assaltos = S.ASSALTOS.map(() => ({ volta: 0, alarme: 0 })); this.sabotada = [0, 0]; this.alarmeBase = [-99, -99]; this.c4s = []; this.sacos = []; this.bolsas = []; this.nObj = 1;
+    this.balas = []; this.granadas = []; this.fumacas = []; this.lendaria = null; this.carga = null; this.assaltos = S.ASSALTOS.map(() => ({ volta: 0, alarme: 0 })); this.sabotada = [0, 0]; this.alarmeBase = [-99, -99]; this.c4s = []; this.sacos = []; this.bolsas = []; this.torretas = []; this.nObj = 1; ANIM.criar(this);
     this.sortearCaixas(); this.sortearChao();
     this.iniciarPortoes(); this.sensores = [];
     this.carros = S.SPAWN_CARROS.map((s, i) => this.novoCarro(i + 1, s));
     this.forte = null; this.drop = null; this.banco = { ativo: false, prog: [0, 0], fim: 0 };
-    this.agenda = AGENDA.map(([k, a, r]) => ({ k, t: a, r }));
+    // a agenda não é sempre igual: a 1ª vez de cada evento varia ±20% e cada repetição ±25%
+    this.agenda = AGENDA.map(([k, a, r]) => ({ k, t: a * (0.8 + Math.random() * 0.4), r }));
+    this.ultimoDrop = -1; this.ultimaAvenida = -1;
     this.proxRenda = 30; this.alertas = [-99, -99]; this.avisouPrep = false; this.celaAberta = [0, 0];
     for (const tm of [0, 1]) for (const i of S.CELAS[tm].grade) this.mapa.solid[i] = 8;
     if (this.fis) { try { this.fis.mundo.free(); } catch (e) { } this.fis = null; }
@@ -195,11 +202,23 @@ class Sala {
   // casa = true: a caixa vai para dentro de uma casa (às vezes no 2º andar do sobrado)
   novaPosCaixa(c, outras, casa) {
     c.z = 0;
+    // equilíbrio: a caixa nasce no lado do mapa (oeste/leste) que tem menos caixas, longe de quem está vivo
+    // (não brota na cara de ninguém) e longe de onde estava antes
+    const ant = c.x != null ? { x: c.x, y: c.y } : null, meio = S.MW / 2;
+    let oeste = 0, leste = 0; for (const o of outras) if (o !== c && !(o.volta > this.t)) { if (o.x < meio) oeste++; else leste++; }
+    const lado = oeste === leste ? 0 : oeste < leste ? -1 : 1, vivos = this.naPartida().filter(q => q.vivo);
+    const ok = (x, y, n) => {
+      if (n < 250 && lado && (lado < 0 ? x >= meio : x < meio)) return false;
+      if (n < 400 && vivos.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 < 400 * 400)) return false;
+      if (n < 500 && ant && (ant.x - x) ** 2 + (ant.y - y) ** 2 < 650 * 650) return false;
+      return true;
+    };
     if (casa) {
       const l = this.casasLivres(), m = this.mapa;
       for (let n = 0; n < 300 && l.length; n++) {
         const i = l[Math.floor(Math.random() * l.length)], x = (i % W) * T + 20, y = ((i / W) | 0) * T + 20, z = m.andar && m.andar[i] === 1 && Math.random() < 0.5 ? S.LAJE : 0;
         const minD = n < 200 ? 200 : 90; // ~6 m entre caixas da mesma casa
+        if (!ok(x, y, n)) continue;
         if (outras.some(o => o !== c && (o.z || 0) === z && (o.x - x) ** 2 + (o.y - y) ** 2 < minD * minD)) continue;
         const tx = i % W, ty = (i / W) | 0;
         c.x = x; c.y = y; c.z = z; c.fora = tx < S.OX || tx >= S.OX + S.TW || ty < S.OY || ty >= S.OY + S.TH ? 1 : 0; return;
@@ -210,6 +229,7 @@ class Sala {
       if (!this.lugarLivreCaixa(tx, ty)) continue;
       // bem espalhadas: 15 m de distância de qualquer outra caixa (se não couber, aceita 10 m, depois 6 m)
       const x = tx * T + 20, y = ty * T + 20, minD = n < 450 ? 500 : n < 620 ? 330 : 200;
+      if (!ok(x, y, n)) continue;
       if (outras.some(o => o !== c && (o.x - x) ** 2 + (o.y - y) ** 2 < minD * minD)) continue;
       c.x = x; c.y = y; c.fora = tx < S.OX || tx >= S.OX + S.TW || ty < S.OY || ty >= S.OY + S.TH ? 1 : 0; return;
     }
@@ -281,7 +301,7 @@ class Sala {
   novoCarro(id, s) {
     const d = S.CARROS[s.tipo];
     const gas = s.team >= 0 ? d.tanque : Math.round(d.tanque * (0.25 + Math.random() * 0.45));
-    return { id, tipo: s.tipo, gas, tanque: d.tanque, avisoGas: gas / d.tanque, x: s.x, y: s.y, ang: s.ang, vx: 0, vy: 0, w: 0, vf: 0, hp: d.max, max: d.max, assentos: Array(d.assentos).fill(0), spawn: s, morto: false, renasce: 0, inp: {}, motTeam: -1, ultimoDono: 0 };
+    return { id, tipo: s.tipo, gas, tanque: d.tanque, avisoGas: gas / d.tanque, x: s.x, y: s.y, z: 0, vz: 0, chao: true, ang: s.ang, vx: 0, vy: 0, w: 0, vf: 0, hp: d.max, max: d.max, assentos: Array(d.assentos).fill(0), spawn: s, morto: false, renasce: 0, inp: {}, motTeam: -1, ultimoDono: 0 };
   }
 
   // ---------------- utilidades ----------------
@@ -426,17 +446,18 @@ class Sala {
     p.ultTiroT = this.t;
 // quantos passos voltar no tempo: o que você vê está atrasado pela ida+volta do ping (o retrato veio e o
     // tiro foi) + ~70 ms de suavização da tela. Limite de 0,33 s para não premiar quem tem internet muito ruim.
-    const rtt = p.ws && p.ws.rtt ? p.ws.rtt : 0, atraso = p.bot ? 0 : Math.max(0, Math.min(20, Math.round((rtt + 100 + DT * 1000) / (DT * 1000)))); // ping + 100 ms da tela + 1 passo
+    const rtt = p.ws && p.ws.rtt ? p.ws.rtt : 0, folga = p.folga != null ? p.folga : 100, atraso = p.bot ? 0 : Math.max(0, Math.min(HIST - 3, Math.round((rtt + folga) / (DT * 1000))));
     for (let i = 0; i < a.balas; i++) {
       const yaw = p.ang + gauss() * disp, pt = p.pitch + gauss() * disp * 0.7;
       const cp = Math.cos(pt);
-      this.balas.push({ x: p.x + Math.cos(yaw) * 16, y: p.y + Math.sin(yaw) * 16, z: ez, vx: cp * Math.cos(yaw) * a.vel, vy: cp * Math.sin(yaw) * a.vel, vz: Math.sin(pt) * a.vel, dono: p.id, team: p.team, dmg, arma: s.id, rest: a.alc, alc0: a.alc, tk: this.nTick || 0, carro: p.carro, vidro: -1, atraso, rh: (R + (a.cat === 'sniper' ? S.MARGEM_HIT.sniper : S.MARGEM_HIT.padrao)) ** 2 }); // rh: raio de acerto
+      this.balas.push({ x: p.x + Math.cos(yaw) * 16, y: p.y + Math.sin(yaw) * 16, z: ez, vx: cp * Math.cos(yaw) * a.vel, vy: cp * Math.sin(yaw) * a.vel, vz: Math.sin(pt) * a.vel, dono: p.id, team: p.team, dmg, arma: s.id, rest: a.alc, alc0: a.alc, carro: p.carro, vidro: -1, atraso, nt: this.nTicks || 0, lag: !p.bot, rh: (R + (a.cat === 'sniper' ? S.MARGEM_HIT.sniper : S.MARGEM_HIT.padrao)) ** 2 }); // rh: raio de acerto
     }
     this.fx(Object.assign({ k: 'tiro', id: p.id, x: Math.round(p.x), y: Math.round(p.y), z: Math.round(ez), a: +p.ang.toFixed(3), p: +p.pitch.toFixed(3), w: s.id }, S.silenciado(p.cls, s.id) ? { sil: 1 } : {}));
     if (s.p === 0) this.recarregar(p);
   }
   dano(q, amt, atkId, arma, cabeca) {
     if (!q.vivo || q.estado === 'cela') return;
+    if (q.ctlTorreta && amt > 0) { this.sairTorreta(q, '🚨 Seu corpo foi atingido! O controle da torreta caiu.'); this.fx({ k: 'operador', id: q.id }); }
     let segurou = 0, quebrou = 0;
     if (q.estado === 'caido') { // já no chão: o tiro finaliza
       q.sangue -= amt; this.fx({ k: 'hit', x: Math.round(q.x), y: Math.round(q.y), z: Math.round(q.z + 10), d: Math.round(amt), by: atkId, alvo: q.id });
@@ -445,12 +466,13 @@ class Sala {
     }
     const atk = this.jogadores.get(atkId);
     if (cabeca) {
-      let mult = (S.ARMAS[arma] && S.ARMAS[arma].hs) || 2;
-      if (q.eq.capacete) { const m0 = mult; mult = Math.min(mult, S.ARMADURA.capacete[S.nivelEq(q.eq.capacete)].mult); segurou = amt * (m0 - mult); q.eq.capacete.d -= amt * 0.6 * (q.cls === 'blindado' ? 0.6 : 1); if (q.eq.capacete.d <= 0) { q.eq.capacete = null; quebrou = 1; this.aviso(q, '⛑️ Seu capacete quebrou!'); } q.invSujo = true; }
-      amt *= mult;
-    } else if (q.eq.colete) {
-      const ab = Math.min(q.eq.colete.d / (q.cls === 'blindado' ? 0.6 : 1), amt * S.ARMADURA.colete[S.nivelEq(q.eq.colete)].ab); q.eq.colete.d -= ab * (q.cls === 'blindado' ? 0.6 : 1); amt -= ab; segurou = ab;
-      if (q.eq.colete.d <= 0.5) { q.eq.colete = null; quebrou = 1; this.aviso(q, '🦺 Seu colete acabou!'); }
+        let mult = (S.ARMAS[arma] && S.ARMAS[arma].hs) || 2;
+        // capacete só diminui o multiplicador do tiro de arma na cabeça (sniper continua doendo mais)
+        if (q.eq.capacete && S.ARMAS[arma]) { const m0 = mult, mc = S.ARMADURA.capacete[S.nivelEq(q.eq.capacete)].mult; mult = Math.min(mult, mult > 2 ? mc + 0.4 : mc); segurou = amt * (m0 - mult); }
+        amt *= mult;
+      } else if (q.eq.colete && S.ARMAS[arma]) {
+        // colete: tira uma porcentagem do dano de bala no corpo (explosão e queda passam inteiras)
+        const red = S.ARMADURA.colete[S.nivelEq(q.eq.colete)].red; segurou = amt * red; amt *= 1 - red;
       q.invSujo = true;
     }
     q.hp -= amt; q.ultimoDano = this.t; q.curando = null;
@@ -463,19 +485,26 @@ class Sala {
   // ---------- derrubado, rendido, escoltado, cela ----------
   derrubar(q, atk, arma, cabeca) {
     if (q.carro) this.sairCarro(q, true);
-    Object.assign(q, { estado: 'caido', hp: 0, sangue: 60, fimSangue: this.t + 25, derrubadoPor: atk ? atk.id : 0, acao: null, recarga: null, curando: null, escoltadoPor: 0 });
+    Object.assign(q, { estado: 'caido', hp: 0, sangue: 60, fimSangue: this.t + 10, derrubadoPor: atk ? atk.id : 0, acao: null, recarga: null, curando: null, escoltadoPor: 0 });
     this.fecharCont(q);
     if (atk && atk.team !== q.team) this.xp(atk, 10);
-    this.fx({ k: 'caiu', a: atk ? atk.nick : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
+    this.fx({ k: 'caiu', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
   }
   levantar(q, p) {
-    Object.assign(q, { estado: '', hp: 30, sangue: 0, escoltadoPor: 0 });
+    Object.assign(q, { estado: '', hp: S.VIDA_MAX * 0.3, sangue: 0, escoltadoPor: 0 });
     this.xp(p, 25); this.missao(p, 'resgatar', 1); if (this.srv.contarLevantar) this.srv.contarLevantar(p);
     this.aviso(q, `💪 ${p.nick} te levantou!`); this.aviso(p, `Você levantou ${q.nick}`);
     this.fx({ k: 'levantou', x: Math.round(q.x), y: Math.round(q.y) });
   }
   // render: pega metade da mochila e do dinheiro e algema
+  // regra para não prender o time inteiro: o último do time que ainda não está algemado nem na cela não pode ser rendido
+  // (1x1 não tem cela, o preso volta na hora, então não entra na regra)
+  ultimoLivre(q) {
+    if (this.cfg.tam === 1) return false;
+    return !this.naPartida().some(o => o !== q && o.team === q.team && o.estado !== 'preso' && o.estado !== 'cela');
+  }
   render(q, p) {
+    if (this.ultimoLivre(q)) { this.aviso(p, `🚫 ${q.nick} é o último livre do time: não dá para render (os outros já estão presos)`); return; }
     const levou = [];
     let alterna = 0;
     q.inv.forEach((s, i) => {
@@ -489,9 +518,9 @@ class Sala {
     const din = Math.floor(q.cash / 2); q.cash -= din; p.cash += din;
     this.pagarRecompensa(q, p);
     q.invSujo = true; p.invSujo = true;
-    Object.assign(q, { estado: 'preso', hp: 35, captorTeam: p.team, escoltadoPor: p.id, semGuarda: 0, fimPreso: this.t + 150 });
+    Object.assign(q, { estado: 'preso', hp: S.VIDA_MAX * 0.35, captorTeam: p.team, escoltadoPor: p.id, semGuarda: 0, fimPreso: this.t + 150 });
     this.xp(p, 30); this.missao(p, 'render', 1);
-    this.aviso(p, `🔗 Você rendeu ${q.nick} e pegou metade da mochila${din ? ' e $' + din : ''}. Leve até a cela da sua base (E solta o braço, F põe no carro)`);
+    this.aviso(p, `🔗 Você rendeu ${q.nick} e pegou metade da mochila${din ? ' e $' + din : ''}. Carregue até a cela da sua base (E baixa do ombro, F põe no carro)`);
     this.aviso(q, `🔗 ${p.nick} te rendeu e levou metade da sua mochila. Se ficar sem inimigo perto por 12 s, você foge`);
     this.fx({ k: 'rendeu', a: p.nick, b: q.nick, ta: p.team, tb: q.team, ida: p.id, idb: q.id, x: Math.round(q.x), y: Math.round(q.y) });
   }
@@ -503,6 +532,13 @@ class Sala {
   prender(q) {
     const cela = S.CELAS[q.captorTeam];
     if (q.carro) this.sairCarro(q, true);
+    // enquanto levavam, os colegas dele podem ter sido presos: sobrou só ele, então ele é solto
+    if (this.ultimoLivre(q)) {
+      const capt = this.jogadores.get(q.escoltadoPor);
+      this.soltar(q, '🔓 Você era o último do time livre: não dá para prender todo mundo, você foi solto!');
+      if (capt) this.aviso(capt, '🚫 Não dá para prender o time inteiro: o último inimigo foi solto');
+      return;
+    }
     // o cofre de quem foi preso paga o time que prendeu (1x1: 25% e volta na hora para a base; outros modos: 15% e cela)
     const x1 = this.cfg.tam === 1, capt = q.captorTeam, multa = Math.floor(this.mundo.cofre[q.team] * (x1 ? 0.25 : 0.15));
     this.mundo.cofre[q.team] -= multa; this.mundo.cofre[capt] += multa; this.sujo = true;
@@ -514,8 +550,8 @@ class Sala {
       this.checarMeta(); return;
     }
     const pos = cela.dentro[Math.floor(Math.random() * cela.dentro.length)];
-    Object.assign(q, { estado: 'cela', x: pos.x, y: pos.y, vx: 0, vy: 0, fimCela: this.t + (this.cfg.prisao || 5) * 60, escoltadoPor: 0, celaTeam: q.captorTeam });
-    this.fx({ k: 'msg', txt: `⛓️ ${q.nick} foi preso na cela dos ${S.NOMES_TIMES[q.captorTeam]} por ${this.cfg.prisao || 5} min (+$${multa}: 15% do cofre inimigo)`, big: 1 });
+    Object.assign(q, { estado: 'cela', x: pos.x, y: pos.y, vx: 0, vy: 0, fimCela: this.t + (this.cfg.prisao || 1.75) * 60, escoltadoPor: 0, celaTeam: q.captorTeam });
+    this.fx({ k: 'msg', txt: `⛓️ ${q.nick} foi preso na cela dos ${S.NOMES_TIMES[q.captorTeam]} por ${textoPrisao(this.cfg.prisao)} (+$${multa}: 15% do cofre inimigo)`, big: 1 });
     this.fx({ k: 'msg', soTime: q.team, txt: `🚨 ${q.nick} está preso na base inimiga! Invadam e abram a grade (segure E) para soltar`, alerta: 1, big: 1 });
     this.checarMeta();
   }
@@ -549,8 +585,11 @@ class Sala {
       if (esc && esc.carro && !q.carro) { const c = this.carro(esc.carro), k = c && c.assentos.findIndex((a, i) => i > 0 && !a); if (k > 0) { c.assentos[k] = q.id; q.carro = c.id; q.assento = k; } }
       if (esc && !esc.carro && q.carro) this.sairCarro(q, true);
       if (esc && !q.carro) {
-        const bx = esc.x - Math.cos(esc.ang) * 34, by = esc.y - Math.sin(esc.ang) * 34, dx = bx - q.x, dy = by - q.y, dd = Math.hypot(dx, dy);
-        if (dd > 300) { q.x = bx; q.y = by; } else if (dd > 4) { const v = Math.min(dd, 300 * DT); q.vx = dx / dd * v / DT; q.vy = dy / dd * v / DT; S.moverCirculo(this.mapa, q, dx / dd * v, dy / dd * v, q.team, 0); }
+        // cola no escolta (cliente põe no ombro); sem “andar atrás” arrastando o corpo
+        const bx = esc.x - Math.cos(esc.ang) * 6, by = esc.y - Math.sin(esc.ang) * 6, dx = bx - q.x, dy = by - q.y, dd = Math.hypot(dx, dy);
+        q.ang = esc.ang; q.vx = 0; q.vy = 0; q.vz = 0; q.chao = true; q.z = 0;
+        if (dd > 8) { if (dd > 280) { q.x = bx; q.y = by; } else S.moverCirculo(this.mapa, q, dx, dy, q.team, 0); }
+        else { q.x = bx; q.y = by; }
       }
       if (S.naBase(this.mapa, q.x, q.y, q.captorTeam)) this.prender(q);
     }
@@ -558,13 +597,21 @@ class Sala {
   matar(p, atk, arma, cabeca) {
     if (p.carro) this.sairCarro(p, true);
     p.estado = ''; p.escoltadoPor = 0;
-    const danoDe = p.danoDe; p.vivo = false; p.danoDe = null; p.hp = 0; p.renasceEm = this.t + (this.treino ? 1.5 : 6); p.stats.mortes++; p.acao = null; p.recarga = null; p.curando = null;
+      const danoDe = p.danoDe; p.danoDe = null;
+    p.vivo = false; p.hp = 0; p.vx = 0; p.vy = 0; p.vz = 0; p.chao = true; p.renasceEm = this.t + (this.treino ? 1.5 : 4); // renascer mais rápido (era 6 s)
+    p.stats.mortes++; p.acao = null; p.recarga = null; p.curando = null; p.inp = Object.assign({}, p.inp, { mx: 0, my: 0, f: false, pula: false, corre: false });
     this.fecharCont(p);
     // tudo o que ele carregava cai numa bolsa
     const itens = p.inv.filter(Boolean);
     for (const k of ['colete', 'capacete', 'mochila']) if (p.eq[k]) itens.push({ id: k, q: 1, d: Math.round(p.eq[k].d || 0), r: S.nivelEq(p.eq[k]) });
-    if (itens.length && !p.bot) this.criarBolsa(p.x, p.y, itens, p.nick);
-    else if (p.bot && Math.random() < 0.5) { const ex = [{ id: ['leve', 'pesada', 'mun_smg', 'cartucho'][Math.floor(Math.random() * 4)], q: 24 }]; if (Math.random() < 0.25) ex.push(S.novaArma(['smg', 'revolver', 'pistolaAuto', 'escopeta', 'rifle'][Math.floor(Math.random() * 5)], S.sortearRaridade(0.3))); if (Math.random() < 0.3) ex.push({ id: 'bandagem', q: 2 }); this.criarBolsa(p.x, p.y, ex, p.nick); }
+    // bot: antes a bolsa era sorteada (e só metade das vezes), mesmo que ele tivesse comprado um fuzil.
+    // Agora ele larga o que tem de verdade (arma, colete) + a munição dela e um pouco de cura
+    if (p.bot) {
+      const arma = itens.find(x => S.ARMAS[x.id] && x.id !== 'pistola');
+      if (arma && S.ARMAS[arma.id].mun) itens.push({ id: S.ARMAS[arma.id].mun, q: { cartucho: 12, mun_sniper: 8, mun_mg: 60 }[S.ARMAS[arma.id].mun] || 30 });
+      if (Math.random() < 0.5) itens.push({ id: 'bandagem', q: 2 });
+    }
+    if (itens.length) this.criarBolsa(p.x, p.y, itens, p.nick, p.z || 0);
     p.eq = { colete: null, capacete: null, mochila: null }; p.inv = S.novoInv(p.eq); p.invSujo = true; p.adren = 0;
     const drop = Math.floor(p.cash * 0.7);
     if (drop > 0) this.sacos.push({ id: this.nObj++, x: p.x, y: p.y, v: drop });
@@ -584,7 +631,7 @@ class Sala {
       if (atk.seq >= 3) { atk.recompensa = Math.min(1000, 250 * (atk.seq - 2)); this.fx({ k: 'msg', txt: `🎯 ${atk.nick} (${S.NOMES_TIMES[atk.team]}) está com a cabeça a prêmio: $${atk.recompensa}! Aparece no mapa de todo mundo`, big: 1 }); }
     }
     p.seq = 0; p.recompensa = 0; p.carga = false;
-    this.fx({ k: 'kill', a: atk ? atk.nick : '', b: p.nick, w: arma, ta: atk ? atk.team : -1, tb: p.team, ida: atk ? atk.id : 0, idb: p.id, hs: cabeca ? 1 : 0, x: Math.round(p.x), y: Math.round(p.y) });
+    this.fx({ k: 'kill', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: p.nick, w: arma, ta: atk ? atk.team : -1, tb: p.team, ida: atk ? atk.id : 0, idb: p.id, hs: cabeca ? 1 : 0, x: Math.round(p.x), y: Math.round(p.y) });
   }
   pagarRecompensa(q, p) {
     if (!q.recompensa || !p || p.team === q.team) return;
@@ -592,11 +639,13 @@ class Sala {
     this.fx({ k: 'msg', txt: `🎯 ${p.nick} pegou a recompensa de $${q.recompensa} pela cabeça de ${q.nick}!`, big: 1 });
     q.recompensa = 0; q.seq = 0;
   }
-  criarBolsa(x, y, itens, dono) { this.bolsas.push({ id: this.nObj++, x, y, itens: itens.concat(Array(Math.max(0, 24 - itens.length)).fill(null)).slice(0, Math.max(24, itens.length)), fim: this.t + 240, dono }); }
-  danoTile(i, amt, team, donoId) {
+  criarBolsa(x, y, itens, dono, z = 0) { this.bolsas.push({ id: this.nObj++, x, y, z, itens: itens.concat(Array(Math.max(0, 24 - itens.length)).fill(null)).slice(0, Math.max(24, itens.length)), fim: this.t + 240, dono }); }
+  danoTile(i, amt, team, donoId, pos) {
     const m = this.mapa; if (m.tTeam[i] === team) return;
     const gi = this.portaoDe ? this.portaoDe[i] : -1; if (gi >= 0 && m.solid[i] === 3) { this.danoPortao(this.portoes[gi], i, amt, donoId); return; }
     this.tHP[i] -= amt;
+    // número de dano para quem atirou (pos = ponto exato do impacto da bala; explosão = meio do quadrado)
+    if (donoId) { const x = pos ? pos.x : (i % W) * T + 20, y = pos ? pos.y : Math.floor(i / W) * T + 20; this.fx({ k: 'dobj', by: donoId, d: Math.round(amt), x: Math.round(x), y: Math.round(y), z: Math.round(pos ? pos.z : S.alturaEm(m, x, y) + 50) }); }
     if (this.tHP[i] <= 0) {
       m.solid[i] = 0; m.tTeam[i] = -1; this.tHP[i] = 0; this.tMax[i] = 0;
       this.mudouTile(i);
@@ -608,6 +657,7 @@ class Sala {
     if (c.morto) return;
     if (team != null && c.motTeam === team && c.assentos.some(Boolean)) return; // não fere o carro do próprio time com gente dentro
     c.hp -= amt; if (donoId) c.ultimoDono = donoId;
+    if (donoId) this.fx({ k: 'dobj', by: donoId, d: Math.round(amt), x: Math.round(c.x), y: Math.round(c.y), z: Math.round(S.alturaEm(this.mapa, c.x, c.y) + (c.z || 0) + 45) });
     for (const id of c.assentos) { const q = id && this.jogadores.get(id); if (q && team != null && q.team !== team) this.dano(q, amt * 0.25, donoId, 'carro', false); }
     if (c.hp <= 0) this.explodirCarro(c);
   }
@@ -621,9 +671,12 @@ class Sala {
   danoForte(amt, donoId) {
     const c = this.forte; if (!c) return;
     c.hp -= amt; c.dmg[donoId] = (c.dmg[donoId] || 0) + amt;
+    if (donoId) this.fx({ k: 'dobj', by: donoId, d: Math.round(amt), x: Math.round(c.x), y: Math.round(c.y), z: Math.round(S.alturaEm(this.mapa, c.x, c.y) + 70) });
     this.missao(this.jogadores.get(donoId), 'carroforte', amt);
     if (c.hp <= 0) {
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; this.sacos.push({ id: this.nObj++, x: c.x + Math.cos(a) * 50, y: c.y + Math.sin(a) * 34, v: 250 }); }
+      // 5 a 8 sacos de valores diferentes, espalhados sem padrão (total ~$1300-1900)
+      const nS = 5 + Math.floor(Math.random() * 4), pesos = Array.from({ length: nS }, () => 0.6 + Math.random()), tot = pesos.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < nS; i++) { const a = i / nS * Math.PI * 2 + (Math.random() - 0.5) * 0.8, r = 35 + Math.random() * 45; this.sacos.push({ id: this.nObj++, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r * 0.75, v: Math.max(80, Math.round(c.grana * pesos[i] / tot / 10) * 10) }); }
       this.fx({ k: 'boom', x: Math.round(c.x), y: Math.round(c.y), grande: 1 });
       this.fx({ k: 'msg', txt: '💥 CARRO-FORTE EXPLODIDO! Corra pegar os sacos de dinheiro', big: 1 });
       for (const [id, d] of Object.entries(c.dmg)) { const p = this.jogadores.get(+id); if (p && d >= 150) this.xp(p, 30); }
@@ -648,8 +701,10 @@ class Sala {
       const k = (1 - d / raio) * 300; p.vx += (p.x - x) / (d || 1) * k; p.vy += (p.y - y) / (d || 1) * k; p.vz = Math.max(p.vz, k * 0.25); p.chao = false;
     }
     for (const c of this.carros) if (!c.morto && dist(c, { x, y }) < raio + 40) this.danoCarro(c, dmgJog * 3, donoId, team);
+    for (const tt of [...this.torretas]) { const d = dist(tt, { x, y }); if (tt.team !== team && d < raio + S.TORRETA.corpo) this.danoTorreta(tt, dmgJog * 1.6 * (1 - Math.min(1, d / (raio + S.TORRETA.corpo)) * 0.6), donoId); }
     if (this.sensores) this.danoSensores(x, y, raio, dmgJog * 2, team);
     if (this.forte && dist(this.forte, { x, y }) < raio + 50) this.danoForte(dmgJog * 3.5, donoId);
+    if (this.animais) ANIM.explosao(this, x, y, raio, dmgJog, donoId);
   }
   atualizarBalas() {
     const m = this.mapa;
@@ -666,7 +721,7 @@ class Sala {
         if (this.fis && andou + passo / n >= dCen) { // chegou no cenário: para no ponto exato do impacto
           const k = (dCen - andou) / passo; b.x += b.vx * DT * k; b.y += b.vy * DT * k; b.z += b.vz * DT * k;
           const st = tCen >= 0 ? m.solid[tCen] : 0;
-          if (tCen >= 0 && (st === 2 || st === 3 || st === 4) && !this.solidBase[tCen]) this.danoTile(tCen, b.dmg * (b.arma === 'escopeta' ? 0.6 : 1), b.team, b.dono);
+          if (tCen >= 0 && (st === 2 || st === 3 || st === 4) && !this.solidBase[tCen]) this.danoTile(tCen, b.dmg * (b.arma === 'escopeta' ? 0.6 : 1), b.team, b.dono, b);
           this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) });
           morta = true; break;
         }
@@ -674,14 +729,17 @@ class Sala {
         b.x += b.vx * DT / n; b.y += b.vy * DT / n; b.z += b.vz * DT / n; b.rest -= passo / n;
         if (b.rest <= 0 || b.x < 0 || b.y < 0 || b.x >= S.MW || b.y >= S.MH) { morta = true; break; }
         const hc = S.alturaEm(this.mapa, b.x, b.y), bz = b.z - hc;
-        if (this.fis) { // só o barulho do vidro quando passa pela janela
+        if (this.fis) { // vidro só se a janela estiver fechada (aberta = vão livre pra atirar)
           const ti = S.I(Math.floor(b.x / T), Math.floor(b.y / T));
-          if (m.solid[ti] === 5 && b.vidro !== ti) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); }
+          if (m.solid[ti] === 5 && b.vidro !== ti && !S.janelaAberta(ti)) {
+            const zj = (m.andar && m.andar[ti] === 4 && bz >= S.LAJE) ? bz - S.LAJE : bz;
+            if (zj >= S.JANELA[0] && zj <= S.JANELA[1]) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); }
+          }
         } else {
         if (bz < 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(hc) }); morta = true; break; }
         const ti = S.I(Math.floor(b.x / T), Math.floor(b.y / T)), st = m.solid[ti], an = m.andar ? m.andar[ti] : 0;
         // laje do 2º andar: bala não atravessa o piso de cima (nem de baixo para cima)
-        if ((an === 1 || an === 3) && (zAnt - S.LAJE) * (bz - S.LAJE) <= 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; break; }
+        if ((an === 1 || an === 3 || an === 6) && (zAnt - S.LAJE) * (bz - S.LAJE) <= 0) { this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; break; }
         const alto = an === 4 ? 2 : 1; // parede de sobrado vai até o 2º andar
         if (st && bz < 150 * alto) {
           let bate = false;
@@ -690,7 +748,7 @@ class Sala {
           else if (st === 1) bate = bz < S.ALT[1] * alto || this.solidBase[ti] && ((ti % W) === 0 || (ti % W) === W - 1 || ti < W || ti >= W * (H - 1));
           else if (st === 2 || st === 3) bate = bz < S.ALT[2];
           else if (st === 4) bate = bz < S.ALT[4];
-          else if (st === 5) { const zj = alto === 2 && bz >= S.LAJE ? bz - S.LAJE : bz; bate = (zj < S.JANELA[0] || zj > S.JANELA[1]) && bz < S.ALT[5] * alto; if (!bate && b.vidro !== ti) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); } }
+          else if (st === 5) { const zj = alto === 2 && bz >= S.LAJE ? bz - S.LAJE : bz; bate = (zj < S.JANELA[0] || zj > S.JANELA[1]) && bz < S.ALT[5] * alto; if (!bate && b.vidro !== ti && !S.janelaAberta(ti)) { b.vidro = ti; this.fx({ k: 'vidro', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); } }
           if (bate) {
             if ((st === 2 || st === 3 || st === 4) && !this.solidBase[ti]) this.danoTile(ti, b.dmg * (b.arma === 'escopeta' ? 0.6 : 1), b.team, b.dono);
             this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) });
@@ -704,8 +762,10 @@ class Sala {
           // A bala acerta se pegar o alvo onde ele está AGORA ou onde ele estava na tela de quem atirou.
           let qx = q.x, qy = q.y, qz = this.alt(q) + q.z, ok = (qx - b.x) ** 2 + (qy - b.y) ** 2 <= (b.rh || (R + 3) ** 2);
           // confere o passo estimado e os vizinhos (±33 ms): a estimativa do ping nunca é exata
-          const volta = Math.min(HIST - 2, b.atraso + ((this.nTick || 0) - (b.tk || 0)));
-          if (!ok && volta && q.hist) for (let dk = -1; dk <= 1 && !ok; dk++) { const k = ((q.histI - volta + dk) % HIST + HIST) % HIST; qx = q.hist[k * 3]; qy = q.hist[k * 3 + 1]; qz = q.hist[k * 3 + 2]; ok = qx !== 0 && (qx - b.x) ** 2 + (qy - b.y) ** 2 <= (b.rh || (R + 3) ** 2); }
+          // a bala é lenta (~100 m/s): enquanto voa, o alvo correndo já saiu do lugar. Conta o alvo onde ele estava na tela
+          // de quem atirou NO CLIQUE (ping + folga + tempo de voo), como jogo de tiro. Bots ficam só com a posição atual.
+          const volta = b.lag ? b.atraso + ((this.nTicks || 0) - (b.nt || 0)) : 0;
+          if (!ok && b.lag && q.hist && volta < HIST - 3) for (let dk = -2; dk <= 2 && !ok; dk++) { const k = ((q.histI - volta + dk) % HIST + HIST) % HIST; qx = q.hist[k * 3]; qy = q.hist[k * 3 + 1]; qz = q.hist[k * 3 + 2]; ok = qx !== 0 && (qx - b.x) ** 2 + (qy - b.y) ** 2 <= (b.rh || (R + 3) ** 2); }
           if (!ok) continue;
           const zz = b.z - qz, alt = S.alturaCorpo(q.agach);
           if (zz < -2 || zz > alt + 4) continue;
@@ -713,6 +773,13 @@ class Sala {
           if (fd > 0) this.dano(q, b.dmg * fd, b.dono, b.arma, zz > alt - 11); morta = true; break;
         }
         if (morta) break;
+        if (this.torretas.length) for (const tt of this.torretas) {
+          if (tt.team === b.team || (tt.x - b.x) ** 2 + (tt.y - b.y) ** 2 > S.TORRETA.corpo ** 2) continue;
+          const zz = b.z - (S.alturaEm(m, tt.x, tt.y) + tt.z); if (zz < -2 || zz > S.TORRETA.cano + 10) continue;
+          this.danoTorreta(tt, b.dmg, b.dono); this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; break;
+        }
+        if (morta) break;
+        if (this.animais && this.animais.length && ANIM.balaAcerta(this, b)) { morta = true; break; }
         for (const c of this.carros) {
           if (c.morto || c.id === b.carro || bz > 52) continue;
           const dx = b.x - c.x, dy = b.y - c.y, ca = Math.cos(c.ang), sa = Math.sin(c.ang);
@@ -723,6 +790,104 @@ class Sala {
         if (f && b.z < 85 && Math.abs(b.x - f.x) < 66 && Math.abs(b.y - f.y) < 30) { this.danoForte(b.dmg, b.dono); this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; }
       }
       if (morta) this.balas.splice(i, 1);
+    }
+  }
+  // ---------------- torreta controlada remotamente ----------------
+  montarTorreta(p) {
+    const TT = S.TORRETA, t = this.t;
+    if (p.carro || p.naAgua || p.estado) return;
+    if (!p.chao) { this.aviso(p, 'Fique no chão para montar a torreta'); return; }
+    if (this.torretas.filter(o => o.dono === p.id).length >= TT.porJogador) { this.aviso(p, '🛰️ Você já tem uma torreta montada'); return; }
+    if (this.torretas.filter(o => o.team === p.team).length >= TT.porTime) { this.aviso(p, `🛰️ Seu time já tem ${TT.porTime} torretas montadas`); return; }
+    const x = p.x + Math.cos(p.ang) * TT.colocar, y = p.y + Math.sin(p.ang) * TT.colocar;
+    const motivo = S.lugarTorreta(this.mapa, x, y); if (motivo) { this.aviso(p, '🛰️ ' + motivo); return; }
+    if (this.naPartida().some(q => q.vivo && Math.hypot(q.x - x, q.y - y) < R + TT.corpo)) { this.aviso(p, '🛰️ Tem alguém no lugar'); return; }
+    if (this.torretas.some(o => Math.hypot(o.x - x, o.y - y) < TT.corpo * 2.5)) { this.aviso(p, '🛰️ Muito perto de outra torreta'); return; }
+    // no chão firme na mesma altura do jogador (térreo ou 2º andar do sobrado)
+    const z = S.pisoEm(this.mapa, x, y, p.z), dz = Math.abs(S.alturaEm(this.mapa, x, y) + z - (this.alt(p) + p.z));
+    if (dz > 24) { this.aviso(p, '🛰️ Chão desnivelado demais aí'); return; }
+    if (!this.visao(p.x, p.y, x, y, true, this.alt(p) + p.z + 30, S.alturaEm(this.mapa, x, y) + z + 30)) { this.aviso(p, '🛰️ Tem parede no caminho'); return; }
+    if (S.tirar(p.inv, 'torreta', 1) !== 0) return;
+    p.invSujo = true;
+    this.torretas.push({ id: this.nObj++, x, y, z, team: p.team, dono: p.id, hp: TT.hpMax, mun: TT.municao, fim: t + TT.duracao, yaw: p.ang, base: p.ang, pitch: 0, ctl: 0, alvo: 0, travaIni: 0, prox: 0, mYaw: p.ang, mPitch: 0 });
+    this.fx({ k: 'torretaMonta', x: Math.round(x), y: Math.round(y), z: Math.round(z) });
+    this.aviso(p, '🛰️ Torreta montada! Vigia 110° à frente sozinha. Aperte T para controlar pelo tablet.');
+  }
+  alternarTorreta(p) {
+    if (p.ctlTorreta) { this.sairTorreta(p, '📟 Saiu do controle da torreta'); return; }
+    const tt = this.torretas.find(o => o.dono === p.id);
+    if (!tt) { this.aviso(p, '📟 Você não tem torreta montada'); return; }
+    if (!p.vivo || p.estado || p.carro) { this.aviso(p, '📟 Agora não dá para usar o tablet'); return; }
+    p.ctlTorreta = tt.id; tt.ctl = p.id; tt.mYaw = tt.yaw; tt.mPitch = tt.pitch; tt.alvo = 0;
+    p.acao = null; p.recarga = null; p.curando = null; p.rajada = null; p.inp = { mx: 0, my: 0 }; this.fecharCont(p);
+    this.aviso(p, '📟 Controlando a torreta. Seu corpo fica parado e exposto! T sai.');
+    this.fx({ k: 'tablet', id: p.id });
+  }
+  sairTorreta(p, motivo) {
+    const tt = this.torretas.find(o => o.id === p.ctlTorreta);
+    if (tt) tt.ctl = 0;
+    p.ctlTorreta = 0; p.inp = { mx: 0, my: 0 };
+    if (motivo) this.aviso(p, motivo);
+  }
+  danoTorreta(tt, amt, donoId) {
+    tt.hp -= amt;
+    if (tt.hp <= 0) this.removerTorreta(tt, 'destruida', this.jogadores.get(donoId));
+  }
+  removerTorreta(tt, motivo, por) {
+    const i = this.torretas.indexOf(tt); if (i < 0) return;
+    this.torretas.splice(i, 1);
+    const op = tt.ctl && this.jogadores.get(tt.ctl), dono = this.jogadores.get(tt.dono);
+    if (op) this.sairTorreta(op, '');
+    const txt = motivo === 'destruida' ? `💥 Sua torreta foi destruída${por ? ' por ' + por.nick : ''}!` : motivo === 'municao' ? '🛰️ Sua torreta ficou sem munição' : '🛰️ O tempo da sua torreta acabou';
+    if (dono) this.aviso(dono, txt);
+    if (por && por.team !== tt.team) this.xp(por, 25);
+    this.fx({ k: 'torretaFim', x: Math.round(tt.x), y: Math.round(tt.y), z: Math.round(S.alturaEm(this.mapa, tt.x, tt.y) + tt.z + S.TORRETA.cano), boom: motivo === 'destruida' ? 1 : 0 });
+  }
+  // um tiro da torreta (modo auto ou manual)
+  tiroTorreta(tt, modo) {
+    const TT = S.TORRETA, cfg = TT[modo], z0 = S.alturaEm(this.mapa, tt.x, tt.y) + tt.z + TT.cano;
+    tt.mun--; tt.prox = this.t + 1 / cfg.cadencia;
+    const yaw = tt.yaw + gauss() * cfg.disp, pt = tt.pitch + gauss() * cfg.disp * 0.7, cp = Math.cos(pt);
+    const ox = tt.x + Math.cos(tt.yaw) * 24, oy = tt.y + Math.sin(tt.yaw) * 24;
+    this.balas.push({ x: ox, y: oy, z: z0, vx: cp * Math.cos(yaw) * TT.vel, vy: cp * Math.sin(yaw) * TT.vel, vz: Math.sin(pt) * TT.vel, dono: tt.dono, team: tt.team, dmg: cfg.dano, arma: 'torreta', rest: cfg.alcance, carro: 0, vidro: -1, atraso: 0, nt: this.nTicks || 0, lag: true, rh: (R + 6) ** 2 });
+    this.fx({ k: 'tiroT', id: tt.id, x: Math.round(ox), y: Math.round(oy), z: Math.round(z0), a: +tt.yaw.toFixed(3), p: +tt.pitch.toFixed(3), m: modo === 'manual' ? 1 : 0 });
+  }
+  atualizarTorretas() {
+    const t = this.t, TT = S.TORRETA, A = TT.auto;
+    for (const tt of [...this.torretas]) {
+      if (tt.hp <= 0) { this.removerTorreta(tt, 'destruida'); continue; }
+      if (t >= tt.fim) { this.removerTorreta(tt, 'tempo'); continue; }
+      if (tt.mun <= 0) { this.removerTorreta(tt, 'municao'); continue; }
+      const giraPara = (alvoYaw, vel) => { let d = alvoYaw - tt.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; const pass = vel * DT; tt.yaw += Math.max(-pass, Math.min(pass, d)); return Math.abs(d); };
+      const op = tt.ctl && this.jogadores.get(tt.ctl);
+      if (op && op.ctlTorreta === tt.id) {
+        // MANUAL: o operador gira 360° e atira (o servidor valida munição e cadência)
+        tt.alvo = 0; tt.yaw = tt.mYaw; tt.pitch = tt.mPitch;
+        if (op.inp.f && t >= tt.prox) this.tiroTorreta(tt, 'manual');
+        continue;
+      }
+      tt.ctl = 0;
+      // AUTOMÁTICO: só o cone da frente; fumaça e parede escondem o alvo; trava 0,6 s antes de atirar
+      const z0 = S.alturaEm(this.mapa, tt.x, tt.y) + tt.z + TT.cano;
+      let alvo = null, bd = A.alcance;
+      for (const q of this.naPartida()) {
+        if (!q.vivo || q.team === tt.team || q.estado === 'cela' || q.estado === 'preso') continue;
+        const d = dist(tt, q); if (d >= bd) continue;
+        let da = Math.atan2(q.y - tt.y, q.x - tt.x) - tt.base; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+        if (Math.abs(da) > A.cone / 2) continue;
+        if (!this.visao(tt.x, tt.y, q.x, q.y, false, z0, this.alt(q) + q.z + 40)) continue;
+        bd = d; alvo = q;
+      }
+      if (!alvo) {
+        tt.alvo = 0;
+        // varredura lenta de um lado para o outro do cone
+        giraPara(tt.base + Math.sin(t * A.varre + tt.id) * A.cone / 2 * 0.9, A.giro * 0.4); tt.pitch *= 0.9;
+        continue;
+      }
+      if (tt.alvo !== alvo.id) { tt.alvo = alvo.id; tt.travaIni = t; this.fx({ k: 'trava', id: tt.id, x: Math.round(tt.x), y: Math.round(tt.y), alvo: alvo.id }); }
+      const falta = giraPara(Math.atan2(alvo.y - tt.y, alvo.x - tt.x), A.giro);
+      tt.pitch = Math.atan2(this.alt(alvo) + alvo.z + (alvo.agach ? 28 : 36) - z0, Math.max(1, bd));
+      if (t - tt.travaIni >= A.travar && falta < 0.12 && t >= tt.prox) this.tiroTorreta(tt, 'auto');
     }
   }
   atualizarGranadas() {
@@ -846,7 +1011,7 @@ class Sala {
       const ps = S.TERRITORIOS[0];
       if (this.mundo.terr[0].dono >= 0 && mot && mot.team === this.mundo.terr[0].dono && dist(c, ps) < ps.r + 60 && c.hp < c.max) c.hp = Math.min(c.max, c.hp + 40 * DT);
       // quem está dentro anda junto
-      c.assentos.forEach((id, k) => { const q = id && this.jogadores.get(id); if (!q) return; const [ox, oy] = S.ASSENTOS[k] || [0, 0]; q.x = c.x + ca * ox - sa * oy; q.y = c.y + sa * ox + ca * oy; q.z = 0; q.vx = c.vx; q.vy = c.vy; });
+      c.assentos.forEach((id, k) => { const q = id && this.jogadores.get(id); if (!q) return; const [ox, oy] = S.ASSENTOS[k] || [0, 0]; q.x = c.x + ca * ox - sa * oy; q.y = c.y + sa * ox + ca * oy; q.z = c.z || 0; q.vx = c.vx; q.vy = c.vy; });
     }
     // carro contra carro
     for (let a = 0; a < this.carros.length; a++) for (let b = a + 1; b < this.carros.length; b++) {
@@ -886,11 +1051,12 @@ class Sala {
   usarE(p) {
     if (!p.vivo || p.estado || p.carro || this.estado !== 'jogo') return;
     let pr = null, bdp = 80; for (const q of this.naPartida()) if (q.estado === 'preso' && q.captorTeam === p.team && !q.carro && dist(p, q) < bdp) { bdp = dist(p, q); pr = q; }
-    if (pr) { pr.escoltadoPor = pr.escoltadoPor === p.id ? 0 : p.id; this.aviso(p, pr.escoltadoPor ? `🔗 Levando ${pr.nick} pelo braço` : `Você soltou o braço de ${pr.nick} (ele fica algemado)`); return; }
+    if (pr) { pr.escoltadoPor = pr.escoltadoPor === p.id ? 0 : p.id; this.aviso(p, pr.escoltadoPor ? `🔗 Carregando ${pr.nick} no ombro` : `Você baixou ${pr.nick} (ele fica algemado)`); return; }
     if (p.abrindo) { this.fecharCont(p); return; }
     const meuBau = S.BAUS[p.team];
     if (dist(p, meuBau) < 80) { this.abrirCont(p, { tipo: 'bau', team: p.team }); return; }
-    let bb = null, bd = 60; for (const b of this.bolsas) { const d = dist(p, b); if (d < bd) { bd = d; bb = b; } }
+    // bolsa: alcance maior (era 1,8 m, difícil de acertar em cima do corpo) e só no mesmo andar
+    let bb = null, bd = 85; for (const b of this.bolsas) { const d = dist(p, b); if (d < bd && Math.abs((b.z || 0) - (p.z || 0)) < 60) { bd = d; bb = b; } }
     if (bb) { this.abrirCont(p, { tipo: 'bolsa', id: bb.id }); return; }
     if (dist(p, S.LOJAS[p.team]) < 90) { this.abrirCont(p, { tipo: 'loja' }); return; }
     let gp = null, gd = 75; for (const g of this.portoes || []) if (g.team === p.team) { const d = dist(p, g); if (d < gd) { gd = d; gp = g; } }
@@ -919,7 +1085,21 @@ class Sala {
     if (A.l === p.inv && A.i === p.sel || B.l === p.inv && B.i === p.sel) { p.recarga = null; p.curando = null; }
     this.depoisDeMover(p, A.l, B.l);
   }
-  contPerto(p) { const pos = this.posCont(p); return pos && dist(p, pos) < 120 && p.vivo; }
+  contPerto(p) { const pos = this.posCont(p); return pos && dist(p, pos) < 130 && p.vivo; }
+  // pegar tudo da bolsa/baú aberto: veste o que for melhor, guarda o resto; o que não couber fica
+  pegarTudo(p) {
+    if (!p.naPartida || !this.contPerto(p)) return; const l = this.contDe(p); if (!l) return;
+    let cheia = false;
+    for (let i = 0; i < l.length; i++) {
+      const it = l[i]; if (!it) continue;
+      if (S.ITENS[it.id].tipo === 'equip' && this.autoEquipar(p, it.id, { r: it.r, d: it.d })) { l[i] = null; continue; }
+      const extra = Object.assign({}, it); delete extra.id; delete extra.q;
+      const sobra = S.guardar(p.inv, it.id, it.q, extra);
+      if (sobra) { it.q = sobra; cheia = true; } else l[i] = null;
+    }
+    if (cheia) this.aviso(p, 'Mochila cheia: o resto ficou na bolsa');
+    this.depoisDeMover(p, l, p.inv);
+  }
   depoisDeMover(p, la, lb) {
     p.invSujo = true;
     for (const l of new Set([la, lb])) if (l !== p.inv) { this.contMudou(l); const b = this.bolsas.find(o => o.itens === l); if (b && !b.itens.some(Boolean)) { this.bolsas.splice(this.bolsas.indexOf(b), 1); for (const q of this.jogadores.values()) if (q.abrindo && q.abrindo.id === b.id) this.fecharCont(q); } }
@@ -959,9 +1139,17 @@ class Sala {
   }
   largar(p, m) {
     if (!p.naPartida || !p.vivo) return;
-    const i = m.i | 0, s = p.inv[i]; if (!s) return;
-    const q = m.q ? Math.max(1, Math.min(s.q, m.q | 0)) : s.q;
-    const it = Object.assign({}, s, { q }); s.q -= q; if (!s.q) p.inv[i] = null;
+    let it;
+    if (m.eq) { // largar colete/capacete/mochila que está vestido
+      const k = ['capacete', 'mochila'].includes(m.eq) ? m.eq : 'colete', e = p.eq[k]; if (!e) return;
+      if (k === 'mochila' && !this.podeTirarMochila(p, S.INV)) { this.aviso(p, '🎒 Esvazie os espaços extras antes de tirar a mochila'); return; }
+      it = { id: k, q: 1, d: Math.round(e.d || 0), r: S.nivelEq(e) }; p.eq[k] = null; this.ajustarInv(p);
+    } else {
+      const i = m.i | 0, s = p.inv[i]; if (!s) return;
+      const q = m.q ? Math.max(1, Math.min(s.q, m.q | 0)) : s.q;
+      it = Object.assign({}, s, { q }); s.q -= q; if (!s.q) p.inv[i] = null;
+      if (i === p.sel) { p.recarga = null; p.curando = null; }
+    }
     let b = this.bolsas.find(o => dist(o, p) < 50 && o.itens.some(x => !x));
     if (b) { const extra = Object.assign({}, it); delete extra.id; delete extra.q; S.guardar(b.itens, it.id, it.q, extra); this.contMudou(b.itens); }
     else this.criarBolsa(p.x + Math.cos(p.ang) * 30, p.y + Math.sin(p.ang) * 30, [it], p.nick);
@@ -1038,15 +1226,15 @@ class Sala {
       if (m.curto) { // botão direito: joga e gruda na 1ª coisa que bater (parede, portão, carro, chão)
         const g = S.lancarGranada(p.x, p.y, this.alt(p) + p.z, p.ang, p.pitch, p.vx, p.vy, 'c4');
         this.granadas.push(Object.assign(g, { c4: 1, fim: this.t + 9, dono: p.id, team: p.team }));
-        this.aviso(p, '💣 C4 jogada: explode 4 s depois de grudar'); this.fx({ k: 'joga', id: p.id }); return;
+        this.aviso(p, '💣 C4 jogada: explode 4 s depois de grudar'); this.fx({ k: 'arremesso', id: p.id }); this.fx({ k: 'joga', id: p.id }); return;
       }
       this.c4s.push({ x: p.x + Math.cos(p.ang) * 22, y: p.y + Math.sin(p.ang) * 22, team: p.team, dono: p.id, fim: this.t + 4 });
       this.aviso(p, '💣 C4 armada! Saia de perto (4 s)');
+    } else if (d.tipo === 'torreta') {
+      this.montarTorreta(p);
     } else if (d.tipo === 'sensor' || d.tipo === 'armadilha') { this.instalar(p, s, d.tipo);
     } else if (d.tipo === 'placa') {
-      const c = p.eq.colete; if (!c) { this.aviso(p, '🦺 Vista um colete primeiro'); return; }
-      const max = S.ARMADURA.colete[S.nivelEq(c)].d; if (c.d >= max - 1) { this.aviso(p, '🦺 Seu colete já está inteiro'); return; }
-      S.tirar(p.inv, 'placa', 1); c.d = Math.min(max, c.d + 50); p.invSujo = true; this.aviso(p, `🦺 Colete consertado (${Math.round(c.d)}/${max})`); this.fx({ k: 'placa', id: p.id });
+      this.aviso(p, '🦺 O colete não quebra mais: a placa não é necessária (pode largar)');
     } else if (d.tipo === 'adrenalina') {
       if (p.adren > this.t) { this.aviso(p, '💉 A adrenalina ainda está fazendo efeito'); return; }
       S.tirar(p.inv, 'adrenalina', 1); p.adren = this.t + S.ADREN.tempo; p.invSujo = true; this.aviso(p, '💉 Adrenalina! Corra!'); this.fx({ k: 'adren', id: p.id });
@@ -1066,9 +1254,9 @@ class Sala {
   }
   curar(p, id) {
     if (p.estado) return;
-    if (!id) id = S.contar(p.inv, 'bandagem') && p.hp < 100 ? (p.hp < 45 && S.contar(p.inv, 'kit') ? 'kit' : 'bandagem') : S.contar(p.inv, 'kit') ? 'kit' : null;
+    if (!id) id = S.contar(p.inv, 'bandagem') && p.hp < S.VIDA_MAX ? (p.hp < S.VIDA_MAX * 0.45 && S.contar(p.inv, 'kit') ? 'kit' : 'bandagem') : S.contar(p.inv, 'kit') ? 'kit' : null;
     if (!id || !S.contar(p.inv, id)) { this.aviso(p, 'Sem bandagem nem kit médico'); return; }
-    if (p.hp >= 100) { this.aviso(p, 'Vida cheia'); return; }
+    if (p.hp >= S.VIDA_MAX) { this.aviso(p, 'Vida cheia'); return; }
     const d = S.ITENS[id];
     p.curando = { fim: this.t + d.tempo * (p.cls === 'medico' ? 0.5 : 1), id, dur: d.tempo * (p.cls === 'medico' ? 0.5 : 1) }; p.recarga = null;
   }
@@ -1166,8 +1354,21 @@ class Sala {
       for (const q of this.naPartida()) {
         if (q === p || !q.vivo || !q.estado || q.carro) continue; const d = dist(p, q); if (d >= bd) continue;
         if (q.estado === 'caido' && q.team === p.team && E) { alvo = q; dur = p.cls === 'medico' ? 2 : 4; tipo = 'levantar'; bd = d; }
-        else if (q.estado === 'caido' && q.team !== p.team && RB) { alvo = q; dur = p.cls === 'assaltante' ? 2 : 3; tipo = 'render'; bd = d; }
+        else if (q.estado === 'caido' && q.team !== p.team && RB) {
+          if (this.ultimoLivre(q)) { if (!(p.avUltimo > this.t)) { p.avUltimo = this.t + 3; this.aviso(p, `🚫 ${q.nick} é o último livre do time: não dá para render`); } continue; }
+          alvo = q; dur = p.cls === 'assaltante' ? 2 : 3; tipo = 'render'; bd = d;
+        }
         else if (q.estado === 'preso' && q.team === p.team && E) { alvo = q; dur = 5; tipo = 'algema'; bd = d; }
+      }
+      if (!alvo && p.cls === 'engenheiro') {
+        let tt = null, bt = 70; for (const o of this.torretas) if (o.team === p.team && o.hp < S.TORRETA.hpMax && dist(p, o) < bt) { bt = dist(p, o); tt = o; }
+        if (tt) {
+          tt.hp = Math.min(S.TORRETA.hpMax, tt.hp + S.TORRETA.reparo * DT);
+          p.acao = { k: 'reparoT', alvo: tt, ini: this.t, dur: 1, prog: tt.hp / S.TORRETA.hpMax };
+          if (!(p.somReparoT > this.t)) { p.somReparoT = this.t + 0.5; this.fx({ k: 'reparo', x: Math.round(tt.x), y: Math.round(tt.y) }); }
+          if (tt.hp >= S.TORRETA.hpMax) this.aviso(p, '🔧 Torreta consertada');
+          return;
+        }
       }
       const cela = S.CELAS[1 - p.team];
       if (!alvo && E && dist(p, cela.porta) < 75 && !this.celaAberta[1 - p.team] && this.naPartida().some(q => q.estado === 'cela' && q.celaTeam === 1 - p.team && q.team === p.team)) { alvo = cela; dur = 6; tipo = 'cela'; }
@@ -1206,7 +1407,7 @@ class Sala {
     const bauDeles = S.BAUS[1 - p.team];
     let alvo = null, dur = 0, tipo = '';
     if (RB && dist(p, bauDeles) < 80 && t >= S.PREP) { alvo = bauDeles; dur = p.cls === 'assaltante' ? 5 : 9; tipo = 'arrombar'; }
-    else if (E && this.drop && dist(p, this.drop) < 55) { alvo = this.drop; dur = 4; tipo = 'drop'; }
+    else if (E && this.drop && this.t >= (this.drop.pousa || 0) && dist(p, this.drop) < 55) { alvo = this.drop; dur = 4; tipo = 'drop'; }
     else if (E && this.lendaria && dist(p, this.lendaria) < 60) { alvo = this.lendaria; dur = 10; tipo = 'lendaria'; }
     else if (E && this.carga && !this.carga.por && dist(p, this.carga) < 55) { alvo = this.carga; dur = 1.5; tipo = 'carga'; }
     else if (RB && t >= S.PREP && dist(p, S.OFICINAS[1 - p.team]) < 60 && this.mundo.melh[1 - p.team].oficina && t >= this.sabotada[1 - p.team]) { alvo = S.OFICINAS[1 - p.team]; dur = 8; tipo = 'sabotar'; }
@@ -1231,9 +1432,22 @@ class Sala {
     }
   }
   // quanto mais longe da sua base, mais alto e fora da cidade, mais raro o que vem na caixa
+  // e melhora com o tempo de partida (até +0,25 aos 25 min): no fim as caixas valem mais
   sorteCaixa(p, c) {
     const minha = S.COFRES[p.team].x, lado = Math.min(1, Math.abs(c.x - minha) / (S.MW * 0.5));
-    return Math.max(0, Math.min(1, lado * 0.65 + Math.min(1, S.alturaEm(this.mapa, c.x, c.y) * S.ESC / 8) * 0.25 + (c.fora ? 0.2 : 0)));
+    return Math.max(0, Math.min(1, lado * 0.55 + Math.min(1, S.alturaEm(this.mapa, c.x, c.y) * S.ESC / 8) * 0.2 + (c.fora ? 0.15 : 0) + Math.min(0.25, this.t / 6000)));
+  }
+  // quantas caixas devem estar no mapa agora: muitas no começo (para todo mundo se equipar), menos com o tempo,
+  // e proporcional ao número de jogadores na partida
+  alvoCaixas() {
+    const N = this.caixas.length, nJog = this.naPartida().length;
+    const fase = this.t < S.PREP + 120 ? 1 : this.t < 900 ? 0.85 : 0.7;
+    return Math.max(8, Math.round(N * fase * Math.max(0.55, Math.min(1, nJog / 8))));
+  }
+  // tempo até a caixa voltar: 40-70 s, mais demorado se já tem caixa demais no mapa, mais rápido se tem pouca
+  voltaCaixa() {
+    const ativas = this.caixas.filter(o => !(o.volta > this.t)).length, alvo = this.alvoCaixas();
+    return (40 + Math.random() * 30) * Math.max(0.6, Math.min(2.2, (ativas / alvo) ** 1.5));
   }
   abrirCaixa(p, c) {
     // caixa especial: épica (roxa) ou lendária (dourada). Sempre arma da raridade da caixa + munição,
@@ -1250,21 +1464,40 @@ class Sala {
     if (rar === 4) this.fx({ k: 'msg', txt: `🟨 ${p.nick} (${S.NOMES_TIMES[p.team]}) abriu uma caixa lendária!` });
     return;
     const sorte = this.sorteCaixa(p, c);
-    c.volta = this.t + 50; this.novaPosCaixa(c, this.caixas, Math.random() < 0.4); this.xp(p, 3); this.missao(p, 'caixas', 1);
+    c.volta = this.t + this.voltaCaixa(); this.novaPosCaixa(c, this.caixas, Math.random() < 0.4); this.xp(p, 3); this.missao(p, 'caixas', 1);
     const dar = (id, q, txt, extra) => { this.receber(p, id, q, extra || null); this.aviso(p, '📦 ' + txt); };
-    const r0 = Math.random();
-    if (r0 < 0.15) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(sorte), a = S.novaArma(id, rr); dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p }); if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return; }
-    if (r0 < 0.22) { const id = ['colete', 'capacete', 'mochila'][Math.floor(Math.random() * 3)], nv = Math.max(1, Math.min(3, S.sortearRaridade(sorte))); if (!this.autoEquipar(p, id, { r: nv })) dar(id, 1, `${S.ITENS[id].nome} nível ${nv} (o seu é melhor: foi para a mochila)`, { r: nv }); return; }
-    if (r0 < 0.27) { const id = ['placa', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
+    // chance de arma/armadura: maior para quem só tem a pistola, e garantida depois de 5 caixas seguidas sem nenhuma
+    const soPistola = !p.inv.some(x => x && S.ARMAS[x.id] && x.id !== 'pistola');
+    p.semPremio = (p.semPremio || 0) + 1;
+    // chances (por caixa): arma 25%, colete 10%, capacete 8%, mochila 4%, placa/adrenalina/fumaça 8%, o resto 45%
+    const r0 = p.semPremio >= 5 ? Math.random() * 0.43 : Math.random() * (soPistola ? 0.75 : 1);
+    if (r0 < 0.47) p.semPremio = 0;
+    if (r0 < 0.25) {
+      // arma boa: raridade puxada para cima (+0,25 de sorte) e vem com munição para usar na hora
+      const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'), id = ids[Math.floor(Math.random() * ids.length)], rr = S.sortearRaridade(Math.min(1, sorte + 0.25)), a = S.novaArma(id, rr);
+      dar(id, 1, `${S.ITENS[id].nome} ${S.RARIDADES[rr].nome.toUpperCase()}!`, { r: a.r, p: a.p });
+      const mun = S.ARMAS[id].mun; if (mun && S.ITENS[mun]) this.receber(p, mun, { cartucho: 14, mun_sniper: 10, mun_mg: 80 }[mun] || 40);
+      if (rr >= 3) this.fx({ k: 'msg', txt: `✨ ${p.nick} achou ${S.ITENS[id].nome} ${S.RARIDADES[rr].nome}!` }); return;
+    }
+    if (r0 < 0.47) {
+      const id = r0 < 0.35 ? 'colete' : r0 < 0.43 ? 'capacete' : 'mochila', nv = Math.max(1, Math.min(3, S.sortearRaridade(sorte)));
+      // bug antigo: peça igual ou pior que a sua ia para a mochila (ocupava espaço e parecia que a caixa não deu nada).
+      // Agora: se a sua já é melhor, a caixa troca por algo útil (placa para colete, munição/cura para o resto)
+      if (this.autoEquipar(p, id, { r: nv })) return;
+      if (id === 'colete' || id === 'capacete') { dar('bandagem', 3, `${S.ITENS[id].nome} nível ${nv}: o seu é igual ou melhor, virou +3 bandagens`); return; }
+      dar('bandagem', 3, 'Mochila igual à sua: virou +3 bandagens'); return;
+    }
+    if (r0 < 0.55) { const id = ['granada', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)]; dar(id, 1, `+1 ${S.ITENS[id].nome.toLowerCase()}`); return; }
     const r = Math.random();
-    if (r < 0.32) { const v = Math.round((70 + Math.floor(Math.random() * 110)) * (1 + sorte)); p.cash += v; this.aviso(p, `📦 +$${v}`); }
-    else if (r < 0.5) { const v = 20 + Math.floor(Math.random() * 20); dar('material', v, `+${v} de material`); }
-    else if (r < 0.68) { const naMao = p.inv.find(x => x && S.ARMAS[x.id] && x.id !== 'pistola'), k = naMao && Math.random() < 0.6 ? S.ARMAS[naMao.id].mun : ['leve', 'pesada', 'cartucho', 'mun_smg', 'mun_sniper', 'mun_mg'][Math.floor(Math.random() * 6)], v = { cartucho: 10, mun_sniper: 8, mun_mg: 60 }[k] || 30; dar(k, v, `+${v} ${S.ITENS[k].nome.toLowerCase()}`); }
-    else if (r < 0.8) dar('bandagem', 2, '+2 bandagens');
-    else if (r < 0.85) dar('kit', 1, '+1 kit médico');
-    else if (r < 0.89) dar('granada', 1, '+1 granada');
-    else if (r < 0.95) dar('placa', 1, '+1 placa de proteção');
-    else if (r < 0.98) dar('galao', 1, 'Um galão de gasolina!');
+    // resto: munição virou o mais comum (34%) e vem mais; 75% das vezes é a da arma que você tem
+    if (r < 0.24) { const v = Math.round((60 + Math.floor(Math.random() * 120)) * (1 + sorte) / 5) * 5; p.cash += v; this.aviso(p, `📦 +$${v}`); }
+    else if (r < 0.36) { const v = 20 + Math.floor(Math.random() * 20); dar('material', v, `+${v} de material`); }
+    else if (r < 0.70) { const naMao = p.inv.find(x => x && S.ARMAS[x.id] && x.id !== 'pistola'), k = naMao && Math.random() < 0.75 ? S.ARMAS[naMao.id].mun : ['leve', 'pesada', 'cartucho', 'mun_smg', 'mun_sniper', 'mun_mg'][Math.floor(Math.random() * 6)], v = { cartucho: 16, mun_sniper: 12, mun_mg: 90 }[k] || 45; dar(k, v, `+${v} ${S.ITENS[k].nome.toLowerCase()}`); }
+    else if (r < 0.82) dar('bandagem', 2, '+2 bandagens');
+    else if (r < 0.88) dar('kit', 1, '+1 kit médico');
+    else if (r < 0.93) dar('granada', 1, '+1 granada');
+    else if (r < 0.97) dar('kit', 1, '+1 kit médico');
+    else if (r < 0.99) dar('galao', 1, 'Um galão de gasolina!');
     else dar('reparo', 1, '+1 kit de reparo');
   }
   abrirLendaria(p) {
@@ -1320,26 +1553,48 @@ class Sala {
     }
   }
   abrirDrop(p) {
-    const dd = S.novaArma('dourada'); this.receber(p, 'dourada', 1, { r: dd.r, p: dd.p });
-    this.receber(p, 'pesada', 80); p.cash += 300;
-    p.eq.colete = { d: S.ARMADURA.colete[3].d, r: 3 }; p.eq.capacete = { d: S.ARMADURA.capacete[3].d, r: 3 }; p.invSujo = true;
-    this.fx({ k: 'msg', txt: `📦 ${p.nick} (${S.NOMES_TIMES[p.team]}) pegou o PACOTE e o Fuzil Dourado!`, big: 1 });
+    // conteúdo sorteado: 40% Fuzil Dourado, senão uma arma lendária; armadura nível 2-3; cura, munição e dinheiro variam
+    let arma = 'dourada';
+    if (Math.random() < 0.6) { const ids = Object.keys(S.ARMAS).filter(k => k !== 'dourada' && k !== 'pistola'); arma = ids[Math.floor(Math.random() * ids.length)]; }
+    const dd = arma === 'dourada' ? S.novaArma('dourada') : S.novaArma(arma, 4); this.receber(p, arma, 1, { r: dd.r, p: dd.p });
+    const mun = S.ARMAS[arma].mun; if (mun && S.ITENS[mun]) this.receber(p, mun, { cartucho: 20, mun_sniper: 15, mun_mg: 120 }[mun] || 70);
+    const nv = () => Math.random() < 0.6 ? 3 : 2;
+    for (const k of ['colete', 'capacete']) { const r = nv(), at = p.eq[k]; if (!at || (at.r || 0) < r || at.d < S.ARMADURA[k][r].d) p.eq[k] = { d: S.ARMADURA[k][r].d, r }; }
+    const cura = Math.random() < 0.5 ? ['kit', 1 + Math.floor(Math.random() * 2)] : ['bandagem', 3 + Math.floor(Math.random() * 3)]; this.receber(p, cura[0], cura[1]);
+    if (Math.random() < 0.4) this.receber(p, ['granada', 'adrenalina', 'fumaca'][Math.floor(Math.random() * 3)], 1);
+    if (Math.random() < 0.15) { this.receber(p, 'torreta', 1); this.aviso(p, '🛰️ Veio uma TORRETA REMOTA no pacote!'); }
+    p.cash += 200 + Math.floor(Math.random() * 6) * 50; p.invSujo = true;
+    this.fx({ k: 'msg', txt: `📦 ${p.nick} (${S.NOMES_TIMES[p.team]}) pegou o PACOTE: ${S.ITENS[arma].nome}${arma === 'dourada' ? '' : ' lendária'}!`, big: 1 });
     this.xp(p, 20); this.drop = null;
   }
 
   // ---------------- eventos, territórios e objetivo ----------------
   evento(k) {
     if (k === 'carro') {
-      const dir = Math.random() < 0.5 ? 1 : -1, y = (S.OY + (Math.random() < 0.5 ? 7.5 : 56.5)) * T;
-      this.forte = { x: dir > 0 ? 90 : S.MW - 90, y, dir, hp: 1800, max: 1800, dmg: {} };
+      // avenida: evita repetir a última (70%); sentido, velocidade, blindagem e paradas sorteados
+      const avs = [7.5, 56.5]; let av = Math.floor(Math.random() * avs.length); if (av === this.ultimaAvenida && Math.random() < 0.7) av = 1 - av; this.ultimaAvenida = av;
+      const dir = Math.random() < 0.5 ? 1 : -1, y = (S.OY + avs[av]) * T, nJog = this.naPartida().length;
+      const hp = Math.round(Math.min(2400, Math.max(1400, 1300 + nJog * 110)) * (0.9 + Math.random() * 0.2));
+      const nPar = Math.random() < 0.35 ? 0 : Math.random() < 0.6 ? 1 : 2, paradas = [];
+      for (let i = 0; i < nPar; i++) paradas.push(S.MW * (0.25 + Math.random() * 0.5));
+      paradas.sort((a, b) => dir > 0 ? a - b : b - a);
+      this.forte = { x: dir > 0 ? 90 : S.MW - 90, y, dir, hp, max: hp, dmg: {}, vel: 58 + Math.random() * 26, paradas, parado: 0, grana: Math.round(1300 + Math.random() * 600) };
       this.fx({ k: 'msg', txt: '🚚 Um CARRO-FORTE está passando na avenida! Exploda ele para pegar o dinheiro', big: 1, evento: 1 });
     } else if (k === 'drop') {
-      let tx, ty, n = 0;
-      do { tx = 8 + Math.floor(Math.random() * (W - 16)); ty = 6 + Math.floor(Math.random() * (H - 12)); n++; } while ((this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
-      this.drop = { x: tx * T + 20, y: ty * T + 20 };
-      this.fx({ k: 'msg', txt: '📦 Um PACOTE caiu de paraquedas! Fuzil Dourado, colete e capacete', big: 1, evento: 1 });
+      // ~65% praça/entorno, ~35% secundário; evita sólidos e chão inválido
+      // a praça segue mais provável, mas não repete o mesmo ponto da vez anterior e espalha até ±4 quadrados
+      let tx, ty, n = 0, zona;
+      do {
+        zona = S.sortearZona(0.55); if (zona === this.ultimoDrop && n < 20) { n++; continue; }
+        tx = Math.max(2, Math.min(W - 3, Math.round(zona[0] + (Math.random() - 0.5) * 8)));
+        ty = Math.max(2, Math.min(H - 3, Math.round(zona[1] + (Math.random() - 0.5) * 8)));
+        n++;
+      } while ((tx === undefined || this.mapa.solid[S.I(tx, ty)] || [3, 4, 5, 9, 11, 13].includes(this.mapa.floor[S.I(tx, ty)])) && n < 600);
+      this.ultimoDrop = zona;
+      this.drop = { x: tx * T + 20, y: ty * T + 20, pousa: this.t + 9 }; // 9 s descendo de paraquedas (igual à tela)
+      this.fx({ k: 'msg', txt: '📦 Um PACOTE caiu de paraquedas! Arma lendária, colete e capacete', big: 1, evento: 1 });
     } else if (k === 'lendaria') {
-      const l = S.LENDARIAS[Math.floor(Math.random() * S.LENDARIAS.length)]; this.lendaria = Object.assign({}, l);
+      const l = S.sortearLendaria(); this.lendaria = Object.assign({}, l);
       this.fx({ k: 'msg', txt: `⭐ Uma CAIXA LENDÁRIA apareceu no ${l.nome}! Abrir demora 10 s e faz barulho`, big: 1, evento: 1 });
     } else if (k === 'carga') {
       if (this.carga) return;
@@ -1352,9 +1607,16 @@ class Sala {
   }
   atualizarEventos() {
     const t = this.t;
-    for (const a of this.agenda) if (t >= a.t) { a.t += a.r; this.evento(a.k); }
+    for (const a of this.agenda) if (t >= a.t) { a.t += a.r * (0.75 + Math.random() * 0.5); this.evento(a.k); }
     const f = this.forte;
-    if (f) { f.x += f.dir * 70 * DT; if (f.x < 60 || f.x > S.MW - 60) { this.forte = null; this.fx({ k: 'msg', txt: '🚚 O carro-forte escapou...' }); } }
+    if (f) {
+      // paradas no caminho: o carro-forte para um tempo para "descarregar" (chance de emboscada)
+      const pa = f.paradas[0];
+      if (f.parado > 0) { f.parado -= DT; if (f.parado <= 0) this.fx({ k: 'msg', txt: '🚚 O carro-forte voltou a andar!' }); }
+      else if (pa !== undefined && (f.dir > 0 ? f.x >= pa : f.x <= pa)) { f.paradas.shift(); f.parado = 5 + Math.random() * 5; this.fx({ k: 'msg', txt: `🚚 O carro-forte PAROU por ${Math.round(f.parado)} s para descarregar!` }); }
+      else f.x += f.dir * f.vel * DT;
+      if (f.x < 60 || f.x > S.MW - 60) { this.forte = null; this.fx({ k: 'msg', txt: '🚚 O carro-forte escapou...' }); }
+    }
     const bk = this.banco;
     if (bk.ativo) {
       const n = [0, 0], dentro = [[], []], B = S.BANCO;
@@ -1455,24 +1717,27 @@ class Sala {
     if (this.treino) { const fase = Math.sin(this.t * 0.8 + b.id); b.inp = { mx: Math.abs(fase) > 0.3 ? Math.sign(fase) * 0.6 : 0, my: 0 }; return; }
     const t = this.t;
     b.inp = { mx: 0, my: 0 };
-    if (b.hp < 45 && !b.curando && (b.kitsBot = (b.kitsBot ?? 2)) > 0 && t - b.ultimoDano > 2) { b.kitsBot--; b.curando = { fim: t + 3, id: 'kit', dur: 3, bot: 1 }; }
+    const NV = S.BOT_NIVEIS[this.cfg.botNivel] || S.BOT_NIVEIS.normal;
+    if (b.hp < S.VIDA_MAX * 0.45 && !b.curando && (b.kitsBot = (b.kitsBot ?? NV.kits)) > 0 && t - b.ultimoDano > 2) { b.kitsBot--; b.curando = { fim: t + 3, id: 'kit', dur: 3, bot: 1 }; }
     const naBase = this.dentroDaBase(b);
     if (naBase && b.cash >= 500 && !b.inv[1]) { const k = b.cash >= 1000 ? ['rifle', 'fuzilTatico', 'escopetaAuto'][Math.floor(Math.random() * 3)] : ['smg', 'revolver', 'pistolaAuto'][Math.floor(Math.random() * 3)]; b.inv[1] = S.novaArma(k, 0); b.sel = 1; b.cash -= b.cash >= 1000 ? 950 : 450; }
     if (naBase && b.cash >= 600 && !b.eq.colete) { b.eq.colete = { d: 80, r: 1 }; b.cash -= 320; }
     let alvo = null, bd = 1e9;
-    for (const p of this.naPartida()) if (p.vivo && p.team !== b.team && p.estado !== 'cela' && p.estado !== 'preso') { const d = dist(b, p); if (d < 650 && d < bd && this.visao(b.x, b.y, p.x, p.y, false, this.alt(b) + b.z + 54, this.alt(p) + p.z + 40)) { bd = d; alvo = p; } }
+    for (const p of this.naPartida()) if (p.vivo && p.team !== b.team && p.estado !== 'cela' && p.estado !== 'preso') { const d = dist(b, p); if (d < NV.alcance && d < bd && this.visao(b.x, b.y, p.x, p.y, false, this.alt(b) + b.z + 54, this.alt(p) + p.z + 40)) { bd = d; alvo = p; } }
+    if (!alvo) for (const tt of this.torretas) if (tt.team !== b.team) { const d = dist(b, tt); if (d < NV.alcance && d < bd && this.visao(b.x, b.y, tt.x, tt.y, false, this.alt(b) + b.z + 54, this.alt(tt) + tt.z + S.TORRETA.cano)) { bd = d; alvo = { x: tt.x, y: tt.y, z: tt.z - 6, agach: true }; } }
     if (alvo) {
-      if (b.reage === undefined) b.reage = t + 0.4;
+      if (b.reage === undefined) b.reage = t + NV.reage;
       if (t >= b.reage) {
-        b.ang = Math.atan2(alvo.y - b.y, alvo.x - b.x) + gauss() * 0.06;
-        b.pitch = Math.atan2(this.alt(alvo) + alvo.z + (alvo.agach ? 30 : 44) - (this.alt(b) + b.z + 54), bd) + gauss() * 0.04;
-        b.inp.f = 1;
+        b.ang = Math.atan2(alvo.y - b.y, alvo.x - b.x) + gauss() * NV.mira;
+        b.pitch = Math.atan2(this.alt(alvo) + alvo.z + (alvo.agach ? 30 : 44) - (this.alt(b) + b.z + 54), bd) + gauss() * NV.pitch;
+        // bot fácil atira em rajadas curtas com pausas (não segura o gatilho o tempo todo)
+        if (NV.gatilho >= 1 || ((t + b.id * 0.37) % 1.6) < 1.6 * NV.gatilho) b.inp.f = 1;
       }
-    } else b.reage = t + 0.4;
+    } else b.reage = t + NV.reage;
     if (alvo && bd < 280) {
-      if (!(t < b.trocaStrafe)) { b.trocaStrafe = t + 0.5 + Math.random(); b.lado = Math.random() < 0.5 ? 1 : -1; b.agachaBot = Math.random() < 0.25; }
+      if (!(t < b.trocaStrafe)) { b.trocaStrafe = t + 0.5 + Math.random(); b.lado = Math.random() < 0.5 ? 1 : -1; b.agachaBot = Math.random() < NV.agacha; }
       const a = Math.atan2(alvo.y - b.y, alvo.x - b.x) + Math.PI / 2 * b.lado;
-      b.inp.mx = Math.cos(a); b.inp.my = Math.sin(a); b.inp.agacha = b.agachaBot;
+      b.inp.mx = Math.cos(a) * NV.desvia; b.inp.my = Math.sin(a) * NV.desvia; b.inp.agacha = b.agachaBot;
       return;
     }
     let dest = null, segurarE = false;
@@ -1480,8 +1745,8 @@ class Sala {
     const terrAlvo = S.TERRITORIOS.findIndex((tr, k) => this.mundo.terr[k].dono !== b.team);
     if (b.carga) dest = S.COFRES[b.team];
     else if (t >= S.PREP && dist(b, deles) < 85 && c[1 - b.team] > 1 && b.cash < cap * 0.95) segurarE = true;
-    else if (this.carga && !this.carga.por && b.papel !== 'guarda' && dist(b, this.carga) < 2200) { dest = this.carga; segurarE = dist(b, this.carga) < 50; }
-    else if (this.lendaria && b.papel === 'coletor' && dist(b, this.lendaria) < 2500) { dest = this.lendaria; segurarE = dist(b, this.lendaria) < 55; }
+    else if (this.carga && !this.carga.por && b.papel !== 'guarda' && dist(b, this.carga) < 2800) { dest = this.carga; segurarE = dist(b, this.carga) < 50; }
+    else if (this.lendaria && b.papel === 'coletor' && dist(b, this.lendaria) < 3200) { dest = this.lendaria; segurarE = dist(b, this.lendaria) < 55; }
     else if (b.cash >= 350) { dest = { x: S.COFRES[b.team].x + (b.team ? -60 : 60), y: S.COFRES[b.team].y }; segurarE = dist(b, S.COFRES[b.team]) < 85; }
     else if (t >= S.PREP && b.papel === 'ladrao' && c[1 - b.team] >= 150) dest = { x: deles.x + (b.team ? 60 : -60), y: deles.y };
     else if (this.banco.ativo && b.papel !== 'guarda') dest = S.BANCO;
@@ -1489,9 +1754,9 @@ class Sala {
       dest = { x: this.forte.x, y: this.forte.y + (this.forte.y < S.MH / 2 ? 90 : -90) };
       if (!alvo && dist(b, this.forte) < 600 && this.visao(b.x, b.y, this.forte.x, this.forte.y)) { b.ang = Math.atan2(this.forte.y - b.y, this.forte.x - b.x); b.pitch = 0; b.inp.f = 1; }
     }
-    else if (this.drop && dist(b, this.drop) < 1000) { dest = this.drop; segurarE = dist(b, this.drop) < 50; }
+    else if (this.drop && dist(b, this.drop) < 1400) { dest = this.drop; segurarE = dist(b, this.drop) < 50; }
     else if ((b.papel === 'territorio' || b.papel === 'coletor' && Math.random() < 0.002) && terrAlvo >= 0 && t >= S.PREP * 0.5) dest = S.TERRITORIOS[terrAlvo];
-    else if (b.papel === 'guarda' && t >= S.PREP) dest = { x: S.COFRES[b.team].x + (b.team ? -260 : 260), y: S.COFRES[b.team].y };
+    else if (b.papel === 'guarda' && t >= S.PREP) dest = { x: S.COFRES[b.team].x + (b.team ? -320 : 320), y: S.COFRES[b.team].y };
     else { let bc = null, bdc = 1e9, chao = false; for (const cx of this.caixas) if (cx.volta <= t && !cx.z) { const d = dist(b, cx); if (d < bdc) { bdc = d; bc = cx; } } for (const l of this.chao || []) if (!l.z) { const d = dist(b, l) * 1.6; if (d < bdc) { bdc = d; bc = l; chao = true; } } if (bc) { dest = bc; if (chao) { if (dist(b, bc) < 40) this.pegarChao(b, { id: bc.id }); } else segurarE = bdc < 46; } }
     if (segurarE) { b.inp.e = 1; b.inp.rb = 1; return; }
     if (!dest) return;
@@ -1512,27 +1777,30 @@ class Sala {
       mx = wx - b.x; my = wy - b.y;
     } else { mx = dest.x - b.x; my = dest.y - b.y; }
     const l = Math.hypot(mx, my) || 1; b.inp.mx = mx / l; b.inp.my = my / l;
-    b.inp.corre = l > 200 && b.est > 30;
+    b.inp.corre = l > 200 && b.est > 30 && !b.inp.f; // bot que está atirando não corre
     if (!b.inp.f) { b.ang = Math.atan2(my, mx); b.pitch = 0; }
   }
 
   // anda um passo: física 3D do Rapier se estiver ligada, senão a antiga do shared.js
-  mover(p, inp) { return this.fis ? this.fis.passoJogador(p, inp, DT) : S.passoJogador(this.mapa, p, inp, DT); }
+  // passo físico do jogador (antes também se chamava "mover" e apagava o mover do inventário: arrastar item não funcionava)
+  andarFisica(p, inp) { return this.fis ? this.fis.passoJogador(p, inp, DT) : S.passoJogador(this.mapa, p, inp, DT); }
   // ---------------- laço ----------------
   tick() {
     if (this.estado !== 'jogo') return;
-    this.t += DT; this.nTick = (this.nTick || 0) + 1; this.mundo.tempo += DT; const t = this.t;
+    this.t += DT; this.mundo.tempo += DT; const t = this.t; this.nTicks = (this.nTicks || 0) + 1;
     if (!this.avisouPrep && t >= S.PREP) { this.avisouPrep = true; this.fx({ k: 'msg', txt: '⚔️ A GUERRA COMEÇOU! As bases estão abertas', big: 1 }); }
     this.atualizarEventos();
     if (this.estado !== 'jogo') return;
     const m = this.mapa;
     if (this.fis) this.fis.atualizar();
+    // quem está levando um preso pelo braço anda mais devagar
+    this.escoltando = new Set(); for (const q of this.naPartida()) if (q.estado === 'preso' && q.escoltadoPor && !q.carro) this.escoltando.add(q.escoltadoPor);
     for (const p of this.naPartida()) {
       if (!p.vivo) { if (t >= p.renasceEm) { this.nascer(p); p.invSujo = true; } continue; }
       if (p.estado) {
-        if (p.estado === 'caido' && !p.carro) { m.prep = false; p.mult = 0.2; this.mover(p, Object.assign({}, p.inp, { corre: false, pula: false, agacha: true })); }
+        if (p.estado === 'caido' && !p.carro) { m.prep = false; p.mult = 0.2; this.andarFisica(p, Object.assign({}, p.inp, { corre: false, pula: false, agacha: true })); }
         // preso na cela: anda lá dentro (as paredes e a grade seguram), sem correr nem pular
-        else if (p.estado === 'cela' && !p.carro) { m.prep = false; p.mult = 0.55; this.mover(p, Object.assign({}, p.inp, { corre: false, pula: false })); }
+        else if (p.estado === 'cela' && !p.carro) { m.prep = false; p.mult = 0.55; this.andarFisica(p, Object.assign({}, p.inp, { corre: false, pula: false })); }
         continue;
       }
       if (p.bot) this.pensarBot(p);
@@ -1543,14 +1811,14 @@ class Sala {
       if (!p.hist) { p.hist = new Float32Array(HIST * 3); p.histI = 0; }
       p.histI = (p.histI + 1) % HIST; p.hist[p.histI * 3] = p.x; p.hist[p.histI * 3 + 1] = p.y; p.hist[p.histI * 3 + 2] = this.alt(p) + p.z;
       if (p.rajada && t >= p.rajada.prox) { const s = p.inv[p.rajada.slot], a = s && S.statsArma(s.id, s.r); if (!a || p.sel !== p.rajada.slot || s.p <= 0 || p.recarga || p.estado || p.curando) p.rajada = null; else { this.disparo(p, s, a); if (--p.rajada.rest <= 0) p.rajada = null; else p.rajada.prox = t + a.intervalo; } }
-      if (p.adren > t) p.hp = Math.min(100, p.hp + S.ADREN.cura / S.ADREN.tempo * DT);
+      if (p.adren > t) p.hp = Math.min(S.VIDA_MAX, p.hp + S.ADREN.cura / S.ADREN.tempo * DT);
       if (p.recarga && t >= p.recarga.fim) this.terminarRecarga(p);
       if (p.recarga && p.recarga.slot !== p.sel) p.recarga = null;
       if (p.curando && t >= p.curando.fim) {
         const d = S.ITENS[p.curando.id];
         if (p.curando.bot || S.tirar(p.inv, p.curando.id, 1) === 0) {
-          p.hp = Math.min(100, p.hp + d.cura * (p.cls === 'medico' ? 1.2 : 1));
-          if (p.cls === 'medico') for (const q of this.naPartida()) if (q !== p && q.vivo && !q.estado && q.team === p.team && dist(p, q) < 160 && q.hp < 100) { q.hp = Math.min(100, q.hp + 20); this.aviso(q, `🙏 ${p.nick} te curou (+20 de vida)`); }
+          p.hp = Math.min(S.VIDA_MAX, p.hp + d.cura * (p.cls === 'medico' ? 1.2 : 1));
+          if (p.cls === 'medico') for (const q of this.naPartida()) if (q !== p && q.vivo && !q.estado && q.team === p.team && dist(p, q) < 160 && q.hp < S.VIDA_MAX) { q.hp = Math.min(S.VIDA_MAX, q.hp + 20); this.aviso(q, `🙏 ${p.nick} te curou (+20 de vida)`); }
         }
         p.curando = null; p.invSujo = true;
       }
@@ -1559,19 +1827,23 @@ class Sala {
         const naMao = p.inv[p.sel];
         p.mult = S.mult(p.cls, p.cash, !!p.curando, p.acao && p.acao.k !== 'roubo', p.adren > t, !!(naMao && S.ARMAS[naMao.id] && S.ARMAS[naMao.id].pesada));
         if (p.carga) p.mult *= 0.8;
+        if (this.escoltando.has(p.id)) p.mult *= S.VEL.escolta;
+        if (p.inp.f && !p.inp.corre && naMao && S.ARMAS[naMao.id]) p.mult *= S.VEL.atirando; // atirando anda um pouco mais devagar (mais controle)
         if (p.lentoAte > t) p.mult *= S.ARMADILHA.fator; // pisou na armadilha de choque
-        const pouso = this.mover(p, p.inp);
+        const pouso = this.andarFisica(p, p.inp);
         if (p.naAgua) { if (!p.molhado) { p.molhado = true; this.molhar(p); } } else p.molhado = false;
         m.prep = false;
-        if (pouso > 300) this.dano(p, (pouso - 300) * 0.3, 0, 'queda', false);
+        if (pouso > S.PULO.queda) this.dano(p, (pouso - S.PULO.queda) * S.PULO.danoQueda, 0, 'queda', false);
       }
       // segurou o botão = atira sem parar em todas as armas (cada uma no seu ritmo: pistola rápido, sniper devagar)
-      if (p.inp.f) { const s = p.inv[p.sel]; if (s && S.ARMAS[s.id]) { this.atirar(p); p.segurouTiro = true; } }
+      // correndo (Shift) não atira: solte o Shift para mirar e atirar
+      if (p.ctlTorreta && (p.estado || p.carro || !this.torretas.some(o => o.id === p.ctlTorreta))) this.sairTorreta(p, '');
+      if (p.inp.f && !p.ctlTorreta && !(p.correndo && !p.carro)) { const s = p.inv[p.sel]; if (s && S.ARMAS[s.id]) { this.atirar(p); p.segurouTiro = true; } }
       else p.segurouTiro = false;
       this.interagir(p);
       if (p.cls === 'medico') {
-        if (t - p.ultimoDano > 3) p.hp = Math.min(100, p.hp + 3 * DT);
-        for (const q of this.naPartida()) if (q !== p && q.vivo && q.team === p.team && dist(p, q) < 140) q.hp = Math.min(100, q.hp + 4 * DT);
+        if (t - p.ultimoDano > 3) p.hp = Math.min(S.VIDA_MAX, p.hp + 3 * DT);
+        for (const q of this.naPartida()) if (q !== p && q.vivo && q.team === p.team && dist(p, q) < 140) q.hp = Math.min(S.VIDA_MAX, q.hp + 4 * DT);
       }
       for (let i = this.sacos.length - 1; i >= 0; i--) { const s = this.sacos[i]; if (dist(p, s) < 34) { p.cash += s.v; this.sacos.splice(i, 1); this.aviso(p, `💵 +$${s.v}`); this.fx({ k: 'moeda', x: Math.round(s.x), y: Math.round(s.y) }); } }
       if (p.abrindo && p.abrindo.tipo !== 'loja' && !this.contPerto(p)) this.fecharCont(p);
@@ -1581,6 +1853,8 @@ class Sala {
     this.atualizarCarga();
     this.atualizarDesmanche();
     this.atualizarCarros();
+    this.atualizarTorretas();
+    ANIM.atualizar(this);
     this.atualizarBalas();
     this.atualizarGranadas(); this.atualizarChao();
     if (this.sensores) this.atualizarSensores();
@@ -1594,23 +1868,28 @@ class Sala {
     this.enviarSnapshot();
   }
   enviarSnapshot() {
+    // física a 30 Hz; retrato a cada tick (antes 20 Hz / 2 de 3: colegas e inimigos ficavam “picotados”).
+    // Efeitos (fx) e paredes (tc) saem no mesmo pacote.
     const t = this.t, lista = this.naPartida(), c = this.mundo.cofre;
     this.nSnap = (this.nSnap || 0) + 1;
+    const px1 = v => Math.round(v * 10) / 10; // 1 décimo de px ≈ 3 mm — bem mais fiel que inteiro
     const base = {
       tm: +t.toFixed(3), prep: Math.max(0, Math.ceil(S.PREP - t)), cofre: c.map(Math.floor), meta: this.cfg.meta,
       rest: this.cfg.tempo > 0 ? Math.max(0, Math.ceil(this.cfg.tempo * 60 - this.mundo.tempo)) : -1,
       prox: this.agenda.reduce((a, e) => (e.t < a[1] ? [e.k, e.t] : a), ['', 1e9]).map((v, i) => i ? Math.ceil(v - t) : v),
       P: lista.map(p => {
-        const fl = (p.agach ? 1 : 0) | (p.correndo ? 2 : 0) | (p.inp.ads ? 4 : 0) | (p.recarga ? 8 : 0) | (p.curando ? 16 : 0) | (p.chao ? 32 : 0) | (p.eq.capacete ? 64 : 0) | (p.estado === 'caido' ? 128 : 0) | (p.estado === 'preso' ? 256 : 0) | (p.estado === 'cela' ? 512 : 0) | (p.escoltadoPor ? 1024 : 0) | (p.carga ? 2048 : 0) | (p.eq.capacete ? S.nivelEq(p.eq.capacete) << 12 : 0) | (p.eq.colete ? S.nivelEq(p.eq.colete) << 14 : 0) | (p.eq.mochila ? S.nivelEq(p.eq.mochila) << 16 : 0);
-        return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.z), +p.ang.toFixed(3), +p.pitch.toFixed(2), Math.ceil(p.hp), p.eq.colete ? Math.ceil(p.eq.colete.d) : 0, p.vivo ? 1 : 0, p.team, Math.floor(p.cash), this.itemNaMao(p), p.acao ? Math.round((p.acao.prog || 0) * 100) / 100 : -1, p.cls, fl, p.carro];
+        const fl = (p.agach ? 1 : 0) | (p.correndo ? 2 : 0) | (p.inp.ads ? 4 : 0) | (p.recarga ? 8 : 0) | (p.curando ? 16 : 0) | (p.chao ? 32 : 0) | (p.eq.capacete ? 64 : 0) | (p.estado === 'caido' ? 128 : 0) | (p.estado === 'preso' ? 256 : 0) | (p.estado === 'cela' ? 512 : 0) | (p.escoltadoPor ? 1024 : 0) | (p.carga ? 2048 : 0) | (this.escoltando && this.escoltando.has(p.id) ? 4096 : 0) | (p.eq.capacete ? S.nivelEq(p.eq.capacete) << 13 : 0) | (p.eq.colete ? S.nivelEq(p.eq.colete) << 15 : 0) | (p.eq.mochila ? S.nivelEq(p.eq.mochila) << 17 : 0);
+        return [p.id, px1(p.x), px1(p.y), px1(p.z), +p.ang.toFixed(3), +p.pitch.toFixed(3), Math.ceil(p.hp), p.eq.colete ? Math.ceil(p.eq.colete.d) : 0, p.vivo ? 1 : 0, p.team, Math.floor(p.cash), this.itemNaMao(p), p.acao ? Math.round((p.acao.prog || 0) * 100) / 100 : -1, p.cls, fl, p.carro];
       }),
-      V: this.carros.map(v => [v.id, Math.round(v.x), Math.round(v.y), +v.ang.toFixed(3), Math.ceil(v.hp), v.max, v.tipo, v.assentos[0], Math.round(v.vf || 0), +(((this.jogadores.get(v.assentos[0]) || {}).inp || {}).cv || 0).toFixed(2), v.morto ? 1 : 0, v.motTeam, Math.ceil(v.gas), v.tanque, v.abastecendo ? 1 : 0, v.spawn ? v.spawn.team : -1, v.desm ? Math.ceil(v.desm.fim - t) : 0, v.desm ? v.desm.team : -1]),
+      V: this.carros.map(v => [v.id, px1(v.x), px1(v.y), +v.ang.toFixed(3), Math.ceil(v.hp), v.max, v.tipo, v.assentos[0], Math.round(v.vf || 0), +(((this.jogadores.get(v.assentos[0]) || {}).inp || {}).cv || 0).toFixed(2), v.morto ? 1 : 0, v.motTeam, Math.ceil(v.gas), v.tanque, v.abastecendo ? 1 : 0, v.spawn ? v.spawn.team : -1, v.desm ? Math.ceil(v.desm.fim - t) : 0, v.desm ? v.desm.team : -1, Math.round(v.z || 0), Math.round(v.vz || 0)]),
+      An: this.animais ? ANIM.retrato(this) : [],
       G: this.granadas.map(g => [Math.round(g.x), Math.round(g.y), Math.round(g.z), g.fumaca ? 1 : g.c4 ? 2 : 0, g.team]),
       Sz: (this.sensores || []).map(s => [s.id, Math.round(s.x), Math.round(s.y), s.team, s.tipo === 'sensor' ? 0 : 1]),
       Mk: this.naPartida().filter(q => q.vivo && q.marcadoAte > t).map(q => [q.id, Math.round(q.x), Math.round(q.y), q.team]),
       Fu: this.fumacas.map(f => [Math.round(f.x), Math.round(f.y), +(f.fim - t).toFixed(1)]),
+      Tu: this.torretas.map(o => [o.id, Math.round(o.x), Math.round(o.y), Math.round(o.z), o.team, +o.yaw.toFixed(3), +o.pitch.toFixed(3), Math.ceil(o.hp), o.mun, Math.max(0, Math.ceil(o.fim - t)), o.ctl ? 1 : 0, o.alvo ? (t - o.travaIni < S.TORRETA.auto.travar ? 1 : 2) : 0, o.dono]),
       K: this.c4s.map(k => [Math.round(k.x), Math.round(k.y), k.team, +(k.fim - t).toFixed(1)]),
-      O: this.bolsas.map(b => [b.id, Math.round(b.x), Math.round(b.y)]),
+      O: this.bolsas.map(b => [b.id, Math.round(b.x), Math.round(b.y), Math.round(b.z || 0)]),
       S: this.sacos.map(s => [s.id, Math.round(s.x), Math.round(s.y), s.v]),
       C: this.caixas.filter(cx => cx.volta <= t).map(cx => [cx.id, cx.x, cx.y, cx.fora, cx.z || 0]),
       F: this.forte ? [Math.round(this.forte.x), this.forte.y, Math.ceil(this.forte.hp), this.forte.max, this.forte.dir] : null,
@@ -1625,14 +1904,20 @@ class Sala {
       Of: [0, 1].map(tm => [this.mundo.melh[tm].oficina || 0, this.sabotada[tm] > t ? 1 : 0]),
       fx: this.fxs, tc: this.tcs,
     };
-    if (this.nSnap % 15 === 0) base.pl = lista.map(p => [p.id, p.stats.abates, p.stats.mortes, Math.floor(p.stats.roubado), p.stats.depositado, p.stats.cabeca]);
+    // campos que quase nunca mudam (lista de caixas, assaltos, oficinas, cela, meta, recompensas): só vão no pacote
+    // quando mudam, a cada 2 s e logo depois que alguém entra. O navegador guarda o último valor. Só a lista de
+    // caixas era ~1/3 de cada pacote.
+    const tudo = this.nSnap % 60 === 0 || this.mandarTudo; this.mandarTudo = false;
+    if (!this.fixos) this.fixos = {};
+    for (const k of FIXOS) { const v = JSON.stringify(base[k]); if (!tudo && this.fixos[k] === v) delete base[k]; else this.fixos[k] = v; }
+    if (this.nSnap % 10 === 0) base.pl = lista.map(p => [p.id, p.stats.abates, p.stats.mortes, Math.floor(p.stats.roubado), p.stats.depositado, p.stats.cabeca]);
     const corpo = JSON.stringify(base).slice(1);
     for (const p of lista) {
       if (p.bot || !p.ws) continue;
       const s = p.inv[p.sel], a = s && S.ARMAS[s.id];
-      const eu = { lento: p.lentoAte > t ? 1 : 0, pino: p.pino ? +(S.GRANADA.pavio - Math.max(0, t - p.pino - S.GRANADA.preparo)).toFixed(2) : 0, sta: Math.round(p.est), sel: p.sel, pente: a ? s.p : -1, mun: a ? S.contar(p.inv, a.mun) : 0, adr: p.adren > t ? +(p.adren - t).toFixed(1) : 0,
+      const eu = { lento: p.lentoAte > t ? 1 : 0, pino: p.pino ? +(S.GRANADA.pavio - Math.max(0, t - p.pino - S.GRANADA.preparo)).toFixed(2) : 0, sta: Math.round(p.est), sel: p.sel, ping: Math.round(p.ws.rtt || 0), pente: a ? s.p : -1, mun: a ? S.contar(p.inv, a.mun) : 0, adr: p.adren > t ? +(p.adren - t).toFixed(1) : 0,
         melh: this.mundo.melh[p.team], carga: p.carga ? 1 : 0, rec: p.recarga ? +(p.recarga.fim - t).toFixed(1) : 0, recDur: p.recarga ? +(p.recarga.dur || 1).toFixed(2) : 0, cura: p.curando ? [+(p.curando.fim - t).toFixed(1), p.curando.dur] : 0,
-        renasce: p.vivo ? 0 : +(p.renasceEm - t).toFixed(1), acao: p.acao ? p.acao.k : null, base: this.dentroDaBase(p) ? 1 : 0, ab: p.abrindo ? p.abrindo.tipo : null, assento: p.assento,
+        renasce: p.vivo ? 0 : +(p.renasceEm - t).toFixed(1), torre: p.ctlTorreta || 0, acao: p.acao ? p.acao.k : null, base: this.dentroDaBase(p) ? 1 : 0, ab: p.abrindo ? p.abrindo.tipo : null, assento: p.assento,
         est: p.estado || '', estT: p.estado === 'caido' ? Math.ceil(p.fimSangue - t) : p.estado === 'cela' ? Math.ceil(p.fimCela - t) : p.estado === 'preso' ? Math.ceil(12 - p.semGuarda) : 0, porQuem: p.estado === 'caido' ? ((this.jogadores.get(p.derrubadoPor) || {}).nick || '') : '' };
       if (p.invSujo) { p.ws.send(JSON.stringify({ t: 'inv', inv: p.inv, eq: p.eq, sel: p.sel })); p.invSujo = false; }
       p.ws.send('{"t":"s","eu":' + JSON.stringify(eu) + ',' + corpo);
@@ -1670,7 +1955,8 @@ class Sala {
         if ([0, 20, 40, 60].includes(m.tempo)) this.cfg.tempo = m.tempo;
         if (['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario)) this.cfg.horario = m.horario;
         if (typeof m.bots === 'boolean') this.cfg.bots = m.bots;
-        if ([3, 5, 10].includes(m.prisao)) this.cfg.prisao = m.prisao;
+        if (PRISOES.includes(m.prisao)) this.cfg.prisao = m.prisao;
+        if (S.BOT_NIVEIS[m.botNivel]) this.cfg.botNivel = m.botNivel;
         if (['guerra', 'treino'].includes(m.modo)) this.cfg.modo = m.modo;
         this.sujo = true; this.enviarSala(); return;
       case 'comecar': if (lobby) { if (!this.ehHost(p)) { this.srv.erro(p, `Só o host da sala (${(this.host() || {}).nick || this.criador}) começa a partida.`); return; } this.comecar(); } else if (this.estado === 'jogo' && !p.naPartida) { this.colocarNaPartida(p); this.enviarSala(); } return;
@@ -1679,9 +1965,18 @@ class Sala {
     switch (m.t) {
       case 'in': {
         const n = v => (typeof v === 'number' && isFinite(v)) ? Math.max(-1, Math.min(1, v)) : 0;
+        if (p.ctlTorreta) { // controlando pelo tablet: a mira vai para a torreta, o corpo fica parado
+          const tt = this.torretas.find(o => o.id === p.ctlTorreta);
+          if (tt) { if (typeof m.a === 'number' && isFinite(m.a)) tt.mYaw = m.a; if (typeof m.pt === 'number' && isFinite(m.pt)) tt.mPitch = Math.max(-S.TORRETA.manual.pitchMax, Math.min(S.TORRETA.manual.pitchMax, m.pt)); }
+          p.inp = { mx: 0, my: 0, f: !!m.f };
+          return;
+        }
+        // folga de interpolação que a tela de quem atira está usando agora (ms): entra na compensação de atraso
+        if (typeof m.fg === 'number' && isFinite(m.fg)) p.folga = Math.max(0, Math.min(400, m.fg));
         p.inp = { mx: n(m.mx), my: n(m.my), corre: !!m.corre, agacha: !!m.agacha, pula: !!m.pula, ads: !!m.ads, f: !!m.f, e: !!m.e, rb: !!m.rb, ca: n(m.ca), cv: n(m.cv), cf: !!m.cf };
-        if (typeof m.a === 'number' && isFinite(m.a)) p.ang = m.a;
-        if (typeof m.pt === 'number' && isFinite(m.pt)) p.pitch = Math.max(-1.3, Math.min(1.3, m.pt));
+        // morto não gira o corpo: o ângulo é o que o corpo usa para cair para trás, e os outros jogadores veem o cadáver virar
+        if (p.vivo && typeof m.a === 'number' && isFinite(m.a)) p.ang = m.a;
+        if (p.vivo && typeof m.pt === 'number' && isFinite(m.pt)) p.pitch = Math.max(-1.3, Math.min(1.3, m.pt));
         return;
       }
     }
@@ -1689,9 +1984,10 @@ class Sala {
     switch (m.t) {
       case 'sel': { const n = m.n | 0; if (n >= 0 && n < S.HOTBAR && n !== p.sel) { p.sel = n; p.recarga = null; p.curando = null; p.pino = 0; p.invSujo = true; } return; }
       case 'recarregar': this.recarregar(p); return;
-      case 'usar': this.usarItem(p, m); return;
-      case 'pino': { const s = p.inv[p.sel]; if (s && s.id === 'granada' && !p.pino) { p.pino = this.t; this.fx({ k: 'pino', id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); } return; }
-      case 'cancelaGranada': p.pino = 0; return;
+        case 'usar': if (!p.ctlTorreta) this.usarItem(p, m); return;
+        case 'torreta': this.alternarTorreta(p); return;
+        case 'pino': { const s = p.inv[p.sel]; if (s && s.id === 'granada' && !p.pino) { p.pino = this.t; this.fx({ k: 'pino', id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); } return; }
+        case 'cancelaGranada': p.pino = 0; return;
       case 'curar': this.curar(p, null); return;
       case 'e': this.usarE(p); return;
       case 'veiculo': if (p.carro) this.sairCarro(p); else if (!this.pegarChao(p, m.id ? { id: m.id } : null)) this.entrarCarro(p); return;
@@ -1701,6 +1997,7 @@ class Sala {
       case 'comprar': this.comprar(p, m.k); return;
       case 'mover': this.mover(p, m); return;
       case 'rapido': this.rapido(p, m); return;
+      case 'pegarTudo': this.pegarTudo(p); return;
       case 'largar': this.largar(p, m); return;
       case 'melhoria': this.comprarMelhoria(p, m.k); return;
       case 'equipar': this.moverEq(p, { c: 'inv', i: m.i }, { c: 'eq' }); return;

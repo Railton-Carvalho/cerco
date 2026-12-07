@@ -189,8 +189,8 @@ function onMsg(c, m) {
     let sala;
     if (m.t === 'criar') {
       const codigo = novoCodigo(), nome = String(m.nome || '').replace(/[<>&"'\\]/g, '').trim().slice(0, 28) || `Mundo de ${c.nick}`;
-      const cfg = { tam: [1, 2, 3, 4].includes(m.tam) ? m.tam : 3, meta: S.META.includes(m.meta) ? m.meta : 10000, tempo: [0, 20, 40, 60].includes(m.tempo) ? m.tempo : 0,
-        horario: ['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario) ? m.horario : 'ciclo', bots: m.bots !== false, prisao: [3, 5, 10].includes(m.prisao) ? m.prisao : 5, modo: m.modo === 'treino' ? 'treino' : 'guerra' };
+        const cfg = { tam: [1, 2, 3, 4].includes(m.tam) ? m.tam : 3, meta: S.META.includes(m.meta) ? m.meta : 10000, tempo: [0, 20, 40, 60].includes(m.tempo) ? m.tempo : 0,
+          horario: ['ciclo', 'dia', 'tarde', 'noite'].includes(m.horario) ? m.horario : 'ciclo', bots: m.bots !== false, prisao: [1.75, 3, 5, 10].includes(m.prisao) ? m.prisao : 1.75, botNivel: S.BOT_NIVEIS[m.botNivel] ? m.botNivel : 'normal', modo: m.modo === 'treino' ? 'treino' : 'guerra' };
       sala = new Sala(srv, codigo, { nome, criador: c.nick, cfg });
       salas.set(codigo, sala); salvarSala(sala);
       console.log(`* ${c.nick} criou o mundo "${nome}" (código ${codigo})`);
@@ -392,20 +392,27 @@ function api(req, res, u) {
 }
 
 // ---------------- WebSocket mínimo (sem bibliotecas) ----------------
+const CAUDA_ZIP = Buffer.from([0, 0, 0xff, 0xff]);
 function aceitarWS(req, sock) {
   const key = req.headers['sec-websocket-key'];
   if (!key) { sock.destroy(); return; }
   const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
+  // compressão (permessage-deflate): o navegador oferece e já descomprime sozinho. O retrato do jogo (~2,5 KB,
+  // 30 vezes por segundo para cada jogador) fica ~2,5x menor: menos upload no PC que hospeda, menos travada.
+  const ext = String(req.headers['sec-websocket-extensions'] || ''), zip = /permessage-deflate/i.test(ext);
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n' +
+    (zip ? 'Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover\r\n' : '') + '\r\n');
   sock.setNoDelay(true);
   const c = {
-    nick: null, pl: null, sala: null, aberto: true, buf: Buffer.alloc(0),
+    nick: null, pl: null, sala: null, aberto: true, buf: Buffer.alloc(0), zip,
     send(str) {
       if (!this.aberto) return;
-      const d = Buffer.from(str); let h;
-      if (d.length < 126) h = Buffer.from([0x81, d.length]);
-      else if (d.length < 65536) { h = Buffer.alloc(4); h[0] = 0x81; h[1] = 126; h.writeUInt16BE(d.length, 2); }
-      else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(d.length), 2); }
+      let d = Buffer.from(str), b0 = 0x81;
+      if (zip && d.length > 160) { const z = zlib.deflateRawSync(d, { level: 3, finishFlush: zlib.constants.Z_SYNC_FLUSH }); d = z.subarray(0, z.length - 4); b0 = 0xC1; }
+      let h;
+      if (d.length < 126) h = Buffer.from([b0, d.length]);
+      else if (d.length < 65536) { h = Buffer.alloc(4); h[0] = b0; h[1] = 126; h.writeUInt16BE(d.length, 2); }
+      else { h = Buffer.alloc(10); h[0] = b0; h[1] = 127; h.writeBigUInt64BE(BigInt(d.length), 2); }
       try { sock.write(Buffer.concat([h, d])); } catch (e) { }
     },
   };
@@ -419,7 +426,7 @@ function aceitarWS(req, sock) {
     c.visto = Date.now();
     c.buf = Buffer.concat([c.buf, ch]);
     while (c.buf.length >= 2) {
-      const op = c.buf[0] & 15, masked = c.buf[1] & 128;
+      const op = c.buf[0] & 15, masked = c.buf[1] & 128, rsv1 = c.buf[0] & 0x40;
       let len = c.buf[1] & 127, off = 2;
       if (len === 126) { if (c.buf.length < 4) return; len = c.buf.readUInt16BE(2); off = 4; }
       else if (len === 127) { if (c.buf.length < 10) return; len = Number(c.buf.readBigUInt64BE(2)); off = 10; }
@@ -432,7 +439,7 @@ function aceitarWS(req, sock) {
       if (op === 8) { fechar(); return; }
       if (op === 10) { if (c.pingEm) { const r = Date.now() - c.pingEm; c.rtt = c.rtt ? c.rtt * 0.6 + r * 0.4 : r; c.pingEm = 0; } continue; } // pong: mede o ping
       if (op === 9) { try { sock.write(Buffer.concat([Buffer.from([0x8A, pl.length]), pl])); } catch (e) { } continue; }
-      if (op === 1) { let m; try { m = JSON.parse(pl.toString('utf8')); } catch (e) { continue; } try { onMsg(c, m); } catch (e) { console.log('Erro:', e.stack); } }
+      if (op === 1) { let m; try { const txt = rsv1 ? zlib.inflateRawSync(Buffer.concat([pl, CAUDA_ZIP]), { finishFlush: zlib.constants.Z_SYNC_FLUSH }) : pl; m = JSON.parse(txt.toString('utf8')); } catch (e) { continue; } try { onMsg(c, m); } catch (e) { console.log('Erro:', e.stack); } }
     }
   });
   sock.on('close', fechar); sock.on('error', fechar);
@@ -442,20 +449,31 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // arquivos ficam na memória (e compactados quando é texto/modelo); o navegador guarda imagens, modelos e sons
 const zlib = require('zlib'), cacheArq = new Map();
 const COMPACTA = new Set(['.html', '.js', '.mjs', '.css', '.gltf', '.bin', '.json', '.txt', '.svg', '.glb']), GUARDA = new Set(['.png', '.jpg', '.glb', '.gltf', '.bin', '.ogg', '.mjs']);
+// compacta em segundo plano (zlib.gzip usa as threads do libuv): gzipSync parava o servidor inteiro, e numa
+// CPU fraca (plano grátis do Render, 0,1 CPU) o carro de 11 MB congelava as partidas por vários segundos.
+// Pedidos do mesmo arquivo enquanto ele compacta esperam juntos (compacta uma vez só).
+const lendo = new Map();
 function lerArq(f, cb) {
   fs.stat(f, (e, st) => {
     if (e || !st.isFile()) return cb(e || new Error('não é arquivo'));
     const c = cacheArq.get(f); if (c && c.mtime === st.mtimeMs) return cb(null, c);
+    const fila = lendo.get(f); if (fila) { fila.push(cb); return; }
+    lendo.set(f, [cb]);
+    const fim = (e2, item) => { const l = lendo.get(f) || []; lendo.delete(f); if (item) cacheArq.set(f, item); for (const k of l) k(e2, item); };
     fs.readFile(f, (e2, data) => {
-      if (e2) return cb(e2);
+      if (e2) return fim(e2);
       const ext = path.extname(f), item = { data, mtime: st.mtimeMs, etag: '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"', ext };
-      if (COMPACTA.has(ext) && data.length > 1024) { try { item.gz = zlib.gzipSync(data, { level: 6 }); if (item.gz.length > data.length * 0.9) item.gz = null; } catch (er) { item.gz = null; } }
-      cacheArq.set(f, item); cb(null, item);
+      if (!COMPACTA.has(ext) || data.length <= 1024) return fim(null, item);
+      zlib.gzip(data, { level: 6 }, (er, gz) => { item.gz = !er && gz.length <= data.length * 0.9 ? gz : null; fim(null, item); });
     });
   });
 }
+// os maiores arquivos já ficam prontos (lidos e compactados) logo que o servidor liga
+const PESADOS = ['modelos/real/carro_conceito/CarConcept.glb', 'modelos/personagens/animacoes.glb', 'lib/three.min.js', 'lib/rapier.mjs', 'index.html'];
+function aquecerCache() { for (const a of PESADOS) lerArq(path.join(PUB, a), () => {}); }
 const servidor = http.createServer((req, res) => {
   let u; try { u = decodeURIComponent((req.url || '/').split('?')[0]); } catch (e) { res.writeHead(400); res.end(); return; }
+  if (u === '/saude') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(respostaSaude()); return; }
   if (u.startsWith('/api/')) { api(req, res, u); return; }
   if (u === '/') u = '/index.html';
   const f = path.normalize(path.join(PUB, u));
@@ -480,12 +498,34 @@ servidor.on('error', e => {
 });
 
 setInterval(() => { for (const c of [...online]) if (c.ping) c.ping(); }, 10000);
+// ---------------- saúde do servidor (GET /saude) ----------------
+// mede engasgos: quanto o relógio do servidor atrasou (CPU estrangulada, coleta de lixo, disco) e quanto CPU
+// os ticks gastam por segundo. No Render os engasgos também aparecem no log ("servidor engasgou").
+const saude = { desde: new Date().toISOString(), engasgos: 0, piorMs: 0, ultimos: [], cpuTicksMsPorSeg: 0 };
+{
+  let esperado = performance.now() + 100;
+  setInterval(() => {
+    const ag = performance.now(), atraso = ag - esperado; esperado = ag + 100;
+    if (atraso > saude.piorMs) saude.piorMs = Math.round(atraso);
+    if (atraso > 100) {
+      saude.engasgos++; saude.ultimos.push([new Date().toISOString().slice(11, 19), Math.round(atraso)]); if (saude.ultimos.length > 30) saude.ultimos.shift();
+      if (atraso > 250) console.log(`  ⚠ servidor engasgou ${Math.round(atraso)} ms`);
+    }
+  }, 100);
+}
+let cpuTicks = 0, cpuDesde = Date.now();
 let ultimo = process.hrtime.bigint(), acum = 0;
 setInterval(() => {
   const agora = process.hrtime.bigint(); acum += Number(agora - ultimo) / 1e9; ultimo = agora;
   if (acum > S.DT * 4) acum = S.DT * 4;
   while (acum >= S.DT) { acum -= S.DT; for (const s of salas.values()) { try { s.tick(); } catch (e) { console.log('Erro no jogo:', e.stack); } } }
+  cpuTicks += Number(process.hrtime.bigint() - agora) / 1e6;
+  if (Date.now() - cpuDesde >= 5000) { saude.cpuTicksMsPorSeg = Math.round(cpuTicks / ((Date.now() - cpuDesde) / 1000)); cpuTicks = 0; cpuDesde = Date.now(); }
 }, 1000 / S.TICK / 2);
+function respostaSaude() {
+  const m = process.memoryUsage(), jog = [...salas.values()].reduce((n, s) => n + s.naPartida().filter(p => !p.bot).length, 0);
+  return JSON.stringify(Object.assign({ online: online.size, salas: salas.size, jogandoAgora: jog, memoriaMB: Math.round(m.rss / 1048576) }, saude), null, 1);
+}
 
 // espera a física 3D carregar (~0,2 s) antes de abrir as portas: nenhuma partida começa sem ela
 fisicaPronta.then(() => servidor.listen(PORTA, '0.0.0.0', () => {
@@ -497,6 +537,7 @@ fisicaPronta.then(() => servidor.listen(PORTA, '0.0.0.0', () => {
   console.log(`\n  Mundos salvos: ${Object.keys(indice).length}. Deixe esta janela aberta enquanto jogam.\n`);
   if (process.argv.includes('--abrir') && process.platform === 'win32') abrirNavegador(`http://localhost:${PORTA}`);
   if (!process.argv.includes('--sem-link')) criarLink();
+  aquecerCache();
 }));
 // ---------------- link público para os amigos (Cloudflare Tunnel, grátis e sem conta) ----------------
 // gera um endereço https://....trycloudflare.com que leva direto para este jogo. Muda a cada vez que abre.

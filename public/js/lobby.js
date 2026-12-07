@@ -45,7 +45,22 @@ eA('.modal').forEach(m => m.addEventListener('pointerdown', ev => { if (ev.targe
 const abrirMundos = () => { e$('#modalMundos').classList.add('on'); setTimeout(() => e$('#cNome').focus(), 50); };
 e$('#btCriarSala').onclick = abrirMundos; e$('#btCriarSala2').onclick = abrirMundos;
 e$('#lbNovidade').onclick = () => e$('#modalNovidades').classList.add('on');
-e$('#btGesto').onclick = () => { L3.gesto && L3.gesto(); };
+e$('#btGesto').onclick = ev => { ev.stopPropagation(); e$('#lbGestos').classList.toggle('aberto'); };
+eA('#lbGestos [data-gesto]').forEach(b => b.onclick = ev => {
+  ev.stopPropagation();
+  const nome = b.dataset.gesto;
+  L3.gesto && L3.gesto(nome);
+  eA('#lbGestos button').forEach(x => x.classList.toggle('on', x === b));
+  const rotulo = { danca: '🕺 DANÇA', '67': '👐 67', jamal: '🦶 PASSINHO' }[nome];
+  e$('#btGesto').textContent = rotulo;
+  toast(nome === '67' ? 'Six seven' : nome === 'jamal' ? 'Passinho do Jamal' : 'Dança');
+});
+document.addEventListener('pointerdown', ev => {
+  const box = e$('#lbGestos');
+  if (!box || !box.classList.contains('aberto')) return;
+  if (ev.target.closest && (ev.target.closest('#lbGestos') || ev.target.closest('#btGesto'))) return;
+  box.classList.remove('aberto');
+});
 e$('#btCfg').onclick = () => LB.abrirCfg(); e$('#btCfg2').onclick = () => LB.abrirCfg();
 e$('#lbPerfil').onclick = () => LB.abrirAba('perfil');
 
@@ -377,7 +392,8 @@ const LINHAS = {
     ['range', 'suavizar', 'Suavizar câmera', '0% = resposta crua · mais = movimento mais macio', 0, 0.9, 0.05, v => Math.round(v * 100) + '%'],
     ['seg', 'retic', 'Retículo', '', [['ff', 'Círculo'], ['cruz', 'Cruz'], ['ponto', 'Ponto']]],
     ['seg', 'invY', 'Inverter mouse (cima/baixo)', '', [[false, 'Não'], [true, 'Sim']]],
-    ['seg', 'agachar', 'Agachar', '', [['segurar', 'Segurar Ctrl'], ['alternar', 'Apertar C']]],
+    ['seg', 'agachar', 'Agachar', '', [['segurar', 'Segurar C'], ['alternar', 'Apertar C (liga/desliga)']]],
+    ['seg', 'correr', 'Correr', 'Segurar: corre só com Shift apertado · Liga/desliga: Shift alterna andar e correr · Automático: Shift faz correr sozinho para a frente', [['segurar', 'Segurar Shift'], ['alternar', 'Apertar Shift (liga/desliga)'], ['automatico', 'Automático']]],
   ],
   camera: [
     ['seg', 'camModo', 'Câmera', 'V troca durante o jogo', [['3p', '3ª pessoa'], ['1p', '1ª pessoa']]],
@@ -406,9 +422,9 @@ const LINHAS = {
     ['seg', 'fps', 'Mostrar FPS', '', [[false, 'Não'], [true, 'Sim']]],
   ],
 };
-const ACOES = [['frente', 'Andar para frente'], ['tras', 'Andar para trás'], ['esq', 'Andar para a esquerda'], ['dir', 'Andar para a direita'], ['correr', 'Correr (aperte uma vez para ligar, de novo para desligar)'], ['agachar', 'Agachar (segurar)'], ['agacharAlt', 'Agachar (apertar)'], ['pular', 'Pular / freio de mão'],
-  ['recarregar', 'Recarregar'], ['curar', 'Curar'], ['usarE', 'Interagir: levantar amigo, depositar, abrir caixa/baú/loja, trancar portão'], ['roubar', 'Atacar: roubar cofre, arrombar baú, render, assaltar, sabotar'], ['carro', 'Pegar loot do chão / entrar e sair do carro'], ['buzina', 'Buzina'], ['construir', 'Construir Barreira'], ['trocaObra', 'Fortificar (parede/porta/mureta)'], ['ombro', 'Trocar o ombro da câmera'],
-  ['camera', '1ª / 3ª pessoa'], ['mochila', 'Mochila'], ['loja', 'Loja'], ['mapa', 'Mapa grande'], ['placar', 'Placar (segurar)'], ['graficos', 'Qualidade dos gráficos']];
+  const ACOES = [['frente', 'Andar para frente'], ['tras', 'Andar para trás'], ['esq', 'Andar para a esquerda'], ['dir', 'Andar para a direita'], ['correr', 'Correr (aperte uma vez para ligar, de novo para desligar)'], ['agachar', 'Agachar (segurar)'], ['agacharAlt', 'Agachar (apertar)'], ['pular', 'Pular / freio de mão'],
+    ['recarregar', 'Recarregar'], ['curar', 'Curar'], ['usarE', 'Interagir: levantar amigo, depositar, abrir caixa/baú/loja, trancar portão'], ['roubar', 'Atacar: roubar cofre, arrombar baú, render, assaltar, sabotar'], ['carro', 'Pegar loot do chão / entrar e sair do carro'], ['buzina', 'Buzina'], ['construir', 'Construir Barreira'], ['trocaObra', 'Fortificar (parede/porta/mureta)'], ['ombro', 'Trocar o ombro da câmera'],
+    ['camera', '1ª / 3ª pessoa'], ['torreta', 'Controlar a torreta (tablet)'], ['mochila', 'Mochila'], ['loja', 'Loja'], ['mapa', 'Mapa grande'], ['placar', 'Placar (segurar)'], ['graficos', 'Qualidade dos gráficos']];
 const nomeK = k => ({ ' ': 'Espaço', control: 'Ctrl', shift: 'Shift', alt: 'Alt', tab: 'Tab', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: 'Enter', capslock: 'Caps Lock' }[k] || (k.length === 1 ? k.toUpperCase() : k));
 let esperandoTecla = null;
 addEventListener('keydown', ev => {
