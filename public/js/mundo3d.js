@@ -180,10 +180,9 @@ W3.tempoCeu = t => { ceuMat.uniforms.tempo.value = t; aguaU.tempo.value = t; W3.
 
 // ---------------- texturas ----------------
 // cores bem distintas entre casas vizinhas (reboco / pintura de fachada)
-const REBOCOS = [
-  '#d4c4a8', '#c9bfae', '#b8c4c8', '#c4ae9f', '#a8b89a', '#cbbf98',
-  '#b9a890', '#d6cfc0', '#9eaea8', '#c9a88a', '#aeb4c0', '#d2b7a5',
-  '#b5bab8', '#c8b89a', '#a9b6a2', '#d0b8b0',
+const REBOCOS = [ // casas pintadas do interior do Maranhão (Santa Rita - MA): cores vivas, um pouco desbotadas de sol
+  '#d9b65a', '#8fb3c4', '#9cc7b4', '#d99a82', '#b7a3c4', '#ece4d2', '#d08a4e', '#8fae74',
+  '#e2c98e', '#7fa1b8', '#c98a8a', '#b9c78a', '#e0b07a', '#a6c2cf', '#cfa0b4', '#d4c48e',
 ];
 function texReboco(cor, i) {
   return tela2d(256, 640, (g, w, h) => {
@@ -407,6 +406,7 @@ W3.construir = function () {
       ['Pintando o chão…', pintarChao],
       null,
       ['Levantando as paredes…', construirParedes],
+      ['Pintando as fachadas…', construirFachadas],
       ['Colocando os telhados…', construirTelhados],
       ['Levantando outdoors…', construirOutdoors],
       ['Montando os sobrados…', construirSobrados],
@@ -797,6 +797,74 @@ function construirParedes() {
   }
 }
 
+// ---------- fachadas no jeito do interior do Maranhão (Santa Rita - MA) ----------
+// Peças modeladas no Blender (blender/casas_santarita.py → modelos/casas/fachada.glb): cornija e cunhal de cal,
+// friso entre andares, guarnição da janela, veneziana e porta de madeira pintada. Aqui elas são encaixadas em
+// cada parede de casa que dá para fora, com barrado escuro na base. Tudo em poucos InstancedMesh (1 por peça).
+// Só enfeite: a colisão continua a das paredes do mapa (as peças saem no máximo 16 cm da parede).
+const MADEIRAS = ['#2e5b7d', '#2f6a4c', '#7a2f24', '#5b3a22', '#3d6e78', '#8a6a1f', '#4a4f8a', '#6b2f3f'];
+async function construirFachadas() {
+  let kit; try { kit = await new T3.GLTFLoader().loadAsync('modelos/casas/fachada.glb'); } catch (e) { console.warn('fachada.glb', e); return; }
+  const g = n => { let m = null; kit.scene.traverse(o => { if (o.isMesh && (o.name === n || (o.parent && o.parent.name === n))) m = o; }); return m && m.geometry; };
+  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], ehCasa = (x, y) => F(x, y) === 2, LA = W3.ALT.casa;
+  const L = { cornija: [], friso: [], cunhal_1: [], cunhal_2: [], guarnicao: [], veneziana: [], porta: [], barrado: [] };
+  const corDe = (x, y) => { const k = estiloParede(x, y); return k.startsWith('reboco') ? +k.slice(6) : 7; };
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (!ehCasa(x, y)) continue;
+    const s = SB(x, y), cx = (x + 0.5) * TM, cz = (y + 0.5) * TM;
+    const fora = D4.filter(([dx, dy]) => !ehCasa(x + dx, y + dy) && F(x + dx, y + dy) >= 0);
+    if (!fora.length) continue;
+    let alt, cor, ehPorta = false;
+    if (s === 1 || s === 5) { alt = W3.alturaParede(x, y); cor = corDe(x, y); }
+    else if (s === 0) { // vão de porta na fachada: pega altura e cor da parede vizinha
+      const [dx, dy] = fora[0], viz = [1, -1, 2, -2].map(k => dy === 0 ? [x, y + k] : [x + k, y]).find(([a, b]) => parede(a, b) && ehCasa(a, b));
+      if (!viz) continue; alt = W3.alturaParede(...viz); cor = corDe(...viz); ehPorta = true;
+    } else continue;
+    const dois = alt > LA * 1.5;
+    for (const [dx, dy] of fora) {
+      const ry = Math.atan2(dx, dy), fx = cx + dx * TM / 2, fz = cz + dy * TM / 2, ux = dy, uz = -dx; // u = ao longo da fachada
+      L.cornija.push([fx, alt - 0.34, fz, ry, 1, cor]);
+      if (dois) L.friso.push([fx, LA - 0.1, fz, ry, 1, cor]);
+      if (!ehPorta) L.barrado.push([fx + dx * 0.012, 0.32, fz + dy * 0.012, ry, 1, cor]);
+      if (s === 5) for (let a = 0; a < (dois ? 2 : 1); a++) {
+        L.guarnicao.push([fx, a * LA, fz, ry, 1, cor]);
+        // venezianas abertas, deitadas na parede dos lados da janela (janela dupla: só nas pontas)
+        for (const lado of [1, -1]) {
+          if (SB(x + ux * lado, y + uz * lado) === 5) continue;
+          L.veneziana.push([fx + ux * lado * TM / 2 + dx * 0.05, J0m() + a * LA, fz + uz * lado * TM / 2 + dy * 0.05, ry, lado, cor]);
+        }
+      }
+      if (ehPorta) for (const lado of [1, -1]) { // folhas abertas para dentro, encostadas na parede de dentro
+        if (!parede(x + ux * lado, y + uz * lado)) continue;
+        L.porta.push([cx - dx * TM / 2 + ux * lado * TM / 2 - dx * 0.03, 0, cz - dy * TM / 2 + uz * lado * TM / 2 - dy * 0.03, ry + Math.PI, -lado, cor]);
+      }
+    }
+    // cunhal na quina de fora (duas faces para fora, perpendiculares)
+    if (!ehPorta) for (let i = 0; i < fora.length; i++) for (let j = i + 1; j < fora.length; j++) {
+      const [ax, ay] = fora[i], [bx2, by2] = fora[j]; if (ax * bx2 + ay * by2 !== 0) continue;
+      L[dois ? 'cunhal_2' : 'cunhal_1'].push([cx + (ax + bx2) * TM / 2, 0, cz + (ay + by2) * TM / 2, 0, 1, cor]);
+    }
+  }
+  function J0m() { return S.JANELA[0] * S.ESC; }
+  const cal = W3.realista() ? matPbr('painted_plaster_wall', { color: 0xf3eee2 }) : mat('cal', { color: 0xf1ece0, roughness: 0.85 });
+  const madeira = new T3.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, side: T3.DoubleSide });
+  const barradoM = W3.realista() ? matPbr('painted_plaster_wall', { color: 0xffffff }) : new T3.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  const d = new T3.Object3D(), c = new T3.Color();
+  const por = (nome, geom, m, cores, sombra) => {
+    const lista = L[nome]; if (!lista.length || !geom) return;
+    const im = new T3.InstancedMesh(geom, m, lista.length);
+    lista.forEach(([x, yy, z, ry, sx, cor], i) => {
+      d.position.set(x, yy, z); d.rotation.set(0, ry, 0); d.scale.set(sx, 1, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+      if (cores) im.setColorAt(i, cores(cor));
+    });
+    im.castShadow = !!sombra; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.naoMesclar = true; scene.add(im);
+  };
+  for (const n of ['cornija', 'friso', 'cunhal_1', 'cunhal_2', 'guarnicao']) por(n, g(n), cal, null, n === 'cornija' || n.startsWith('cunhal'));
+  const corMad = cor => c.set(MADEIRAS[cor % MADEIRAS.length]);
+  por('veneziana', g('veneziana'), madeira, corMad); por('porta', g('porta'), madeira, corMad);
+  // barrado: faixa de 0,65 m na base da parede, no tom escuro da cor da casa (como as casas pintadas do interior)
+  por('barrado', geo('barrado', () => new T3.BoxGeometry(TM, 0.64, 0.024)), barradoM, cor => c.set(REBOCOS[cor % REBOCOS.length]).multiplyScalar(0.55));
+}
 // sobrados: laje de concreto (piso de madeira por cima) e escada de degraus
 function construirSobrados() {
   const b = base(); if (!b.andar) return;
