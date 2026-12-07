@@ -710,7 +710,7 @@ function slotHtml(it, i, sel, extra = '') {
   const q = S.ARMAS[it.id] ? `<span class="q">${it.p}</span>` : it.q > 1 ? `<span class="q">${it.q}</span>` : '';
   const rr = J.rarItem(it), cor = rr >= 0 ? S.RARIDADES[rr].cor : '', nv = S.ARMADURA[it.id] || it.id === 'mochila' ? `<span class="nv">Nv${S.nivelEq(it)}</span>` : '';
   const est = cor ? `style="--rar:${cor}"` : '';
-  return `<div class="slot ${sel ? 'sel' : ''} ${cor ? 'rar' : ''}" ${est} ${extra} data-id="${it.id}" data-r="${it.r || 0}"><span class="n">${i < 6 && !extra.includes('data-c="cont"') ? i + 1 : ''}</span><img src="${J.icone(it.id)}" alt="">${q}${nv}${dur}</div>`;
+  return `<div class="slot ${sel ? 'sel' : ''} ${cor ? 'rar' : ''}" ${est} ${extra} data-id="${it.id}" data-r="${it.r || 0}"><span class="n">${i < 6 && !extra.includes('data-c="cont"') ? i + 1 : ''}</span><img src="${J.icone(it.id)}" alt="" draggable="false">${q}${nv}${dur}</div>`;
 }
 // cor de raridade: armas pela raridade; colete, capacete e mochila pelo nível (1 verde, 2 azul, 3 roxo)
 J.rarItem = it => !it ? -1 : S.ARMAS[it.id] ? S.rarDe(it) : (S.ARMADURA[it.id] || it.id === 'mochila') ? S.nivelEq(it) : -1;
@@ -831,6 +831,7 @@ function abrirInv(porCont) {
 }
 function fecharInv() {
   if (!J.invAberto) return;
+  cancelarArrasto();
   J.invAberto = false; J.manterInv = false; $('#inventario').classList.remove('on'); $('#dica').style.display = 'none';
   if (J.cont) J.enviar({ t: 'fecharcont' }); J.cont = null;
   if (window.G3) G3.travar();
@@ -846,7 +847,7 @@ function renderInv() {
     const nv = e ? S.nivelEq(e) : 0, max = e && S.ARMADURA[k] ? S.ARMADURA[k][nv].d : 100;
     el.style.borderColor = e ? S.RARIDADES[nv].cor : '';
     const efeito = !e ? '' : k === 'colete' ? ` · -${Math.round(S.ARMADURA.colete[nv].red * 100)}%` : k === 'capacete' ? ` · ${S.ARMADURA.capacete[nv].mult}x` : ' · +' + 4 * nv;
-    el.innerHTML = e ? `<img src="${J.icone(k)}" data-id="${k}" data-r="${nv}"><div style="position:absolute;bottom:4px;font-size:11px">Nv${nv}${efeito}</div>` : `${k === 'colete' ? '🦺 Colete' : k === 'capacete' ? '⛑️ Capacete' : '🎒 Mochila'}<br>(vazio)`;
+    el.innerHTML = e ? `<img src="${J.icone(k)}" data-id="${k}" data-r="${nv}" draggable="false"><div style="position:absolute;bottom:4px;font-size:11px">Nv${nv}${efeito}</div>` : `${k === 'colete' ? '🦺 Colete' : k === 'capacete' ? '⛑️ Capacete' : '🎒 Mochila'}<br>(vazio)`;
   }
   const c = J.cont;
   $('#colCont').style.display = c ? 'block' : 'none';
@@ -872,8 +873,20 @@ function renderInv() {
 }
 // arrastar e soltar
 let arrasto = null;
+// desfaz um arrasto em andamento: some com o ícone fantasma e limpa o destaque (o fantasma ficava preso na tela)
+function cancelarArrasto() {
+  if (arrasto && arrasto.fant) arrasto.fant.remove();
+  arrasto = null;
+  for (const f of document.querySelectorAll('.fantasma')) f.remove();
+  for (const x of document.querySelectorAll('.alvo')) x.classList.remove('alvo');
+}
 const inv = $('#inventario');
 inv.addEventListener('contextmenu', e => e.preventDefault());
+// o arrastar nativo de imagem do navegador roubava o gesto (pointercancel): o fantasma ficava preso e o item nunca caía
+inv.addEventListener('dragstart', e => e.preventDefault());
+addEventListener('pointercancel', cancelarArrasto);
+addEventListener('blur', cancelarArrasto);
+document.addEventListener('visibilitychange', () => { if (document.hidden) cancelarArrasto(); });
 inv.addEventListener('pointerdown', e => {
   const el = e.target.closest('.slot[data-c], .slotEq'); if (!el) { if (e.target === inv) fecharInv(); return; }
   if (el.classList.contains('slotEq')) { if (J.eq[el.dataset.eq]) arrasto = { de: { c: 'eq', slot: el.dataset.eq }, el, x0: e.clientX, y0: e.clientY }; return; }
@@ -888,6 +901,8 @@ inv.addEventListener('pointerdown', e => {
   arrasto = { de: { c, i }, el, x0: e.clientX, y0: e.clientY, metade: e.ctrlKey };
 });
 addEventListener('pointermove', e => {
+  // soltou o botão fora da janela (ou o navegador engoliu o pointerup): encerra o arrasto em vez de o item seguir o mouse
+  if (arrasto && e.buttons === 0) cancelarArrasto();
   if (arrasto) {
     if (!arrasto.fant && Math.hypot(e.clientX - arrasto.x0, e.clientY - arrasto.y0) > 5) {
       const img = arrasto.el.querySelector('img'); arrasto.fant = document.createElement('img'); arrasto.fant.className = 'fantasma'; arrasto.fant.src = img ? img.src : ''; document.body.appendChild(arrasto.fant);
@@ -912,8 +927,20 @@ addEventListener('pointerup', e => {
   // só clicou (não arrastou) num item da bolsa/baú: vai direto para a mochila
   if (!a.fant) { if (a.de.c === 'cont') { J.enviar({ t: 'rapido', c: 'cont', i: a.de.i }); som('item', 0.6); } return; }
   const sob = document.elementFromPoint(e.clientX, e.clientY), al = sob && sob.closest('.slot[data-c], .slotEq, .largar');
-  if (!al) return;
-  if (al.classList.contains('largar')) { if (a.de.c === 'inv') J.enviar({ t: 'largar', i: a.de.i }); return; }
+  // soltou fora do painel (no fundo escuro): larga no chão, como em qualquer jogo de loot
+  const foraDoPainel = !sob || !sob.closest('.painel');
+  const largarQ = () => { if (!a.metade || a.de.c !== 'inv') return undefined; const it = J.inv[a.de.i]; return it && it.q > 1 ? Math.ceil(it.q / 2) : undefined; };
+  if (!al) {
+    if (!foraDoPainel) return; // soltou num espaço vazio do painel: o item volta ao lugar
+    if (a.de.c === 'inv') { J.enviar({ t: 'largar', i: a.de.i, q: largarQ() }); som('item', 0.5); }
+    else if (a.de.c === 'eq') { J.enviar({ t: 'largar', eq: a.de.slot }); som('item', 0.5); }
+    return;
+  }
+  if (al.classList.contains('largar')) {
+    if (a.de.c === 'inv') { J.enviar({ t: 'largar', i: a.de.i, q: largarQ() }); som('item', 0.5); }
+    else if (a.de.c === 'eq') { J.enviar({ t: 'largar', eq: a.de.slot }); som('item', 0.5); }
+    return;
+  }
   if (al.classList.contains('slotEq')) { if (a.de.c === 'inv') J.enviar({ t: 'equipar', i: a.de.i }); return; }
   const para = { c: al.dataset.c, i: +al.dataset.i };
   if (a.de.c === 'eq') { if (para.c === 'inv') J.enviar({ t: 'desequipar', slot: a.de.slot, i: para.i }); return; }
