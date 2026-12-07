@@ -115,9 +115,11 @@ F.criar = function (RAPIER, S, mapa) {
     if (t.tipo === 'plano') d = RAPIER.ColliderDesc.cuboid((x1 - x0) / 2 + 0.15, 0.11, (z1 - z0) / 2 + 0.15).setTranslation(cx, base + 0.11, cz);
     else {
       const aoLongoX = t.aoLongoX, L = (aoLongoX ? x1 - x0 : z1 - z0) / 2, V = (aoLongoX ? z1 - z0 : x1 - x0) / 2;
-      const k = S.TELHADO.incl, b = S.TELHADO.beiral, yBorda = base + 0.02 + b * k, yTopo = base + 0.02 + (V + b) * k;
+      const k = t.incl || S.TELHADO.incl, b = S.TELHADO.beiral, yBorda = base + 0.02 + b * k, yTopo = base + 0.02 + (V + b) * k;
       const pts = [], add = (u, y, v) => { if (aoLongoX) pts.push(cx + u, y, cz + v); else pts.push(cx + v, y, cz + u); };
-      for (const u of [-L, L]) { for (const v of [-V, V]) { add(u, base, v); add(u, yBorda, v); } add(u, yTopo, 0); }
+      // nas pontas (oitões) o telhado passa o beiral, igual ao desenho: antes dava para pisar no vazio ali e cair através da telha
+      // (nos lados compridos o beiral continua de fora: é onde fica a escada de mão)
+      for (const u of [-L - b, L + b]) { for (const v of [-V, V]) { add(u, base, v); add(u, yBorda, v); } add(u, yTopo, 0); }
       d = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
     }
     if (!d) continue;
