@@ -1311,7 +1311,7 @@ function sobreposicao(Sn, me, meuTime, tempo, dt, luneta) {
       c.restore();
     }
   }
-  if (me[6] < 30 && me[8]) { const g = c.createRadialGradient(Wc / 2, Hc / 2, Hc * 0.35, Wc / 2, Hc / 2, Hc * 0.85); g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(120,0,0,${0.35 + Math.sin(tempo * 5) * 0.1})`); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc); }
+  if (me[6] < S.VIDA_MAX * 0.3 && me[8]) { const g = c.createRadialGradient(Wc / 2, Hc / 2, Hc * 0.35, Wc / 2, Hc / 2, Hc * 0.85); g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(120,0,0,${0.35 + Math.sin(tempo * 5) * 0.1})`); c.fillStyle = g; c.fillRect(0, 0, Wc, Hc); }
   // de onde veio o tiro: arco vermelho em volta da mira (1,6 s), virado para o atirador
   if (J.setasDano) for (let i = J.setasDano.length - 1; i >= 0; i--) {
     const sd = J.setasDano[i]; sd.t += dt; if (sd.t > 1.6) { J.setasDano.splice(i, 1); continue; }
@@ -1349,7 +1349,7 @@ function sobreposicao(Sn, me, meuTime, tempo, dt, luneta) {
     c.strokeText(`${ic} ${nome}`, s.x, s.y - 12); c.fillStyle = corA; c.fillText(`${ic} ${nome}`, s.x, s.y - 12);
     { const ty = s.y - 34; c.beginPath(); c.moveTo(s.x - 8, ty - 9); c.lineTo(s.x + 8, ty - 9); c.lineTo(s.x, ty + 2); c.closePath(); c.fillStyle = corA; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.8)'; c.stroke(); }
     const bw = 44 * k; c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(s.x - bw / 2, s.y - 2, bw, 5);
-    c.fillStyle = p.hp > 50 ? '#22c55e' : p.hp > 25 ? '#eab308' : '#ef4444'; c.fillRect(s.x - bw / 2, s.y - 2, bw * p.hp / 100, 5);
+    c.fillStyle = p.hp > S.VIDA_MAX * 0.5 ? '#22c55e' : p.hp > S.VIDA_MAX * 0.25 ? '#eab308' : '#ef4444'; c.fillRect(s.x - bw / 2, s.y - 2, bw * Math.min(1, p.hp / S.VIDA_MAX), 5);
     if (p.colete > 0) { c.fillStyle = '#60a5fa'; c.fillRect(s.x - bw / 2, s.y + 3, bw * Math.min(1, p.colete / S.ARMADURA.colete[3].d), 2); }
     if (p.cash >= 500) { c.font = '800 12px Segoe UI'; c.strokeText('$' + p.cash, s.x, s.y + 14); c.fillStyle = '#fde047'; c.fillText('$' + p.cash, s.x, s.y + 14); }
     if (p.acao >= 0) { c.strokeStyle = '#facc15'; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y - 30, 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.acao)); c.stroke(); }

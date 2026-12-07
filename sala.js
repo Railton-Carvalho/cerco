@@ -77,7 +77,7 @@ class Sala {
     const p = {
       id: this.nextId++, nick, bot, team, cls: cls || 'atirador', ws: null, prof: null, naPartida: false,
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, chao: true, est: 100, agach: false, ang: 0, pitch: 0,
-      hp: 100, eq: { colete: null, capacete: null }, inv: S.novoInv(), sel: 0, vivo: false, renasceEm: 0, inp: {}, cash: 0,
+      hp: S.VIDA_MAX, eq: { colete: null, capacete: null }, inv: S.novoInv(), sel: 0, vivo: false, renasceEm: 0, inp: {}, cash: 0,
       recarga: null, proxTiro: 0, curando: null, acao: null, abrindo: null, carro: 0, assento: -1, bloom: 0, ultimoDano: 0,
       stats: { abates: 0, mortes: 0, roubado: 0, depositado: 0, construido: 0, xp: 0, cabeca: 0 }, invSujo: true, rouboAcc: 0, atropelo: 0,
     };
@@ -142,7 +142,7 @@ class Sala {
   nascer(p) {
     const l = this.spawns[p.team], s = l[Math.floor(Math.random() * l.length)];
     p.estado = ''; p.escoltadoPor = 0;
-    Object.assign(p, { x: s.x, y: s.y, z: 0, vx: 0, vy: 0, vz: 0, chao: true, zf: null, est: 100, hp: 100, vivo: true, acao: null, recarga: null, curando: null, proxTiro: 0, path: null, bloom: 0 });
+    Object.assign(p, { x: s.x, y: s.y, z: 0, vx: 0, vy: 0, vz: 0, chao: true, zf: null, est: 100, hp: S.VIDA_MAX, vivo: true, acao: null, recarga: null, curando: null, proxTiro: 0, path: null, bloom: 0 });
     p.ang = p.team === 0 ? 0 : Math.PI; p.pitch = 0;
     if (this.treino && !p.bot) this.kitTreino(p); // treino: volta sempre com tudo
     else if (!p.inv.some(s2 => s2 && S.ARMAS[s2.id])) this.kitInicial(p);
@@ -491,7 +491,7 @@ class Sala {
     this.fx({ k: 'caiu', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
   }
   levantar(q, p) {
-    Object.assign(q, { estado: '', hp: 30, sangue: 0, escoltadoPor: 0 });
+    Object.assign(q, { estado: '', hp: S.VIDA_MAX * 0.3, sangue: 0, escoltadoPor: 0 });
     this.xp(p, 25); this.missao(p, 'resgatar', 1); if (this.srv.contarLevantar) this.srv.contarLevantar(p);
     this.aviso(q, `💪 ${p.nick} te levantou!`); this.aviso(p, `Você levantou ${q.nick}`);
     this.fx({ k: 'levantou', x: Math.round(q.x), y: Math.round(q.y) });
@@ -518,7 +518,7 @@ class Sala {
     const din = Math.floor(q.cash / 2); q.cash -= din; p.cash += din;
     this.pagarRecompensa(q, p);
     q.invSujo = true; p.invSujo = true;
-    Object.assign(q, { estado: 'preso', hp: 35, captorTeam: p.team, escoltadoPor: p.id, semGuarda: 0, fimPreso: this.t + 150 });
+    Object.assign(q, { estado: 'preso', hp: S.VIDA_MAX * 0.35, captorTeam: p.team, escoltadoPor: p.id, semGuarda: 0, fimPreso: this.t + 150 });
     this.xp(p, 30); this.missao(p, 'render', 1);
     this.aviso(p, `🔗 Você rendeu ${q.nick} e pegou metade da mochila${din ? ' e $' + din : ''}. Carregue até a cela da sua base (E baixa do ombro, F põe no carro)`);
     this.aviso(q, `🔗 ${p.nick} te rendeu e levou metade da sua mochila. Se ficar sem inimigo perto por 12 s, você foge`);
@@ -1254,9 +1254,9 @@ class Sala {
   }
   curar(p, id) {
     if (p.estado) return;
-    if (!id) id = S.contar(p.inv, 'bandagem') && p.hp < 100 ? (p.hp < 45 && S.contar(p.inv, 'kit') ? 'kit' : 'bandagem') : S.contar(p.inv, 'kit') ? 'kit' : null;
+    if (!id) id = S.contar(p.inv, 'bandagem') && p.hp < S.VIDA_MAX ? (p.hp < S.VIDA_MAX * 0.45 && S.contar(p.inv, 'kit') ? 'kit' : 'bandagem') : S.contar(p.inv, 'kit') ? 'kit' : null;
     if (!id || !S.contar(p.inv, id)) { this.aviso(p, 'Sem bandagem nem kit médico'); return; }
-    if (p.hp >= 100) { this.aviso(p, 'Vida cheia'); return; }
+    if (p.hp >= S.VIDA_MAX) { this.aviso(p, 'Vida cheia'); return; }
     const d = S.ITENS[id];
     p.curando = { fim: this.t + d.tempo * (p.cls === 'medico' ? 0.5 : 1), id, dur: d.tempo * (p.cls === 'medico' ? 0.5 : 1) }; p.recarga = null;
   }
@@ -1718,7 +1718,7 @@ class Sala {
     const t = this.t;
     b.inp = { mx: 0, my: 0 };
     const NV = S.BOT_NIVEIS[this.cfg.botNivel] || S.BOT_NIVEIS.normal;
-    if (b.hp < 45 && !b.curando && (b.kitsBot = (b.kitsBot ?? NV.kits)) > 0 && t - b.ultimoDano > 2) { b.kitsBot--; b.curando = { fim: t + 3, id: 'kit', dur: 3, bot: 1 }; }
+    if (b.hp < S.VIDA_MAX * 0.45 && !b.curando && (b.kitsBot = (b.kitsBot ?? NV.kits)) > 0 && t - b.ultimoDano > 2) { b.kitsBot--; b.curando = { fim: t + 3, id: 'kit', dur: 3, bot: 1 }; }
     const naBase = this.dentroDaBase(b);
     if (naBase && b.cash >= 500 && !b.inv[1]) { const k = b.cash >= 1000 ? ['rifle', 'fuzilTatico', 'escopetaAuto'][Math.floor(Math.random() * 3)] : ['smg', 'revolver', 'pistolaAuto'][Math.floor(Math.random() * 3)]; b.inv[1] = S.novaArma(k, 0); b.sel = 1; b.cash -= b.cash >= 1000 ? 950 : 450; }
     if (naBase && b.cash >= 600 && !b.eq.colete) { b.eq.colete = { d: 80, r: 1 }; b.cash -= 320; }
@@ -1811,14 +1811,14 @@ class Sala {
       if (!p.hist) { p.hist = new Float32Array(HIST * 3); p.histI = 0; }
       p.histI = (p.histI + 1) % HIST; p.hist[p.histI * 3] = p.x; p.hist[p.histI * 3 + 1] = p.y; p.hist[p.histI * 3 + 2] = this.alt(p) + p.z;
       if (p.rajada && t >= p.rajada.prox) { const s = p.inv[p.rajada.slot], a = s && S.statsArma(s.id, s.r); if (!a || p.sel !== p.rajada.slot || s.p <= 0 || p.recarga || p.estado || p.curando) p.rajada = null; else { this.disparo(p, s, a); if (--p.rajada.rest <= 0) p.rajada = null; else p.rajada.prox = t + a.intervalo; } }
-      if (p.adren > t) p.hp = Math.min(100, p.hp + S.ADREN.cura / S.ADREN.tempo * DT);
+      if (p.adren > t) p.hp = Math.min(S.VIDA_MAX, p.hp + S.ADREN.cura / S.ADREN.tempo * DT);
       if (p.recarga && t >= p.recarga.fim) this.terminarRecarga(p);
       if (p.recarga && p.recarga.slot !== p.sel) p.recarga = null;
       if (p.curando && t >= p.curando.fim) {
         const d = S.ITENS[p.curando.id];
         if (p.curando.bot || S.tirar(p.inv, p.curando.id, 1) === 0) {
-          p.hp = Math.min(100, p.hp + d.cura * (p.cls === 'medico' ? 1.2 : 1));
-          if (p.cls === 'medico') for (const q of this.naPartida()) if (q !== p && q.vivo && !q.estado && q.team === p.team && dist(p, q) < 160 && q.hp < 100) { q.hp = Math.min(100, q.hp + 20); this.aviso(q, `🙏 ${p.nick} te curou (+20 de vida)`); }
+          p.hp = Math.min(S.VIDA_MAX, p.hp + d.cura * (p.cls === 'medico' ? 1.2 : 1));
+          if (p.cls === 'medico') for (const q of this.naPartida()) if (q !== p && q.vivo && !q.estado && q.team === p.team && dist(p, q) < 160 && q.hp < S.VIDA_MAX) { q.hp = Math.min(S.VIDA_MAX, q.hp + 20); this.aviso(q, `🙏 ${p.nick} te curou (+20 de vida)`); }
         }
         p.curando = null; p.invSujo = true;
       }
@@ -1842,8 +1842,8 @@ class Sala {
       else p.segurouTiro = false;
       this.interagir(p);
       if (p.cls === 'medico') {
-        if (t - p.ultimoDano > 3) p.hp = Math.min(100, p.hp + 3 * DT);
-        for (const q of this.naPartida()) if (q !== p && q.vivo && q.team === p.team && dist(p, q) < 140) q.hp = Math.min(100, q.hp + 4 * DT);
+        if (t - p.ultimoDano > 3) p.hp = Math.min(S.VIDA_MAX, p.hp + 3 * DT);
+        for (const q of this.naPartida()) if (q !== p && q.vivo && q.team === p.team && dist(p, q) < 140) q.hp = Math.min(S.VIDA_MAX, q.hp + 4 * DT);
       }
       for (let i = this.sacos.length - 1; i >= 0; i--) { const s = this.sacos[i]; if (dist(p, s) < 34) { p.cash += s.v; this.sacos.splice(i, 1); this.aviso(p, `💵 +$${s.v}`); this.fx({ k: 'moeda', x: Math.round(s.x), y: Math.round(s.y) }); } }
       if (p.abrindo && p.abrindo.tipo !== 'loja' && !this.contPerto(p)) this.fecharCont(p);

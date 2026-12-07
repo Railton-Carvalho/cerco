@@ -49,6 +49,9 @@ S.ARMAS = {
 };
 // sniper: vel 0 = instantânea (o tiro percorre todo o alcance no mesmo passo do servidor, igual ao traçante)
 for (const a of Object.values(S.ARMAS)) if (!a.vel) a.vel = a.alc / S.DT;
+// balanço geral do dano das armas (a vida base é 200): 0,85 = 15% a menos em todas, sem mexer na tabela de cada arma
+S.ESCALA_DANO = 0.85;
+for (const a of Object.values(S.ARMAS)) a.dmg = Math.round(a.dmg * S.ESCALA_DANO * 10) / 10;
 // dano pela distância (metros): 100% até o ideal, cai em linha reta até o mínimo no max; depois fica no mínimo
 // (dozes: os chumbos se espalham e não ferem mais depois do max)
 S.calcularDanoPorDistancia = function (arma, m) {
@@ -1135,6 +1138,7 @@ S.BOT_NIVEIS = {
   dificil: { nome: 'Difícil',       reage: 0.25, mira: 0.035, pitch: 0.025, alcance: 850, gatilho: 1,   desvia: 1,   agacha: 0.35, kits: 3 },
   pro:     { nome: 'Muito difícil', reage: 0.15, mira: 0.02,  pitch: 0.015, alcance: 1000, gatilho: 1,  desvia: 1,   agacha: 0.45, kits: 4 },
 };
+S.VIDA_MAX = 200; // vida base de todo jogador (curas, barras e limites usam isso)
 S.PULO = { v: 245, g: 780, queda: 520, danoQueda: 0.15 }; // queda: velocidade de pouso a partir da qual dói; danoQueda: vida perdida por cada ponto acima disso
 S.alturaOlho = (agach, noCarro) => noCarro ? 44 : agach ? 38 : 54;
 S.alturaCorpo = agach => agach ? 42 : 60;
