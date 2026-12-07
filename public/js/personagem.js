@@ -817,7 +817,10 @@ M3.criarBoneco = function (id, team, cls, look) {
   const raiz = new T3.Group(), giro = new T3.Group(); raiz.add(giro); giro.add(modelo);
   const hit = new T3.Mesh(geo('hit', () => new T3.CylinderGeometry(0.45, 0.45, 1.85, 8)), new T3.MeshBasicMaterial({ visible: false })); hit.position.y = 0.92; raiz.add(hit);
   const mixer = new T3.AnimationMixer(modelo), acts = {};
-  const ac1 = (nome, k, sup, once) => { const c = clips[nome]; if (!c) return; const a = mixer.clipAction(sup === undefined ? c : filtrar(c, sup)); a.enabled = true; a.setEffectiveWeight(0); if (once) { a.setLoop(T3.LoopOnce); a.clampWhenFinished = true; } a.play(); acts[k] = a; a.alvo = 0; };
+  // mesmo clip em duas ações (rasteja e nado): o three devolve a MESMA ação para o mesmo clip e os pesos brigavam
+  // (o derrubado ficava meio em T). A segunda usa uma cópia do clip = ação separada.
+  const clipUsado = new Set();
+  const ac1 = (nome, k, sup, once) => { let c = clips[nome]; if (!c) return; if (sup === undefined) { if (clipUsado.has(c)) c = c.clone(); else clipUsado.add(c); } const a = mixer.clipAction(sup === undefined ? c : filtrar(c, sup)); a.enabled = true; a.setEffectiveWeight(0); if (once) { a.setLoop(T3.LoopOnce); a.clampWhenFinished = true; } a.play(); acts[k] = a; a.alvo = 0; };
   const LOC = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', cIdle: 'Crouch_Idle_Loop', cWalk: 'Crouch_Fwd_Loop', jump: 'Jump_Loop', drive: 'Driving_Loop', sit: 'Sitting_Idle_Loop' };
   for (const [k, n] of Object.entries(LOC)) { ac1(n, k); ac1(n, k + '_low', false); }
   ac1('Pistol_Idle_Loop', 'hold', true); ac1('Pistol_Aim_Neutral', 'aimN', true); ac1('Pistol_Aim_Up', 'aimU', true); ac1('Pistol_Aim_Down', 'aimD', true);
@@ -828,7 +831,7 @@ M3.criarBoneco = function (id, team, cls, look) {
   ac1('Jump_Land', 'land', undefined, true);
   ac1('Idle_Talking_Loop', 'conversa'); ac1('Dance_Loop', 'danca');
   // caído esperando socorro: corpo deitado de bruços + braçada/perna do nado = rastejando no chão
-  ac1('Swim_Fwd_Loop', 'rasteja'); ac1('Swim_Idle_Loop', 'rastejaP');
+  ac1('Swim_Fwd_Loop', 'rasteja'); ac1('Swim_Fwd_Loop', 'rastejaP'); // parado = mesma braçada deitada, bem lenta (o Swim_Idle é boiar em pé: as pernas afundavam no chão)
   // nado na água (mesmos clips, ações separadas para não misturar com rasteja)
   ac1('Swim_Fwd_Loop', 'swim'); ac1('Swim_Idle_Loop', 'swimIdle');
   // carregando preso no ombro (Push_Loop = braços à frente segurando)
@@ -1354,9 +1357,16 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
   b.recCancel = Math.max(0, (b.recCancel || 0) - dt);
   if (locPesos) aplicarLocAlvos(alvos, locPesos, up, b);
   if (b.landPeso > 0.05 && noChao) alvos.land = Math.min(1, b.landPeso);
-  if (!p.vivo || caidoE || escoltadoE) alvos.morte = 1;
+  if (!p.vivo || escoltadoE) alvos.morte = 1;
+  else if (rastejando) {
+    // derrubado (estilo Free Fire): de bruços no chão, rastejando quando anda e parado respirando quando não
+    // boneco normal: clip de nado já é deitado (braçada + perna = rastejar); tático: deita o corpo e usa o passo lento
+    const mexe = vel > 0.25, k = b.tatico ? (mexe ? 'cWalk' : 'cIdle') : (mexe ? 'rasteja' : 'rastejaP');
+    alvos[k] = 1;
+    const a = b.acts[k]; if (a) a.timeScale = mexe ? Math.max(0.45, Math.min(1.2, vel / 1.1)) : (b.tatico ? 0.35 : 0.12);
+  }
   b.deita = lerp(b.deita || 0, rastejando ? 1 : 0, Math.min(1, dt * 6));
-  if (rastejando) { b.giroV = 0; b.giro.rotation.y = 0; b.giro.rotation.z = 0; b.lean = 0; }
+  if (rastejando) { b.giroV = 0; b.giro.rotation.y = 0; b.giro.rotation.z = 0; b.lean = 0; if (b.tatico) b.giro.rotation.x = lerp(b.giro.rotation.x || 0, 1.45, Math.min(1, dt * 6)); }
   // no ombro: corpo mole dobrado (Death congelada + inclinação)
   if (escoltadoE) {
     b.giroV = 0; b.lean = 0;
@@ -1402,7 +1412,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
     if (sp && jg) { const d = sp.getClip().duration, dj = jg.getClip().duration; if (d > 0 && dj > 0) sp.time = (jg.time / dj) * d; }
   }
   springKick(b, dt);
-  const noChaoMorto = !p.vivo || caidoE || escoltadoE;
+  const noChaoMorto = !p.vivo || escoltadoE; // derrubado não toca a morte: ele rasteja
   if (noChaoMorto && !b.mortoAnim) {
     b.mortoAnim = true;
     if (b.acts.morte) {
@@ -1448,6 +1458,7 @@ M3.animarBoneco = function (b, p, dt, agora, ehEu, alturaChao) {
       else if (erro < -0.04) plantY += Math.max(-0.06, erro * 0.35);
     }
   }
+  if (rastejando) plantY += (b.tatico ? 0.14 : 0.26) * (b.deita || 0); // de bruços: o corpo fica em cima do chão, não enterrado
   b.giro.position.y = lerp(b.giro.position.y || 0, plantY, Math.min(1, dt * 16));
   b.queda = p.vivo ? 0 : Math.min(1, b.queda + dt * 1.2);
   trocarItemReal(b, (p.vivo && !caidoE && !presoE && !celaE && !motorista && !curando && !escoltandoE && !escoltadoE && !naAgua) ? (p.item || '') : '');

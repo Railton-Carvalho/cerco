@@ -180,10 +180,9 @@ W3.tempoCeu = t => { ceuMat.uniforms.tempo.value = t; aguaU.tempo.value = t; W3.
 
 // ---------------- texturas ----------------
 // cores bem distintas entre casas vizinhas (reboco / pintura de fachada)
-const REBOCOS = [
-  '#d4c4a8', '#c9bfae', '#b8c4c8', '#c4ae9f', '#a8b89a', '#cbbf98',
-  '#b9a890', '#d6cfc0', '#9eaea8', '#c9a88a', '#aeb4c0', '#d2b7a5',
-  '#b5bab8', '#c8b89a', '#a9b6a2', '#d0b8b0',
+const REBOCOS = [ // casas pintadas do interior do Maranhão (Santa Rita - MA): cores vivas, um pouco desbotadas de sol
+  '#d9b65a', '#8fb3c4', '#9cc7b4', '#d99a82', '#b7a3c4', '#ece4d2', '#d08a4e', '#8fae74',
+  '#e2c98e', '#7fa1b8', '#c98a8a', '#b9c78a', '#e0b07a', '#a6c2cf', '#cfa0b4', '#d4c48e',
 ];
 function texReboco(cor, i) {
   return tela2d(256, 640, (g, w, h) => {
@@ -407,6 +406,7 @@ W3.construir = function () {
       ['Pintando o chão…', pintarChao],
       null,
       ['Levantando as paredes…', construirParedes],
+      ['Pintando as fachadas…', construirFachadas],
       ['Colocando os telhados…', construirTelhados],
       ['Levantando outdoors…', construirOutdoors],
       ['Montando os sobrados…', construirSobrados],
@@ -766,6 +766,23 @@ function construirParedes() {
     }
   };
   varrer(true); varrer(false);
+  // portas na borda da casa que a varredura não pegou (porta encostada na quina, porta dupla no fim da parede):
+  // antes ficava um buraco do alto da porta até o telhado. Agora todo vão de porta na fachada ganha verga.
+  {
+    const coberto = new Set();
+    for (const v of vergas) for (let k = 0; k < v.n; k++) coberto.add(v.horiz ? (v.y0 * W + v.x0 + k) : ((v.y0 + k) * W + v.x0));
+    const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const f = F(x, y); if ((f !== 2 && f !== 5) || SB(x, y) !== 0 || coberto.has(y * W + x)) continue;
+      const fora = D4.find(([dx, dy]) => F(x + dx, y + dy) !== f && SB(x + dx, y + dy) === 0); if (!fora) continue;
+      const horiz = fora[0] === 0; // fachada ao longo de x
+      // parede da mesma fachada até 2 quadrados para cada lado (porta de 1 ou 2 folhas)
+      let viz = null;
+      for (const k of [1, -1, 2, -2]) { const ax = horiz ? x + k : x, ay = horiz ? y : y + k; if (parede(ax, ay) && F(ax, ay) === f) { viz = [ax, ay]; break; } }
+      if (!viz) continue;
+      vergas.push({ x0: x, y0: y, n: 1, horiz, k: estiloParede(...viz), alt: W3.alturaParede(...viz), solta: 1 });
+    }
+  }
   const mBat = mat('batenteMad', { color: 0x5a3a20, roughness: 0.6 });
   for (const v of vergas) {
     const larg = v.n * TM, alto = v.alt - 2.25;
@@ -774,7 +791,7 @@ function construirParedes() {
     const cx = v.horiz ? (v.x0 + v.n / 2) * TM : (v.x0 + 0.5) * TM, cz = v.horiz ? (v.y0 + 0.5) * TM : (v.y0 + v.n / 2) * TM;
     g.position.set(cx, 2.25 + alto / 2, cz); g.castShadow = g.receiveShadow = true; scene.add(g); solidos.push(g);
     const t = new T3.Mesh(geo('tampa', () => new T3.BoxGeometry(TM + 0.08, 0.12, TM + 0.08)), tampa); t.scale.set(v.horiz ? v.n + 0.05 : 1, 1, v.horiz ? 1 : v.n + 0.05); t.position.set(cx, v.alt + 0.06, cz); scene.add(t);
-    if (v.n <= 2) for (const s of [-1, 1]) { const b = new T3.Mesh(geo('batV', () => new T3.BoxGeometry(0.08, 2.25, 0.08)), mBat); b.position.set(cx + (v.horiz ? s * (larg / 2 - 0.04) : TM * 0.0), 1.125, cz + (v.horiz ? 0 : s * (larg / 2 - 0.04))); b.castShadow = true; scene.add(b); }
+    if (v.n <= 2 && !v.solta) for (const s of [-1, 1]) { const b = new T3.Mesh(geo('batV', () => new T3.BoxGeometry(0.08, 2.25, 0.08)), mBat); b.position.set(cx + (v.horiz ? s * (larg / 2 - 0.04) : TM * 0.0), 1.125, cz + (v.horiz ? 0 : s * (larg / 2 - 0.04))); b.castShadow = true; scene.add(b); }
     if (v.n >= 3) { // portão de garagem / entrada larga: porta de enrolar recolhida
       const rolo = new T3.Mesh(new T3.CylinderGeometry(0.18, 0.18, larg, 14), mat('rolo', { color: 0x6b7280, metalness: 0.6, roughness: 0.4 }));
       rolo.rotation.set(v.horiz ? 0 : Math.PI / 2, 0, v.horiz ? Math.PI / 2 : 0); rolo.position.set(cx, 2.1, cz); scene.add(rolo);
@@ -782,6 +799,74 @@ function construirParedes() {
   }
 }
 
+// ---------- fachadas no jeito do interior do Maranhão (Santa Rita - MA) ----------
+// Peças modeladas no Blender (blender/casas_santarita.py → modelos/casas/fachada.glb): cornija e cunhal de cal,
+// friso entre andares, guarnição da janela, veneziana e porta de madeira pintada. Aqui elas são encaixadas em
+// cada parede de casa que dá para fora, com barrado escuro na base. Tudo em poucos InstancedMesh (1 por peça).
+// Só enfeite: a colisão continua a das paredes do mapa (as peças saem no máximo 16 cm da parede).
+const MADEIRAS = ['#2e5b7d', '#2f6a4c', '#7a2f24', '#5b3a22', '#3d6e78', '#8a6a1f', '#4a4f8a', '#6b2f3f'];
+async function construirFachadas() {
+  let kit; try { kit = await new T3.GLTFLoader().loadAsync('modelos/casas/fachada.glb'); } catch (e) { console.warn('fachada.glb', e); return; }
+  const g = n => { let m = null; kit.scene.traverse(o => { if (o.isMesh && (o.name === n || (o.parent && o.parent.name === n))) m = o; }); return m && m.geometry; };
+  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], ehCasa = (x, y) => F(x, y) === 2, LA = W3.ALT.casa;
+  const L = { cornija: [], friso: [], cunhal_1: [], cunhal_2: [], guarnicao: [], veneziana: [], porta: [], barrado: [] };
+  const corDe = (x, y) => { const k = estiloParede(x, y); return k.startsWith('reboco') ? +k.slice(6) : 7; };
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (!ehCasa(x, y)) continue;
+    const s = SB(x, y), cx = (x + 0.5) * TM, cz = (y + 0.5) * TM;
+    const fora = D4.filter(([dx, dy]) => !ehCasa(x + dx, y + dy) && F(x + dx, y + dy) >= 0);
+    if (!fora.length) continue;
+    let alt, cor, ehPorta = false;
+    if (s === 1 || s === 5) { alt = W3.alturaParede(x, y); cor = corDe(x, y); }
+    else if (s === 0) { // vão de porta na fachada: pega altura e cor da parede vizinha
+      const [dx, dy] = fora[0], viz = [1, -1, 2, -2].map(k => dy === 0 ? [x, y + k] : [x + k, y]).find(([a, b]) => parede(a, b) && ehCasa(a, b));
+      if (!viz) continue; alt = W3.alturaParede(...viz); cor = corDe(...viz); ehPorta = true;
+    } else continue;
+    const dois = alt > LA * 1.5;
+    for (const [dx, dy] of fora) {
+      const ry = Math.atan2(dx, dy), fx = cx + dx * TM / 2, fz = cz + dy * TM / 2, ux = dy, uz = -dx; // u = ao longo da fachada
+      L.cornija.push([fx, alt - 0.34, fz, ry, 1, cor]);
+      if (dois) L.friso.push([fx, LA - 0.1, fz, ry, 1, cor]);
+      if (!ehPorta) L.barrado.push([fx + dx * 0.012, 0.32, fz + dy * 0.012, ry, 1, cor]);
+      if (s === 5) for (let a = 0; a < (dois ? 2 : 1); a++) {
+        L.guarnicao.push([fx, a * LA, fz, ry, 1, cor]);
+        // venezianas abertas, deitadas na parede dos lados da janela (janela dupla: só nas pontas)
+        for (const lado of [1, -1]) {
+          if (SB(x + ux * lado, y + uz * lado) === 5) continue;
+          L.veneziana.push([fx + ux * lado * TM / 2 + dx * 0.05, J0m() + a * LA, fz + uz * lado * TM / 2 + dy * 0.05, ry, lado, cor]);
+        }
+      }
+      if (ehPorta) for (const lado of [1, -1]) { // folhas abertas para dentro, encostadas na parede de dentro
+        if (!parede(x + ux * lado, y + uz * lado)) continue;
+        L.porta.push([cx - dx * TM / 2 + ux * lado * TM / 2 - dx * 0.03, 0, cz - dy * TM / 2 + uz * lado * TM / 2 - dy * 0.03, ry + Math.PI, -lado, cor]);
+      }
+    }
+    // cunhal na quina de fora (duas faces para fora, perpendiculares)
+    if (!ehPorta) for (let i = 0; i < fora.length; i++) for (let j = i + 1; j < fora.length; j++) {
+      const [ax, ay] = fora[i], [bx2, by2] = fora[j]; if (ax * bx2 + ay * by2 !== 0) continue;
+      L[dois ? 'cunhal_2' : 'cunhal_1'].push([cx + (ax + bx2) * TM / 2, 0, cz + (ay + by2) * TM / 2, 0, 1, cor]);
+    }
+  }
+  function J0m() { return S.JANELA[0] * S.ESC; }
+  const cal = W3.realista() ? matPbr('painted_plaster_wall', { color: 0xf3eee2 }) : mat('cal', { color: 0xf1ece0, roughness: 0.85 });
+  const madeira = new T3.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, side: T3.DoubleSide });
+  const barradoM = W3.realista() ? matPbr('painted_plaster_wall', { color: 0xffffff }) : new T3.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  const d = new T3.Object3D(), c = new T3.Color();
+  const por = (nome, geom, m, cores, sombra) => {
+    const lista = L[nome]; if (!lista.length || !geom) return;
+    const im = new T3.InstancedMesh(geom, m, lista.length);
+    lista.forEach(([x, yy, z, ry, sx, cor], i) => {
+      d.position.set(x, yy, z); d.rotation.set(0, ry, 0); d.scale.set(sx, 1, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+      if (cores) im.setColorAt(i, cores(cor));
+    });
+    im.castShadow = !!sombra; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.naoMesclar = true; scene.add(im);
+  };
+  for (const n of ['cornija', 'friso', 'cunhal_1', 'cunhal_2', 'guarnicao']) por(n, g(n), cal, null, n === 'cornija' || n.startsWith('cunhal'));
+  const corMad = cor => c.set(MADEIRAS[cor % MADEIRAS.length]);
+  por('veneziana', g('veneziana'), madeira, corMad); por('porta', g('porta'), madeira, corMad);
+  // barrado: faixa de 0,65 m na base da parede, no tom escuro da cor da casa (como as casas pintadas do interior)
+  por('barrado', geo('barrado', () => new T3.BoxGeometry(TM, 0.64, 0.024)), barradoM, cor => c.set(REBOCOS[cor % REBOCOS.length]).multiplyScalar(0.55));
+}
 // sobrados: laje de concreto (piso de madeira por cima) e escada de degraus
 function construirSobrados() {
   const b = base(); if (!b.andar) return;
@@ -884,17 +969,7 @@ function construirTelhados() {
   placa('DESMANCHE', '#3f3f46', '#18181b', DEC.x * TM, (oy + S.DESM_L.y0 + 0.5) * TM, 0, 4.6, 4.2);
   placa('🦈 TUBARÕES', '#1d4ed8', '#0b1f55', (bx + 18) * TM + 0.08, (oy + 27) * TM, Math.PI / 2, 4.2, 3.6);
   placa('ESCORPIÕES 🦂', '#b91c1c', '#4c0909', (W - 18 - bx) * TM - 0.08, (oy + 27) * TM, -Math.PI / 2, 4.2, 3.6);
-  // fonte/monumento da Praça Central
-  {
-    const fonte = new T3.Group();
-    const baseF = new T3.Mesh(new T3.CylinderGeometry(2.2, 2.4, 0.35, 24), mat('fonteBase', { color: 0xb8b2a6, roughness: 0.7 }));
-    baseF.position.y = 0.18; fonte.add(baseF);
-    const pe = new T3.Mesh(new T3.CylinderGeometry(0.35, 0.45, 1.4, 12), mat('fontePe', { color: 0x9a9488, roughness: 0.65 }));
-    pe.position.y = 1.0; fonte.add(pe);
-    const taca = new T3.Mesh(new T3.CylinderGeometry(1.1, 0.7, 0.35, 20), mat('fonteTaca', { color: 0xc4beb2, roughness: 0.55 }));
-    taca.position.y = 1.85; fonte.add(taca);
-    fonte.position.set(PRC.x * TM, 0, PRC.y * TM); scene.add(fonte);
-  }
+  // (a fonte/monumento do meio saiu: o banco no centro da praça já é o ponto de referência)
 }
 // outdoors grandes às margens das avenidas (propaganda Softlar + campanha Dr Milton)
 async function construirOutdoors() {
@@ -1753,16 +1828,16 @@ function montarCidade2() {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (F(x, y) === 0 && SB(x, y) === 0 && SB(x + 1, y) === 0 && SB(x - 1, y) === 0 && SB(x, y + 1) === 0 && SB(x, y - 1) === 0 && Rr() < 0.05) arvores.push([x, y]);
   // (árvores só de enfeite saíram: dava para atravessar. Agora toda árvore do mapa tem tronco de verdade)
   // bancos de praça nas calçadas, barris no desmanche e no posto, carros cobertos com lona
-  if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
+  if (modelos.bancoPraca) { let k = 0; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (F(x, y) === 6 && SB(x, y) === 0 && !S.noCentro(x, y) && (x * 31 + y * 17) % 23 === 0 && k < 12) { const rua = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => F(x + dx, y + dy) === 1); if (!rua) continue; k++; semSombra(instanciar('bancoPraca', (x + 0.5) * TM - rua[0] * 0.3, (y + 0.5) * TM - rua[1] * 0.3, Math.atan2(rua[0], rua[1]), 1.6)); } }
   // objetos pequenos não precisam projetar sombra (é a parte mais cara da sombra e quase não aparece)
   if (modelos.barril) for (const [dx, dz] of [[-4.2, -2.4], [-3.6, -2.9], [4.1, 2.2], [4.6, 2.8], [3.9, -2.6]]) semSombra(instanciar('barril', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.62));
   if (modelos.carroCoberto) for (const [x, y, ry] of [[ox + 40.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2], [ox + 55.5, oy + S.DESM_L.y0 + 4.5, Math.PI / 2]]) semSombra(instanciar('carroCoberto', x * TM, y * TM, ry, 4.4));
   // hidrantes, arbustos, caixas e galões (Poly Haven já no disco / novos props da cidade)
-  if (modelos.hidrante) { let k = 0; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (F(x, y) === 6 && SB(x, y) === 0 && (x * 17 + y * 41) % 37 === 0 && k < 10) { k++; semSombra(instanciar('hidrante', (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 0.85, true)); } }
+  if (modelos.hidrante) { let k = 0; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (F(x, y) === 6 && SB(x, y) === 0 && !S.noCentro(x, y) && (x * 17 + y * 41) % 37 === 0 && k < 10) { k++; semSombra(instanciar('hidrante', (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, 0.85, true)); } }
   if (modelos.arbustoA || modelos.arbustoB) {
     let k = 0;
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-      if (F(x, y) !== 0 || SB(x, y) !== 0 || (x * 13 + y * 29) % 11 !== 0 || k >= 28) continue;
+      if (F(x, y) !== 0 || SB(x, y) !== 0 || S.noCentro(x, y) || (x * 13 + y * 29) % 11 !== 0 || k >= 28) continue;
       const nome = ((x + y) & 1) ? 'arbustoA' : 'arbustoB'; if (!modelos[nome]) continue;
       k++; semSombra(instanciar(nome, (x + 0.45 + Rr() * 0.1) * TM, (y + 0.45 + Rr() * 0.1) * TM, Rr() * 6, 1.1 + Rr() * 0.5, true));
     }
@@ -1770,14 +1845,21 @@ function montarCidade2() {
   if (modelos.caixaMadeira) for (const [dx, dz] of [[-5.1, 1.8], [-4.4, 2.4], [5.0, -1.6]]) semSombra(instanciar('caixaMadeira', (DEC.x + dx) * TM, (DEC.y + dz) * TM, Rr() * 6, 0.9));
   if (modelos.galao) for (const [x, y] of [[ox + 47.2, oy + 8.4], [ox + 48.1, oy + 8.7], [S.espelho(ox + 47.2), oy + 8.4]]) semSombra(instanciar('galao', x * TM, y * TM, Rr() * 6, 0.55));
   if (modelos.caixaMedica) for (const [x, y] of [[ox + 18.5, oy + 28.5], [S.espelho(ox + 18.5), oy + 28.5], [ox + 72.5, oy + 36.5]]) semSombra(instanciar('caixaMedica', x * TM, y * TM, Rr() * 1.2, 0.7));
-  if (modelos.bancoMod) for (const [x, y, ry] of [[ox + 47.5, oy + S.PRACA_L.y0 + 1.2, 0], [ox + 48.5, oy + S.PRACA_L.y1 - 1.2, Math.PI], [ox + 42.5, oy + ((S.PRACA_L.y0 + S.PRACA_L.y1) / 2), Math.PI / 2]]) semSombra(instanciar('bancoMod', x * TM, y * TM, ry, 2.2));
-  for (const [x, y] of [[40, S.DESM_L.y0], [55, S.DESM_L.y0], [42, S.DESM_L.cy | 0], [53, S.DESM_L.cy | 0], [39, S.DESM_L.y1 - 1], [56, S.DESM_L.y1 - 1]]) instanciar('construction-cone', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, Rr() * 6, 0.7, true);
-  for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46], [ox + 36, oy + S.PRACA_L.y0], [ox + 59, oy + S.BANCO_L.y1]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
+  for (const [x, y] of [[ox + 10, oy + 17], [S.espelho(ox + 10), oy + 17], [ox + 10, oy + 46], [S.espelho(ox + 10), oy + 46]]) instanciar('dumpster', (x + 0.5) * TM, (y + 0.5) * TM, 0, 1.8);
   // semáforos só nos 4 cruzamentos principais (avenida N/S × ruas laterais) — 1 por esquina
   for (const [x, z] of [[24, 10], [71, 10], [24, 53], [71, 53]].map(([a, b]) => [a + ox, b + oy])) {
     instanciar('traffic-light', (x + 0.5) * TM, (z + 0.5) * TM, Math.atan2(CX - x * TM, CZ - z * TM), 4.5, true);
   }
-  for (const [x, y] of [[41, S.PRACA_L.y0], [54, S.PRACA_L.y0], [41, S.PRACA_L.y1], [54, S.PRACA_L.y1]]) instanciar('planter', (ox + x + 0.5) * TM, (oy + y + 0.5) * TM, 0, 1.3);
+  // ilhas de detalhe do centro (S.ILHAS): cada peça fica no quadrado que o mapa já marca como sólido
+  // (o que se vê é o que bloqueia), encostada em fachada ou canto de muro. Espelhadas para o outro lado.
+  const ilhaModelo = { vaso: [['planter'], 1.3], banco: [['bancoMod', 'bancoPraca', 'planter'], 1.8], cacamba: [['dumpster'], 1.8], cone: [['construction-cone'], 0.7] };
+  for (const il of S.ILHAS) for (const e of [0, 1]) {
+    const m = ilhaModelo[il.tipo]; if (!m) continue; // árvore: sai no laço das árvores (solid 6)
+    const nome = m[0].find(n => modelos[n]); if (!nome) continue;
+    const x = e ? S.espelho(ox + il.x) : ox + il.x, y = oy + il.y;
+    const o = instanciar(nome, (x + 0.5) * TM, (y + 0.5) * TM, il.ry || 0, m[1], il.tipo === 'cone');
+    if (o && il.tipo !== 'cacamba') semSombra(o);
+  }
   // postes de energia: só nas entradas do anel (antes a cada 7 tiles no perímetro)
   for (const [x, y] of [[ox - 4, 2.4], [ox + S.TW / 2, 2.4], [ox + S.TW + 4, 2.4], [ox - 4, H - 2.4], [ox + S.TW / 2, H - 2.4], [ox + S.TW + 4, H - 2.4]]) {
     instanciar('electricity-pole', x * TM, y * TM, 0, 7, true);
@@ -1797,7 +1879,7 @@ function montarCidade2() {
     if (m0) instanciar(nome, (x + 0.5) * TM, (y + 0.5) * TM, Rr() * 6, m0.userData.alt * (0.92 + Rr() * 0.16), true);
   }
   // fardos de feno no campo
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (SB(x, y) === 4 && F(x, y) === 0 && !S.noCentro(x, y)) { const fe = new T3.Mesh(geo('feno', () => new T3.CylinderGeometry(0.55, 0.55, 1.0, 18)), mat('feno', { color: 0xc9a74e, roughness: 1 })); fe.rotation.z = Math.PI / 2; fe.rotation.y = Rr() * 3; fe.position.set((x + 0.5) * TM, 0.55 + S.alturaEm(base(), (x + 0.5) * 40, (y + 0.5) * 40) * S.ESC, (y + 0.5) * TM); fe.castShadow = fe.receiveShadow = true; scene.add(fe); }
   instanciar('detail-awning', (POC.x - 0.1) * TM, (oy + S.POSTO_L.y1 - 2.4) * TM, Math.PI, 3.2);
 }
 W3.pronto = () => pronto;
