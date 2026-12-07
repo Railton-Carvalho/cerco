@@ -10,7 +10,7 @@ const DT = 1 / 30;
   let nid = 1;
   const jog = (x, y, team = 0) => ({ id: nid++, x, y, z: 0, vx: 0, vy: 0, vz: 0, chao: true, team, mult: 1, est: 100 });
   const andar = (p, inp, seg) => { let pouso = 0; for (let k = 0; k < Math.round(seg / DT); k++) { pouso = Math.max(pouso, fis.passoJogador(p, inp, DT)); fis.atualizar(); } return pouso; };
-  const T = S.TILE, livre = (tx, ty) => !m.solid[S.I(tx, ty)] && !(m.andar && m.andar[S.I(tx, ty)]);
+  const T = S.TILE, livre = (tx, ty) => !m.solid[S.I(tx, ty)] && !(m.andar && m.andar[S.I(tx, ty)]) && S.lagoForma(tx, ty) > 1.3; // fora do lago e da ilha
   // acha um corredor livre de n quadrados na horizontal, plano, longe de tudo
   const corredor = (n, plano = true) => { for (let ty = 20; ty < S.H - 20; ty++) for (let tx = 10; tx < S.W - n - 10; tx++) { let bom = true; for (let k = -2; k <= n + 2 && bom; k++) for (let d = -2; d <= 2 && bom; d++) if (!livre(tx + k, ty + d)) bom = false; if (bom && plano) { const h0 = S.alturaEm(m, tx * T, ty * T); for (let k = 0; k <= n * 4 && bom; k++) for (const dy of [0, 20, 40]) if (Math.abs(S.alturaEm(m, tx * T + k * 10, ty * T + dy) - h0) > 2) { bom = false; break; } } /* plano no caminho todo, não só nas pontas */ if (bom) return [tx, ty]; } return null; };
 

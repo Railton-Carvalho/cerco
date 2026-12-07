@@ -15,7 +15,20 @@ const cx = S.ILHA.cx, cy = S.ILHA.cy, W = S.W;
 ok(mapa.floor[cy * W + cx] === S.CHAO.GRAMA, 'o centro da ilha é grama (não é água)');
 ok(mapa.floor[(cy - 5) * W + cx] === S.CHAO.AGUA && mapa.floor[(cy + 5) * W + cx] !== S.CHAO.GRAMA, 'em volta da ilha ainda é lago');
 ok(S.alturaEm(mapa, cx * T, cy * T) * S.ESC > 0.2, 'o chão da ilha fica acima da água (0,02 m)');
-ok(S.alturaEm(mapa, (cx - 14) * T, cy * T) * S.ESC < -0.5, 'o fundo do lago continua fundo longe da ilha');
+ok(S.alturaEm(mapa, (cx - S.ILHA.rx * 1.25) * T, cy * T) * S.ESC < -0.5, 'o fundo do lago continua fundo longe da ilha');
+{ // a beira da terra toda acima da água e com lago em volta; a placa em terra firme, na areia
+  let seca = true, agua = true;
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    const bx = cx + Math.cos(a) * S.ILHA.rx * (S.ILHA.terra - 0.04), by = cy + Math.sin(a) * S.ILHA.ry * (S.ILHA.terra - 0.04);
+    if (S.alturaEm(mapa, bx * T, by * T) * S.ESC < 0.05) seca = false;
+    // logo depois da beira (1,2 tile para fora) ainda é lago
+    const k = S.ILHA.terra + 1.2 / Math.hypot(Math.cos(a) * S.ILHA.rx, Math.sin(a) * S.ILHA.ry), ox = cx + Math.cos(a) * S.ILHA.rx * k, oy = cy + Math.sin(a) * S.ILHA.ry * k;
+    if (!(S.lagoForma(ox, oy) < 0.95)) agua = false;
+  }
+  ok(seca && agua, 'a beira da ilha fica seca e ainda tem água em volta dela toda');
+  const [px, py] = S.ILHA.placa, fp = S.ilhaForma(px, py);
+  ok(fp > S.ILHA.grama && fp < S.ILHA.terra - 0.08, `a placa fica na areia da ilha, não na água (${fp.toFixed(2)})`);
+}
 
 const sala = new Sala(srv, 'T', { nome: 't', criador: 'a', cfg: { tam: 1, meta: 99999, bots: true } }); sala.comecar();
 const jog = [...sala.jogadores.values()][0]; jog.bot = false; jog.inp = {}; jog.naPartida = true; jog.vivo = true; jog.estado = ''; jog.ws = { send() {} };
@@ -29,6 +42,20 @@ for (let i = 0; i < 30 * 40; i++) { sala.t += DT; ANIM.atualizar(sala); }
 ok(sala.animais.every(a => S.animalPisa(a.tipo, a.x, a.y)), 'passeando eles nunca saem da ilha');
 ok(sala.animais.filter((a, i) => Math.hypot(a.x - ini[i][0], a.y - ini[i][1]) > 20).length >= 6, 'os bichos andam pela ilha');
 ok(sala.animais.every(a => a.alvo === 0), 'ninguém ataca sem ser provocado');
+{
+  const L = sala.animais; let junto = 0;
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y) < (S.ANIMAIS[L[i].tipo].raio + S.ANIMAIS[L[j].tipo].raio) * 0.9) junto++;
+  ok(junto === 0, `nenhum bicho fica um dentro do outro (${junto} pares encostados)`);
+  ok(L.every(a => !S.pertoDaPlaca(a.x, a.y)), 'ninguém passa por dentro da placa');
+  const porcos = L.filter(a => a.tipo === 'porco'); let dmin = 1e9;
+  for (let i = 0; i < porcos.length; i++) for (let j = i + 1; j < porcos.length; j++) dmin = Math.min(dmin, Math.hypot(porcos[i].x - porcos[j].x, porcos[i].y - porcos[j].y));
+  const s2 = new Sala(srv, 'T2', { nome: 't', criador: 'a', cfg: { tam: 1, meta: 99999, bots: true } }); s2.comecar();
+  const p2 = s2.animais.filter(a => a.tipo === 'porco'); let d0 = 1e9;
+  for (let i = 0; i < p2.length; i++) for (let j = i + 1; j < p2.length; j++) d0 = Math.min(d0, Math.hypot(p2[i].x - p2[j].x, p2[i].y - p2[j].y));
+  ok(d0 >= 100, `os porcos nascem espalhados pela ilha (os mais perto a ${Math.round(d0)} px)`);
+  const praia = s2.animais.filter(a => a.tipo === 'caranguejo' && S.ilhaForma(a.x / T, a.y / T) > S.ILHA.grama * 0.85).length;
+  ok(praia === S.ANIMAIS.caranguejo.n, `os caranguejos ficam na areia da beira (${praia} de ${S.ANIMAIS.caranguejo.n})`);
+}
 const ret = ANIM.retrato(sala);
 ok(ret.length === sala.animais.length && ret.every(r => r.length === 7), 'o retrato leva todos os bichos vivos');
 

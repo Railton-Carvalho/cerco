@@ -445,7 +445,7 @@ S.criarMapa = function () {
     gF(x, y, S.CHAO.CASA);
     if (x !== E.x0 && x !== E.x1 && y !== E.y0 && y !== E.y1) continue;
     if (E.portas.some(([a, b]) => a === x && b === y)) continue;
-    gS(x, y, (y === E.y0 || y === E.y1) && E.janelas.includes(x) ? 5 : 1);
+    gS(x, y, E.janelas.some(([a, b]) => a === x && b === y) ? 5 : 1);
   }
   // ---- cidade no meio ----
   const setS = (x, y, v) => gS(x + OX, y + OY, v), setF = (x, y, v) => gF(x + OX, y + OY, v);
@@ -823,12 +823,28 @@ S.TERRITORIOS = [
 S.CASEBRES = [[20, 18], [30, 93], [29, 70], [5, 6], [40, 14], [5, 110], [40, 93]];
 // ferrovia no vale sul, de borda a borda (onde antes ficava o túnel). Tiles: y0..y1 leito de brita, yC eixo dos trilhos.
 // comp/larg: tamanho do trem (px); vel: velocidade de cruzeiro (px/s); parada: segundos parado na estação
-S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, vel: 430, freio: 150, parada: 14 };
+// alt: altura da caixa de colisão (4,4 m). carga: onde fica o vagão fechado (px do centro do trem, para trás):
+// o trem para com esse vagão na frente da estação, e é dele que descem os ferroviários com as bolsas
+S.TREM = { y0: 101, y1: 104, yC: 103, comp: 1900, larg: 112, alt: 147, vel: 430, freio: 150, parada: 14, esperaMax: 45, carga: -730, raspao: 20, grana: 0.2, granaV: [150, 450] }; // grana: chance de cada bolsa vir com um saco de dinheiro (3 bolsas: ~metade das paradas tem dinheiro)
 // Estação Carema (tiles absolutos): prédio x0..x1 × y0..y1, plataforma px0..px1 × py0..py1, pontos onde o trem larga a carga
+// Estação Carema, como a de verdade: casinha comprida de 14,4 x 6 m, paredes amarelas, telhado de barro de duas
+// águas com a cumeeira ao longo do trilho e "CAREMA" no oitão. Do lado do trilho, 4 portas altas; do lado da
+// cidade, porta dupla no meio e duas janelas; uma janela em cada oitão.
 S.ESTACAO = {
-  nome: 'Estação Carema', x0: 92, y0: 92, x1: 107, y1: 97,
-  portas: [[99, 92], [100, 92], [99, 97], [100, 97], [92, 94], [92, 95], [107, 94], [107, 95]], janelas: [94, 97, 102, 105],
+  nome: 'Estação Carema', x0: 94, y0: 93, x1: 105, y1: 97,
+  portas: [[96, 97], [99, 97], [100, 97], [103, 97], [99, 93], [100, 93]],
+  janelas: [[96, 93], [103, 93], [94, 95], [105, 95]],
   px0: 84, py0: 98, px1: 115, py1: 100, loot: [[89, 99], [95, 99], [104, 99], [110, 99]],
+};
+// os dois ferroviários que descem do trem com as bolsas (e revidam se levarem tiro)
+S.FERROVIARIO = {
+  nome: 'Ferroviário', hp: 160, vel: 150, corre: 250, alcance: 1100, desiste: 1800, raiva: 15, ouve: 1100,
+  reacao: 0.6, cadencia: 1.7, erro: 0.04, dano: 0.6, armas: ['escopeta', 'revolver'],
+  desce: 4, intervalo: 2.5, // s até o 1º aparecer na porta do vagão depois que o trem para, e entre um e outro
+  looks: [
+    { corpo: 'masculino', pele: '#a96f43', cabelo: 'raspado', corCabelo: '#0f0f0f', barba: 'cheia', roupa: 'colete', corRoupa: '#ea580c', calca: 'cargo', corCalca: '#1e3050', tenis: '#3a2a1a', chapeu: 'bone', corChapeu: '#ea580c', acessorio: 'nenhum', skin: 'padrao' },
+    { corpo: 'masculino', pele: '#6b4226', cabelo: 'careca', corCabelo: '#0f0f0f', barba: 'nenhuma', roupa: 'colete', corRoupa: '#facc15', calca: 'jeans', corCalca: '#27344a', tenis: '#161616', chapeu: 'chapeu', corChapeu: '#e5e7eb', acessorio: 'nenhum', skin: 'padrao' },
+  ],
 };
 S.PLANOS = (() => { const l = [[S.BX + 1, S.OY + 15, S.BX + 21, S.OY + 48], [S.ESTACAO.px0 - 2, S.ESTACAO.y0 - 3, S.ESTACAO.px1 + 2, S.TREM.y1 + 1]]; for (const [x, y] of S.CASEBRES) l.push([x - 2, y - 2, x + 8, y + 7]); for (const t of S.TERRACOS) l.push([S.OX + Math.min(t.r[0], t.e[0]) - 1, S.OY + Math.min(t.r[1], t.e[1]) - 1, S.OX + Math.max(t.r[2], t.e[2]) + 1, S.OY + Math.max(t.r[3], t.e[3]) + 1]); return l.flatMap(([a, b, c, d]) => [[a, b, c, d], [S.W - c, b, S.W - a, d]]); })();
 // ---------------- praça central e ilhas de detalhe ----------------
@@ -980,12 +996,14 @@ S.amostrarCurva = function (cv) {
 // encaixado entre o anel (norte), a avenida (sul) e as duas estradas laterais, sem encostar em nenhuma
 S.lagoForma = (x, y) => { const dx = (x - 100) / 21, dy = (y - 20) / 7, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) / (1 + 0.14 * Math.sin(3 * a) + 0.08 * Math.cos(4 * a) + 0.05 * Math.sin(a)); };
 // ilha dos caranguejos: uma elipse de terra no meio do lago (x, y em tiles). < terra é chão firme (grama no miolo, areia na beira)
-S.ILHA = { cx: 100, cy: 20, rx: 11, ry: 4, terra: 0.8, grama: 0.55, topo: 0.5 };
+// placa: onde fica a placa de madeira (tiles), na areia da beira sul, virada para a margem
+S.ILHA = { cx: 100, cy: 20, rx: 15, ry: 5.5, terra: 0.8, grama: 0.55, topo: 0.5, placa: [100.5, 23.6] };
+S.pertoDaPlaca = (xPx, yPx, folga = 0) => Math.abs(xPx / S.TILE - S.ILHA.placa[0]) < 1.6 + folga && Math.abs(yPx / S.TILE - S.ILHA.placa[1]) < 0.5 + folga;
 S.ilhaForma = (x, y) => Math.hypot((x - S.ILHA.cx) / S.ILHA.rx, (y - S.ILHA.cy) / S.ILHA.ry);
 // animais da ilha: caranguejo (inofensivo, foge) e porco selvagem (só ataca quem machucou).
 // vel/corre/fuga em px/s (jogador: anda 200, corre 310); raio e alt em px (1 px = 3 cm); premio = dinheiro que cai ao morrer
 S.ANIMAIS = {
-  caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 6, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
+  caranguejo: { nome: 'Caranguejo', icone: '🦀', n: 8, hp: 14, raio: 11, alt: 16, vel: 34, fuga: 150, premio: [15, 25], volta: 45 },
   porco: { nome: 'Porco selvagem', icone: '🐗', n: 4, hp: 260, raio: 20, alt: 34, vel: 60, corre: 285, dano: 11, alcance: 38, cad: 1.0, premio: [60, 100], volta: 90, raiva: 45, bando: 1400 },
 };
 S.ANIMAL_TIPOS = ['caranguejo', 'porco'];
@@ -1032,7 +1050,7 @@ S.calcularAlturas = function (mapa) {
     else { const d = cy < S.TREM.y0 ? S.TREM.y0 - cy : cy - S.TREM.y1 - 1; if (d < 3) h *= sm(0, 3, d); }
     const lg = S.lagoForma(cx, cy); if (lg < 1.25) h = Math.min(h, -1.4 * sm(1.25, 0.55, lg));
     // ilha dos caranguejos: o fundo do lago sobe até ficar acima da água (a água fica em 0,02 m)
-    const il = S.ilhaForma(cx, cy); if (il < 1.35) { const w = sm(1.35, 0.6, il); h = h * (1 - w) + S.ILHA.topo * w; }
+    const il = S.ilhaForma(cx, cy); if (il < 1.15) { const w = sm(1.15, 0.78, il); h = h * (1 - w) + S.ILHA.topo * w; }
     alt[cy * (W + 1) + cx] = h;
   }
   // sem barranco: nenhuma encosta passa de ~40° (dá para subir andando). Onde passa, os dois vértices se

@@ -12,7 +12,7 @@ const F = {};
 // grupos de colisão (bits). Um grupo no Rapier = (quem eu sou << 16) | (com quem eu bato)
 // CHAO = o heightfield do relevo, num grupo só dele: o carro filtra o chão pelo grupo (dentro do WASM)
 // em vez de uma função JS chamada para cada colisor candidato
-const B = { JOG0: 1, JOG1: 2, CENARIO: 4, PORTA0: 8, PORTA1: 16, BAIXO: 32, ARVORE: 64, BALA: 128, CARRO: 256, CHAO: 512 };
+const B = { JOG0: 1, JOG1: 2, CENARIO: 4, PORTA0: 8, PORTA1: 16, BAIXO: 32, ARVORE: 64, BALA: 128, CARRO: 256, CHAO: 512, TREM: 1024 };
 F.B = B;
 const grupo = (sou, bato) => ((sou & 0xffff) << 16) | (bato & 0xffff);
 F.grupo = grupo;
@@ -20,8 +20,8 @@ const TUDO = 0xffff;
 // jogador do time t não bate na porta do próprio time
 F.grupoJogador = t => grupo(t ? B.JOG1 : B.JOG0, TUDO & ~(B.JOG0 | B.JOG1 | (t ? B.PORTA1 : B.PORTA0))); // jogador não bate em jogador
 F.grupoBala = grupo(B.BALA, TUDO & ~(B.JOG0 | B.JOG1)); // bala só bate no cenário (gente é conferida à parte, com atraso)
-F.grupoVisao = grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1 | B.CARRO | B.ARVORE); // linha de visão: tronco tapa, copa e sacos não
-F.grupoVisaoBoom = grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1); // explosão: só parede, porta, laje e morro seguram
+F.grupoVisao = grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1 | B.CARRO | B.ARVORE | B.TREM); // linha de visão: tronco tapa, copa e sacos não
+F.grupoVisaoBoom = grupo(B.BALA, B.CHAO | B.CENARIO | B.PORTA0 | B.PORTA1 | B.TREM); // explosão: só parede, porta, laje e morro seguram
 
 F.criar = function (RAPIER, S, mapa) {
   const W = S.W, H = S.H, T = S.TILE, E = S.ESC;
@@ -259,7 +259,7 @@ F.criar = function (RAPIER, S, mapa) {
   // o corpo varre até o contato e desliza ao longo da parede, sem atravessar mesmo em alta velocidade.
   const CAR = { r: 0.95, meio: 1.15, chao: 0.35 };
   // carro do time passa na porta do próprio time; saco/mureta baixa segura o carro; sem motorista bate nas duas portas
-  const grpCarroDe = team => grupo(B.CARRO, B.CENARIO | B.BAIXO | B.ARVORE | (team === 0 ? B.PORTA1 : team === 1 ? B.PORTA0 : (B.PORTA0 | B.PORTA1)));
+  const grpCarroDe = team => grupo(B.CARRO, B.CENARIO | B.BAIXO | B.ARVORE | B.TREM | (team === 0 ? B.PORTA1 : team === 1 ? B.PORTA0 : (B.PORTA0 | B.PORTA1)));
   // o carro como obstáculo: quem está a pé bate nele (e o carro previsto no navegador também, ver carroBateCarro)
   const grpCaixaCarro = grupo(B.CARRO, B.JOG0 | B.JOG1 | B.CENARIO | B.CARRO);
   // no navegador o seu carro previsto para nos outros carros (senão atravessa até o servidor corrigir).
@@ -367,7 +367,25 @@ F.criar = function (RAPIER, S, mapa) {
     c.vf = c.vx * nfx + c.vy * nfy;
     fis.posCarro(c);
     return batida;
-  };  return fis;
+  };
+  // ================= trem =================
+  // Uma caixa do comprimento do trem inteiro (locomotiva + 3 vagões), de 10 cm acima do trilho até o teto.
+  // Segura quem está a pé, carro, bala, visão e explosão. x = centro do trem em px; null = sem trem.
+  let tremCol = null;
+  fis.posTrem = function (x) {
+    const TR = S.TREM;
+    if (x == null) { if (tremCol && tremCol._on) { tremCol.setEnabled(false); tremCol._on = false; fis.sujo = true; } return; }
+    if (!tremCol) {
+      const g = grupo(B.TREM, TUDO);
+      tremCol = mundo.createCollider(RAPIER.ColliderDesc.cuboid(TR.comp / 2 * E, TR.alt / 2 * E, TR.larg / 2 * E).setCollisionGroups(g).setSolverGroups(g));
+      fis.donoDe.set(tremCol.handle, -4); tremCol._on = false; tremCol._x = NaN;
+    }
+    if (tremCol._on && Math.abs(tremCol._x - x) < 0.05) return;
+    if (!tremCol._on) tremCol.setEnabled(true);
+    tremCol._on = true; tremCol._x = x;
+    tremCol.setTranslation({ x: x * E, y: TR.alt / 2 * E + 0.1, z: TR.yC * T * E }); fis.sujo = true;
+  };
+  return fis;
 };
 
 // carrega o Rapier (Node: require; navegador: import do arquivo em lib/) e devolve o módulo pronto
