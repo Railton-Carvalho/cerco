@@ -1,6 +1,7 @@
 'use strict';
 // CERCO: uma sala (mundo salvo) com toda a regra do jogo.
 const S = require('./public/shared.js');
+const ANIM = require('./animais.js');
 // física 3D (Rapier): ligada por padrão. Para voltar à antiga: variável CERCO_FISICA=antiga
 const FIS = require('./public/fisica.js');
 let RAPIER = null;
@@ -163,7 +164,7 @@ class Sala {
     this.estado = 'jogo'; this.t = 0;
     // cada partida nova começa com a mochila zerada (só quem cair e voltar na MESMA partida recupera o que tinha)
     for (const k in this.mundo.membros) { const mb = this.mundo.membros[k]; mb.inv = null; mb.eq = null; mb.cash = 0; }
-    this.balas = []; this.granadas = []; this.fumacas = []; this.lendaria = null; this.carga = null; this.assaltos = S.ASSALTOS.map(() => ({ volta: 0, alarme: 0 })); this.sabotada = [0, 0]; this.alarmeBase = [-99, -99]; this.c4s = []; this.sacos = []; this.bolsas = []; this.torretas = []; this.nObj = 1;
+    this.balas = []; this.granadas = []; this.fumacas = []; this.lendaria = null; this.carga = null; this.assaltos = S.ASSALTOS.map(() => ({ volta: 0, alarme: 0 })); this.sabotada = [0, 0]; this.alarmeBase = [-99, -99]; this.c4s = []; this.sacos = []; this.bolsas = []; this.torretas = []; this.nObj = 1; ANIM.criar(this);
     this.sortearCaixas(); this.sortearChao();
     this.iniciarPortoes(); this.sensores = [];
     this.carros = S.SPAWN_CARROS.map((s, i) => this.novoCarro(i + 1, s));
@@ -485,7 +486,7 @@ class Sala {
     Object.assign(q, { estado: 'caido', hp: 0, sangue: 60, fimSangue: this.t + 25, derrubadoPor: atk ? atk.id : 0, acao: null, recarga: null, curando: null, escoltadoPor: 0 });
     this.fecharCont(q);
     if (atk && atk.team !== q.team) this.xp(atk, 10);
-    this.fx({ k: 'caiu', a: atk ? atk.nick : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
+    this.fx({ k: 'caiu', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: q.nick, w: arma, ta: atk ? atk.team : -1, tb: q.team, ida: atk ? atk.id : 0, idb: q.id, hs: cabeca ? 1 : 0, x: Math.round(q.x), y: Math.round(q.y) });
   }
   levantar(q, p) {
     Object.assign(q, { estado: '', hp: 30, sangue: 0, escoltadoPor: 0 });
@@ -614,7 +615,7 @@ class Sala {
       if (atk.seq >= 3) { atk.recompensa = Math.min(1000, 250 * (atk.seq - 2)); this.fx({ k: 'msg', txt: `🎯 ${atk.nick} (${S.NOMES_TIMES[atk.team]}) está com a cabeça a prêmio: $${atk.recompensa}! Aparece no mapa de todo mundo`, big: 1 }); }
     }
     p.seq = 0; p.recompensa = 0; p.carga = false;
-    this.fx({ k: 'kill', a: atk ? atk.nick : '', b: p.nick, w: arma, ta: atk ? atk.team : -1, tb: p.team, ida: atk ? atk.id : 0, idb: p.id, hs: cabeca ? 1 : 0, x: Math.round(p.x), y: Math.round(p.y) });
+    this.fx({ k: 'kill', a: atk ? atk.nick : arma === 'porco' ? '🐗 Porco selvagem' : '', b: p.nick, w: arma, ta: atk ? atk.team : -1, tb: p.team, ida: atk ? atk.id : 0, idb: p.id, hs: cabeca ? 1 : 0, x: Math.round(p.x), y: Math.round(p.y) });
   }
   pagarRecompensa(q, p) {
     if (!q.recompensa || !p || p.team === q.team) return;
@@ -687,6 +688,7 @@ class Sala {
     for (const tt of [...this.torretas]) { const d = dist(tt, { x, y }); if (tt.team !== team && d < raio + S.TORRETA.corpo) this.danoTorreta(tt, dmgJog * 1.6 * (1 - Math.min(1, d / (raio + S.TORRETA.corpo)) * 0.6), donoId); }
     if (this.sensores) this.danoSensores(x, y, raio, dmgJog * 2, team);
     if (this.forte && dist(this.forte, { x, y }) < raio + 50) this.danoForte(dmgJog * 3.5, donoId);
+    if (this.animais) ANIM.explosao(this, x, y, raio, dmgJog, donoId);
   }
   atualizarBalas() {
     const m = this.mapa;
@@ -761,6 +763,7 @@ class Sala {
           this.danoTorreta(tt, b.dmg, b.dono); this.fx({ k: 'faisca', x: Math.round(b.x), y: Math.round(b.y), z: Math.round(b.z) }); morta = true; break;
         }
         if (morta) break;
+        if (this.animais && this.animais.length && ANIM.balaAcerta(this, b)) { morta = true; break; }
         for (const c of this.carros) {
           if (c.morto || c.id === b.carro || bz > 52) continue;
           const dx = b.x - c.x, dy = b.y - c.y, ca = Math.cos(c.ang), sa = Math.sin(c.ang);
@@ -1832,6 +1835,7 @@ class Sala {
     this.atualizarDesmanche();
     this.atualizarCarros();
     this.atualizarTorretas();
+    ANIM.atualizar(this);
     this.atualizarBalas();
     this.atualizarGranadas(); this.atualizarChao();
     if (this.sensores) this.atualizarSensores();
@@ -1859,6 +1863,7 @@ class Sala {
         return [p.id, px1(p.x), px1(p.y), px1(p.z), +p.ang.toFixed(3), +p.pitch.toFixed(3), Math.ceil(p.hp), p.eq.colete ? Math.ceil(p.eq.colete.d) : 0, p.vivo ? 1 : 0, p.team, Math.floor(p.cash), this.itemNaMao(p), p.acao ? Math.round((p.acao.prog || 0) * 100) / 100 : -1, p.cls, fl, p.carro];
       }),
       V: this.carros.map(v => [v.id, px1(v.x), px1(v.y), +v.ang.toFixed(3), Math.ceil(v.hp), v.max, v.tipo, v.assentos[0], Math.round(v.vf || 0), +(((this.jogadores.get(v.assentos[0]) || {}).inp || {}).cv || 0).toFixed(2), v.morto ? 1 : 0, v.motTeam, Math.ceil(v.gas), v.tanque, v.abastecendo ? 1 : 0, v.spawn ? v.spawn.team : -1, v.desm ? Math.ceil(v.desm.fim - t) : 0, v.desm ? v.desm.team : -1, Math.round(v.z || 0), Math.round(v.vz || 0)]),
+      An: this.animais ? ANIM.retrato(this) : [],
       G: this.granadas.map(g => [Math.round(g.x), Math.round(g.y), Math.round(g.z), g.fumaca ? 1 : g.c4 ? 2 : 0, g.team]),
       Sz: (this.sensores || []).map(s => [s.id, Math.round(s.x), Math.round(s.y), s.team, s.tipo === 'sensor' ? 0 : 1]),
       Mk: this.naPartida().filter(q => q.vivo && q.marcadoAte > t).map(q => [q.id, Math.round(q.x), Math.round(q.y), q.team]),
